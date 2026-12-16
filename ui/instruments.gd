@@ -1,0 +1,86 @@
+extends Control
+
+const Ink = preload("res://ui/ink.gd")
+const Run = preload("res://run.gd")
+var run:Run
+var bearing := Vector2.ZERO
+var pickup := 0.0
+var xp := 0
+
+func update(next:Run,actor:Node3D) -> void:
+	if next!=run:
+		xp = next.xp
+		pickup = 0
+	run = next
+	if run.xp != xp:
+		pickup = .26
+		xp = run.xp
+	bearing = Vector2.ZERO
+	if actor and "threat_range" in run and run.get("threat_range") < 13:
+		var local := actor.to_local(run.get("threat"))
+		bearing = Vector2(local.x,local.z).normalized()
+	queue_redraw()
+
+func _process(delta:float) -> void:
+	if pickup>0:
+		pickup = maxf(0,pickup-delta)
+		queue_redraw()
+
+func _draw() -> void:
+	if not is_instance_valid(run):
+		return
+	var g := Ink.new(self)
+	var mid := size.x*.5
+	var hp := float(run.hp)/run.max_hp
+	var danger := hp<.3
+	var color := g.RED if danger else g.GOLD
+	g.polygon([22,19,322,19,338,34,322,104,22,104],g.GUN,3)
+	g.box(22,19,5,85,color)
+	g.text(41,42,"КОРПУС",16,g.MILK,135,g.LEFT,g.heavy)
+	g.text(166,42,"%d / %d"%[run.hp,run.max_hp],19,color,149,g.RIGHT,g.slant)
+	for i in 12:
+		var x := 40+i*23
+		g.polygon([x+3,53,x+22,53,x+18,66,x-1,66],g.STEEL)
+		var fill := clampf(hp*12-i,0,1)*19
+		if fill>0:
+			g.polygon([x+3,53,x+3+fill,53,x+fill-1,66,x-1,66],color)
+	g.text(40,91,"УР. %02d"%run.level,15,g.CYAN,70,g.LEFT,g.heavy)
+	g.box(116,80,134,7,g.INK)
+	g.box(116,80,134*run.xp/float(run.need),7,g.CYAN.lerp(g.MILK,pickup/.26))
+	g.text(253,91,"%d/%d"%[run.xp,run.need],14,g.MILK,61,g.RIGHT)
+	g.polygon([mid-80,0,mid+80,0,mid+61,55,mid-61,55],g.INK)
+	var seconds := ceili(run.seconds)
+	g.text(mid-67,39,"%02d:%02d"%[seconds/60,seconds%60],31,g.RED if seconds<=20 else g.PAPER,134,g.CENTER,g.heavy)
+	g.box(mid-53,55,106*run.seconds/Run.LENGTH,4,g.GOLD)
+	g.polygon([size.x-163,20,size.x-21,20,size.x-21,63,size.x-177,63],g.INK)
+	g.circle(size.x-142,41,12,g.GOLD,2,g.PAPER)
+	g.circle(size.x-142,41,5,g.INK)
+	g.text(size.x-123,48,"+%d КР."%(run.kills*3),18,g.MILK,90,g.LEFT,g.heavy)
+	ability(g,23,size.y-84,0,run.surge,"Маховик")
+	ability(g,size.x-247,size.y-84,1,run.suction,"Сборщик")
+	if bearing.length_squared()>.01:
+		var point := size*.5+bearing*Vector2(size.x*.37,size.y*.22)
+		draw_set_transform(point,bearing.angle()+PI/2)
+		g.polygon([-17,9,0,-13,17,9,0,2],g.RED,3)
+		g.line(-10,16,0,12,g.INK,5)
+		g.line(0,12,10,16,g.INK,5)
+		draw_set_transform(Vector2.ZERO)
+
+func ability(g:Ink,x:float,y:float,id:int,buff:float,name_line:String) -> void:
+	var active := id==0 and run.safe_drive>0
+	var recharge := run.reloads[id]
+	var tint := g.CYAN if active else (g.GOLD if recharge<=0 else g.PALE)
+	var remaining := run.safe_drive if active else recharge
+	var title := "Защита" if id==0 else "Волна"
+	draw_set_transform(Vector2(x,y))
+	g.polygon([0,5,216,5,225,17,216,59,0,59],g.INK,2)
+	g.key(11,14,["Q","F"][id],tint)
+	g.text(53,34,title,18,g.MILK,83,g.LEFT,g.heavy)
+	g.text(136,34,"готово" if remaining<=0 else "%d с"%ceili(remaining),16,tint,72,g.RIGHT)
+	g.box(53,42,151,5,g.STEEL)
+	g.box(53,42,151*clampf(1-recharge/(17 if id==0 else 12),0,1),5,tint)
+	if buff>0 or active:
+		g.box(0,-24,218,27,g.CYAN)
+		var info := "%s  %d с"%[name_line,ceili(buff)] if buff>0 else "Защита включена"
+		g.text(12,-5,info,15,g.INK,194,g.LEFT,g.heavy)
+	draw_set_transform(Vector2.ZERO)

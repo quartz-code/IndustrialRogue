@@ -1,2 +1,4 @@
 .godot/
 .local-test/
+
+docs/**/*.png.import

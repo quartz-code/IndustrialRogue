@@ -47,6 +47,8 @@ static func _glow(tint: Color) -> StandardMaterial3D:
 	if not _effects.has(tint):
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = tint
+		if tint.a < 1.0:
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_effects[tint] = mat
 	return _effects[tint]
@@ -70,7 +72,7 @@ static func _rollers() -> ArrayMesh:
 
 func impact() -> void:
 	flash = .105
-	_body.material_overlay = _glow(Color("fff3bb"))
+	_body.material_overlay = _glow(Color("fff3bb7a"))
 
 func push_away(from: Vector3) -> void:
 	var away := position - from

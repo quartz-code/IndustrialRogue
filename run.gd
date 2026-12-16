@@ -4,12 +4,19 @@ const Art = preload("res://art.gd")
 const Profile = preload("res://profile.gd")
 const LIMIT := 40
 const LENGTH := 180.0
-class Bot extends Node3D:
-	var hp := 20
-	var heavy := false
-	var stun := 0.0
-	var flash := 0.0
+const Bot = preload("res://models/bots.gd")
+const Upgrades = preload("res://upgrades.gd")
+const MAX_DROPS := 64
 
+signal struck(origin: Vector3, target: Vector3)
+signal destroyed(pos: Vector3)
+signal hurt(from_pos: Vector3)
+signal experienced()
+
+var threat := Vector3.ZERO
+var threat_range := INF
+var _spread_delay := 0.0
+var _slots: Array[int] = []
 var art := Art.new()
 var bots: Array[Bot] = []
 var drops: Array[Node3D] = []
@@ -30,11 +37,8 @@ var pending := 0
 var spawn_delay := 0.0
 var attack_delay := 0.0
 var spawned := 0
-var beam: MeshInstance3D
 var plan: Node3D
 var found := false
-var pulse := 0.0
-var sparks: Array[MeshInstance3D] = []
 
 signal collected(message: String)
 const SUPPLIES := ["Ремкомплект","Маховик","Сборщик"]
@@ -48,8 +52,6 @@ var recovery := 0.0
 var bonus_xp := 0.0
 var extra := 0.0
 var rerolls := 1
-var wave: MeshInstance3D
-var wave_time := 0.0
 
 func cache_at(id: int, pos: Vector3) -> Node3D:
 	var crate := art.model(self,"kit"+str(id),pos)
@@ -67,14 +69,9 @@ func use_ability(id: int, origin: Vector3) -> bool:
 		reloads[0] = 17
 	else:
 		reloads[1] = 12
-		wave.position = origin+Vector3.UP*.15
-		wave_time = .42
 		for bot in bots:
 			if origin.distance_to(bot.position)<13:
-				var away := origin.direction_to(bot.position)
-				bot.position = (bot.position+away*8).clampf(-43,43)
-				bot.position.y = 0
-				bot.stun = 2.0
+				bot.push_away(origin)
 	return true
 
 func field_tick(delta: float, player: Node3D) -> void:
@@ -83,11 +80,6 @@ func field_tick(delta: float, player: Node3D) -> void:
 	safe_drive = maxf(0,safe_drive-delta)
 	surge = maxf(0,surge-delta)
 	suction = maxf(0,suction-delta)
-	wave_time = maxf(0,wave_time-delta)
-	wave.visible = wave_time>0
-	if wave.visible:
-		var size := 1.0-wave_time/.42
-		wave.scale = Vector3(size,1,size)
 	for i in cases.size():
 		var crate := cases[i]
 		if not crate or player.position.distance_to(crate.position)>2.35:
@@ -104,6 +96,7 @@ func field_tick(delta: float, player: Node3D) -> void:
 		cases[i] = null
 
 func setup(profile: Profile) -> void:
+	_slots.assign(profile.slots)
 	max_hp = profile.hull()
 	hp = max_hp
 	radius = profile.radius()
@@ -115,38 +108,49 @@ func setup(profile: Profile) -> void:
 	var start := profile.outings%3
 	for i in 3:
 		cases.append(cache_at(i,locations[(start+i)%3]))
-	wave = MeshInstance3D.new()
-	var rim := TorusMesh.new()
-	rim.outer_radius = 13
-	rim.inner_radius = 12.79
-	rim.material = StandardMaterial3D.new()
-	rim.material.albedo_color = Art.WHITE
-	wave.mesh = rim
-	wave.hide()
-	add_child(wave)
-	beam = art.box(self,Vector3.ZERO,Vector3(.05,.05,1),Art.MINT)
-	beam.hide()
+
+func _spawn_point(player: Node3D) -> Vector3:
+	var early := spawned < 10
+	var angle := player.rotation.y + (sin(spawned*5.0)*.71 if early else spawned*2.4)
+	var distance := randf_range(10,12) if early else randf_range(14,22)
+	var best := Vector3.ZERO
+	var clearance := -1.0
+	# Rotate invalid points inward instead of stacking units in the same corner.
+	for attempt in 18:
+		var point := player.position + Vector3.FORWARD.rotated(Vector3.UP, angle + attempt*2.4)*distance
+		point.y = 0
+		if maxf(absf(point.x),absf(point.z)) > Bot.EDGE:
+			continue
+		var gap := 9.0
+		for other in bots:
+			gap = minf(gap,point.distance_squared_to(other.position))
+		if gap > clearance:
+			best = point
+			clearance = gap
+		if gap >= 9.0:
+			break
+	return best
 
 func spawn(player: Node3D) -> void:
 	if bots.size() >= LIMIT:
 		return
 	var bot := Bot.new()
-	bot.heavy = spawned%4 == 3
-	bot.hp = 30 if bot.heavy else 20
+	var heavy := spawned % 4 == 3
+	var tier := int((LENGTH - seconds)/60.0)
+	var health := mini(Upgrades.POWER_CAP,24 + 6*tier) if heavy else 20 + 2*tier
 	add_child(bot)
-	art.robot(bot,bot.heavy)
-	var angle := spawned*2.4 if spawned>=10 else sin(spawned*5.0)*.71
-	var offset := Vector3(sin(angle),0,-cos(angle))*(randf_range(10,12) if spawned<10 else randf_range(14,22))
-	bot.position = player.position+offset
-	if maxf(absf(bot.position.x),absf(bot.position.z))>43:
-		bot.position = player.position+player.position.direction_to(Vector3.ZERO)*18
+	bot.setup(art,heavy,health,spawned)
+	bot.position = _spawn_point(player)
+	var aim := player.position - bot.position
+	bot.rotation.y = atan2(aim.x,aim.z)
 	bots.append(bot)
 	spawned += 1
 
-func damage(amount: int) -> void:
+func damage(amount: int, from_pos := Vector3.ZERO) -> void:
 	if safe <= 0 and safe_drive<=0:
 		hp = maxi(0,hp-amount)
 		safe = immunity
+		hurt.emit(from_pos)
 
 func gain(amount: int) -> void:
 	xp += amount
@@ -159,36 +163,51 @@ func gain(amount: int) -> void:
 func strike(bot: Bot, origin: Vector3) -> void:
 	attack_delay = cooldown*(.5 if surge>0 else 1.0)
 	bot.hp -= power
-	bot.flash = .12
-	beam.position = (origin+bot.position)*.5+Vector3.UP
-	beam.look_at(bot.position+Vector3.UP)
-	beam.scale.z = origin.distance_to(bot.position)
-	beam.show()
-	pulse = .1
+	bot.impact()
+	struck.emit(origin,bot.position)
 	if bot.hp<=0:
 		kills += 1
 		if hp>0 and kills%5==0:
 			hp = mini(max_hp,hp+salvage)
 		for j in 2:
 			reloads[j] = maxf(0,reloads[j]-recovery)
-		for i in 6:
-			var piece := art.box(self,bot.position+Vector3.UP,Vector3(.13,.13,.38),Art.GOLD if i%2 else Art.RED)
-			piece.rotation = Vector3(randf_range(-1,1),i*1.04,0)
-			sparks.append(piece)
-		var drop := art.model(self,"cog",bot.position+Vector3.UP*.58)
-		drop.rotation.z = PI/4
-		drops.append(drop)
+		destroyed.emit(bot.position)
+		var place := bot.position + Vector3.UP*.58
+		if drops.size() < MAX_DROPS:
+			var drop := art.model(self,"cog",place)
+			drop.rotation.z = PI/4
+			drops.append(drop)
+		else:
+			var closest := drops[0]
+			for existing in drops:
+				if existing.position.distance_squared_to(place) < closest.position.distance_squared_to(place):
+					closest = existing
+			closest.set_meta("count",int(closest.get_meta("count",1)) + 1)
+			closest.scale = Vector3.ONE*1.35
 		bots.erase(bot)
 		bot.queue_free()
 
+func _space_pack() -> void:
+	# Bounded to 40 units. Share one symmetric separation pass at 10 Hz.
+	for i in bots.size():
+		var bot := bots[i]
+		bot.separation = Vector3.ZERO
+		for j in i:
+			var other := bots[j]
+			var off := bot.position-other.position
+			if off.length_squared()>=6.25:
+				continue
+			var spread := 2.45 if bot.heavy or other.heavy else 2.0
+			var len := off.length()
+			if len < spread:
+				var away := off / len if len>.001 else Vector3.RIGHT
+				var change := away * (spread-len) * 2.4
+				bot.separation += change
+				other.separation -= change
+	for bot in bots:
+		bot.separation = bot.separation.limit_length(3.0)
+
 func tick(delta: float, player: Node3D) -> void:
-	for i in range(sparks.size()-1,-1,-1):
-		var piece := sparks[i]
-		piece.position += piece.basis.z*delta*5
-		piece.scale -= Vector3.ONE*delta*3.4
-		if piece.scale.x<=.06:
-			sparks.remove_at(i)
-			piece.queue_free()
 	field_tick(delta,player)
 	if plan:
 		if plan.position.distance_to(player.position)<2.6:
@@ -197,8 +216,6 @@ func tick(delta: float, player: Node3D) -> void:
 			plan = null
 	seconds = maxf(0,seconds-delta)
 	safe = maxf(0,safe-delta)
-	pulse -= delta
-	beam.visible = pulse>0
 	spawn_delay -= delta
 	attack_delay -= delta
 	if spawn_delay<=0:
@@ -206,32 +223,26 @@ func tick(delta: float, player: Node3D) -> void:
 		for i in count:
 			spawn(player)
 		spawn_delay = 2.55 if count==1 else 4.5-(1-seconds/LENGTH)*1.5
+	_spread_delay -= delta
+	if _spread_delay<=0:
+		_space_pack()
+		_spread_delay = .1
 	var nearest: Bot
-	var distance := reach
+	threat_range = INF
+	var velocity: Vector3 = player.velocity if player is CharacterBody3D else Vector3.ZERO
+	var pressure := 1.0 - seconds / LENGTH
 	for bot in bots:
-		var offset := player.position-bot.position
-		var d := offset.length()
-		bot.flash = maxf(0,bot.flash-delta)
-		bot.scale = Vector3.ONE*(1+bot.flash*1.6)
-		bot.stun = maxf(0,bot.stun-delta)
-		if not bot.heavy:
-			bot.get_child(0).position.y = .123*sin(seconds*5+bot.get_index())
-		bot.rotation.z = .23 if bot.stun>0 else 0.0
-		if bot.stun>0:
-			pass
-		elif d>1.75:
-			bot.rotation.y = atan2(offset.x,offset.z)
-			var direction := offset.normalized()
-			if not bot.heavy:
-				direction = direction.rotated(Vector3.UP,.48*sin(seconds*3+bot.get_index()))
-			bot.position += direction*delta*(2.85 if bot.heavy else 4.7)
-		else:
-			damage(18 if bot.heavy else 10)
-		if d<distance:
-			distance = d
+		if bot.advance(delta,player.position,velocity,pressure):
+			damage(18 if bot.heavy else 10,bot.position)
+		var distance := player.position.distance_to(bot.position)
+		if distance < threat_range:
+			threat_range = distance
 			nearest = bot
-	if nearest and attack_delay<=0 and distance>.01:
+			threat = bot.position
+	if nearest and attack_delay<=0 and threat_range <= reach:
 		strike(nearest,player.position)
+		if nearest.hp <= 0:
+			threat_range = INF
 	for i in range(drops.size()-1,-1,-1):
 		var drop := drops[i]
 		drop.rotate_y(delta*3)
@@ -241,35 +252,37 @@ func tick(delta: float, player: Node3D) -> void:
 			if drop.position.is_equal_approx(dest):
 				drop.queue_free()
 				drops.remove_at(i)
-				extra += bonus_xp
-				gain(1+floori(extra))
-				extra -= floorf(extra)
+				var count := int(drop.get_meta("count",1))
+				extra += bonus_xp * count
+				var whole := floori(extra+.000001)
+				gain(count+whole)
+				extra = maxf(0.0,extra-whole)
+				experienced.emit()
 
-const NAMES := ["Разряд","Ритм","Притяжение","Обшивка","Дальний поиск","Барьер","Утилизация","Привод","Находчивость"]
-const UNITS := ["урон","атак/с","м сбора","прочность","м поиска","с защиты","ОЗ за 5 роботов","с отката за робота","доп. опыта за сбор"]
-const RARITY := ["Обычная","Необычная","Редкая","Эпическая","Легендарная"]
-const DESCRIPTION := [
-	"Мощность одного импульса","Число атак в секунду","Радиус сбора шестерёнок",
-	"Увеличивает текущий и максимальный запас корпуса","Дальность автоматического поиска",
-	"Защита после попадания","Ремонт каждые пять уничтоженных роботов",
-	"Каждая победа над роботом ускоряет возврат обеих способностей",
-	"Дробные очки опыта суммируются до целого"]
-const COLORS := [Color("e4dfcb"),Color("a9ca8a"),Color("9cc7d8"),Color("e7a49a"),Color("ffbb43")]
-const INCREMENT := [2.0,.3,2.0,12.0,3.0,.15,2.0,.15,.2]
-var ranks: Array[int] = [0,0,0,0,0,0,0,0,0]
+const RARITY := Upgrades.RARITY
+const COLORS := Upgrades.COLORS
+static var NAMES := Upgrades.CARDS.map(func(c: Dictionary) -> String: return c.name)
+static var UNITS := Upgrades.CARDS.map(func(c: Dictionary) -> String: return c.unit)
+static var DESCRIPTION := Upgrades.CARDS.map(func(c: Dictionary) -> String: return c.desc)
+static var INCREMENT := Upgrades.CARDS.map(func(c: Dictionary) -> float: return c.step)
+var ranks: Array[int] = []
 var offers: Array[int] = []
 var rarities: Array[int] = []
 var generation := 0
 
-func roll() -> void:
+func _init() -> void:
+	ranks.resize(Upgrades.CARDS.size())
+	ranks.fill(0)
+
+func roll(excluded: Array[int] = []) -> void:
 	generation += 1
-	offers.assign(range(NAMES.size()))
-	offers.shuffle()
-	offers.resize(3)
+	offers = Upgrades.choices(power,excluded)
 	rarities.clear()
 	for i in 3:
-		var r := randf()
-		rarities.append(int(r>.42)+int(r>.7)+int(r>.87)+int(r>.97))
+		rarities.append(Upgrades.rarity(randf()))
+
+func synergy(id: int) -> String:
+	return Upgrades.synergy(id,_slots)
 
 func value(id: int) -> float:
 	match id:
@@ -285,8 +298,7 @@ func value(id: int) -> float:
 
 func after(index: int) -> float:
 	var id := offers[index]
-	var number: float = value(id)+INCREMENT[id]*(1+.5*rarities[index])
-	return roundf(number) if id in [0,3,6] else number
+	return Upgrades.improved(id,value(id),rarities[index],_slots)
 
 func choose(index: int, token: int) -> bool:
 	if pending<=0 or token!=generation or index<0 or index>=offers.size():
@@ -314,9 +326,5 @@ func reroll() -> bool:
 	if rerolls==0 or pending==0 or offers.size()!=3:
 		return false
 	rerolls -= 1
-	var old := offers.duplicate()
-	roll()
-	var pool := range(NAMES.size()).filter(func(id: int) -> bool: return id not in old)
-	pool.shuffle()
-	offers.assign(pool.slice(0,3))
+	roll(offers)
 	return true

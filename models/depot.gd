@@ -73,13 +73,14 @@ static func arena(art: RefCounted, root: Node3D) -> void:
 
 static func poster(root: Node3D, location: Vector3, angle: float) -> void:
 	if not cache.has(POSTER):
-		if not FileAccess.file_exists(POSTER):
-			return
-		var image := Image.load_from_file(POSTER)
-		if not image or image.is_empty():
-			return
-		image.generate_mipmaps()
-		cache[POSTER] = ImageTexture.create_from_image(image)
+		if ResourceLoader.exists(POSTER):
+			cache[POSTER] = load(POSTER)
+		else:
+			var image := Image.new()
+			if image.load_png_from_buffer(FileAccess.get_file_as_bytes(POSTER))!=OK:
+				return
+			image.generate_mipmaps()
+			cache[POSTER] = ImageTexture.create_from_image(image)
 	var sheet := Sprite3D.new()
 	sheet.texture = cache[POSTER]
 	sheet.position = location

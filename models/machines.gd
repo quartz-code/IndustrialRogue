@@ -13,6 +13,9 @@ const GLASS := Color("244348")
 const COPPER := Color("af6339")
 
 func rover() -> void:
+	for s in [-1,1]:
+		for i in 3:
+			plate(Vector3((.41+i*.071)*s,.425,-1.993),Vector3(.039,.118,.025),TRIM,.004,Vector3(0,0,s*.32))
 	plate(Vector3(0,.61,0),Vector3(1.82,.53,3.54),DARK,.11)
 	plate(Vector3(0,.93,0),Vector3(1.96,.28,3.42),PAINT,.09)
 	plate(Vector3(0,1.06,1.02),Vector3(1.86,.13,1.38),IRON)

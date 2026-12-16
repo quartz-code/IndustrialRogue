@@ -3,7 +3,6 @@ extends CanvasLayer
 const Art = preload("res://art.gd")
 var status: Label
 var hint: Label
-var tools: Label
 var toast: Label
 var cross: Label
 var fade := 0.0
@@ -23,7 +22,7 @@ func _ready() -> void:
 	status = label(self,"",20)
 	status.position = Vector2(26,20)
 	var backing := StyleBoxFlat.new()
-	backing.bg_color = Color("20211ff0")
+	backing.bg_color = Color("151923ec")
 	backing.content_margin_left = 16
 	backing.content_margin_right = 24
 	backing.content_margin_top = 9
@@ -37,29 +36,23 @@ func _ready() -> void:
 	hint = label(self,"",18,Art.MINT)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.position.x = 26
-	hint.position.y -= 46
+	hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	hint.position.y -= 30
 	var small: StyleBoxFlat = backing.duplicate()
 	small.content_margin_bottom = 9
 	hint.add_theme_stylebox_override("normal",small)
-	tools = label(self,"",17,Art.WHITE)
-	tools.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	tools.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	tools.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	tools.position -= Vector2(26,24)
-	tools.add_theme_stylebox_override("normal",small)
-	tools.hide()
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast = label(self,"",18,Art.WHITE)
 	toast.add_theme_stylebox_override("normal",small)
 	toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	toast.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	toast.position.x -= 26
-	toast.position.y = 20
+	toast.position.y = 76
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	panel = ColorRect.new()
 	add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.color = Color("201f1be9")
+	panel.color = Color("101622e8")
 	panel.hide()
 
 func note(title: String) -> void:
@@ -86,137 +79,155 @@ func menu(title: String) -> void:
 	heading.position.y = 94
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
-var bar: ProgressBar
-var hit: ColorRect
-
 const Run = preload("res://run.gd")
-func battle(run: Run) -> void:
-	if not bar:
-		bar = ProgressBar.new()
-		bar.show_percentage = false
-		add_child(bar)
-		bar.position = Vector2(43,83)
-		bar.custom_minimum_size = Vector2(0,0)
-		var track := StyleBoxFlat.new()
-		track.bg_color = Color("5e5a48")
-		bar.add_theme_stylebox_override("background",track)
-		bar.size = Vector2(310,6)
-		bar.set_custom_minimum_size(Vector2(310,6))
-		move_child(panel,-1)
-		var fill := StyleBoxFlat.new()
-		fill.bg_color = Art.GOLD
-		bar.add_theme_stylebox_override("fill",fill)
-		hit = ColorRect.new()
-		add_child(hit)
-		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.show()
-	bar.max_value = run.need
-	bar.value = run.xp
-	hit.color = Color(1,.1,.15,clampf((run.safe-run.immunity+.28)*.88,0,.24))
-	var time := ceili(run.seconds)
-	status.text = "КОРПУС  %d / %d        %02d:%02d        +%d КР.\nУР. %d      ОПЫТ  %d / %d"%[
-		run.hp,run.max_hp,time/60,time%60,run.kills*3,run.level,run.xp,run.need]
-	hint.text = "Q    Защита      " + ready_in(run.reloads[0],run.safe_drive)
-	tools.text = "F    Волна      " + ready_in(run.reloads[1],0)
-	if run.surge>0:
-		hint.text += "    •    ×2   %d с"%ceili(run.surge)
-	if run.suction>0:
-		tools.text += "    •    Сбор   %d с"%ceili(run.suction)
-	tools.reset_size()
-	tools.offset_left = -26-tools.size.x
-	tools.offset_right = -26
-	tools.show()
+const Sheet = preload("res://ui/sheet.gd")
+const Instruments = preload("res://ui/instruments.gd")
+const Ink = preload("res://ui/ink.gd")
+var gauges: Instruments
+var receipt: Label
 
-func ready_in(time: float,active: float) -> String:
-	if active>0:
-		return "активна  %d с"%ceili(active)
-	return "%d с"%ceili(time) if time>0 else "готово"
+func battle(run: Run, actor: Node3D) -> void:
+	if not gauges:
+		gauges = Instruments.new()
+		add_child(gauges)
+		gauges.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		gauges.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.hide()
+	hint.hide()
+	gauges.show()
+	gauges.update(run,actor)
 
-func option(i: int, title: String, tint: Color, action: Callable) -> Button:
+func hide_battle() -> void:
+	if gauges:
+		gauges.hide()
+	status.show()
+	hint.show()
+
+func place(item: Control, x: float,y: float, w: float,h: float) -> void:
+	panel.add_child(item)
+	item.anchor_left = .5
+	item.anchor_top = .5
+	item.position = panel.size*.5 + Vector2(x,y)
+	item.size = Vector2(w,h)
+	item.pivot_offset = item.size*.5
+
+func button(title: String,x: float,y: float,width: float, action: Callable) -> Button:
 	var btn := Button.new()
-	panel.add_child(btn)
-	btn.anchor_left = .5
-	btn.anchor_top = .5
-	btn.offset_left = -522+i*357
-	btn.offset_top = -150
-	btn.size = Vector2(330,346)
 	btn.text = title
-	btn.add_theme_font_size_override("font_size",22)
-	btn.add_theme_color_override("font_color",tint)
+	btn.add_theme_font_size_override("font_size",18)
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.pressed.connect(action)
-	for state: String in ["normal","hover","pressed","disabled"]:
+	btn.add_theme_color_override("font_color",Ink.INK)
+	btn.add_theme_color_override("font_hover_color",Ink.INK)
+	for state in ["normal","hover","pressed"]:
 		var frame := StyleBoxFlat.new()
-		frame.bg_color = Color("514534") if state=="hover" else Color("302e28")
-		frame.border_color = tint
-		frame.set_border_width_all(2)
-		frame.border_width_top = 10
-		frame.corner_radius_top_left = 3
-		frame.corner_radius_bottom_right = 3
-		frame.shadow_size = 8
+		frame.bg_color = Ink.GOLD if state=="normal" else Ink.PAPER
+		frame.skew = Vector2(.12,0)
+		frame.border_width_bottom = 4
+		frame.border_color = Ink.RUST
 		btn.add_theme_stylebox_override(state,frame)
+	btn.pressed.connect(action)
+	place(btn,x,y,width,46)
 	return btn
 
-func cards(run: Run, action: Callable) -> void:
-	menu("УР. %d    /    Выберите усиление"% (run.level-run.pending+1))
-	for i in 3:
-		var id := run.offers[i]
-		var tier := run.rarities[i]
-		var tint: Color = Run.COLORS[tier]
-		var card := option(i,"",tint,action.bind(i,run.generation))
-		card.tooltip_text = Run.DESCRIPTION[id]
-		card.draw.connect(print_card.bind(card,id,tint,i+1,tier,run))
-	var footer := label(panel,"R     Заменить все три карты    •    1 раз за смену" if run.rerolls else "Замена использована",20,Art.MINT)
-	footer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.position.y -= 86
+func present(card: Sheet,i: int,action: Callable) -> void:
+	place(card,-553+i*378,-234,350,436)
+	card.pressed.connect(action)
+	var t := card.create_tween().set_parallel()
+	t.tween_property(card,"position:y",card.position.y,.17).from(card.position.y+35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_property(card,"modulate:a",1.0,.13).from(.0)
 
-func print_card(card: Button,id: int,tint: Color,key: int,tier: int,run: Run) -> void:
-	var font := ThemeDB.fallback_font
-	var paper := Color("efe2bf")
-	card.draw_rect(Rect2(3,10,324,157),paper)
-	for i in 12:
-		var x := 8+26*i
-		card.draw_colored_polygon(PackedVector2Array([Vector2(x,166),Vector2(x+9,155),Vector2(x+22,155),Vector2(x+13,166)]),Art.INK)
-	card.draw_rect(Rect2(15,21,34,32),Art.INK)
-	card.draw_string(font,Vector2(15,45),str(key),HORIZONTAL_ALIGNMENT_CENTER,34,21,paper)
-	card.draw_string(font,Vector2(50,44),"СЕРИЯ   /   "+Run.RARITY[tier].to_upper(),HORIZONTAL_ALIGNMENT_RIGHT,261,15,Art.INK)
-	card.draw_circle(Vector2(165,99),49,Art.INK)
-	card.draw_arc(Vector2(165,99),54,0,TAU,48,Art.INK,2,true)
-	emblem(card,id,tint)
-	card.draw_string(font,Vector2(0,205),Run.NAMES[id].to_upper(),HORIZONTAL_ALIGNMENT_CENTER,330,24,tint)
-	card.draw_string(font,Vector2(0,232),"УРОВЕНЬ   %02d"%(run.ranks[id]+1),HORIZONTAL_ALIGNMENT_CENTER,330,15,paper)
-	card.draw_line(Vector2(26,247),Vector2(304,247),Color(paper,.28))
-	var numbers := "%.2f    →    %.2f"%[run.value(id),run.after(key-1)]
-	card.draw_string(font,Vector2(0,285),numbers,HORIZONTAL_ALIGNMENT_CENTER,330,23,paper)
-	card.draw_string(font,Vector2(0,316),Run.UNITS[id],HORIZONTAL_ALIGNMENT_CENTER,330,17,tint)
-
-# Ломаные пиктограммы в локальных координатах карточки.
-func emblem(button: Button, id: int, tint: Color) -> void:
-	var strokes: Array[PackedVector2Array] = [
-		PackedVector2Array([Vector2(7,-24),Vector2(-16,3),Vector2(0,3),Vector2(-6,23),Vector2(18,-5),Vector2(3,-5),Vector2(7,-24)]),
-		PackedVector2Array([Vector2(-29,4),Vector2(-14,4),Vector2(-7,-16),Vector2(3,19),Vector2(13,-6),Vector2(19,4),Vector2(29,4)]),
-		PackedVector2Array([Vector2(-17,-18),Vector2(-17,9),Vector2(0,19),Vector2(17,9),Vector2(17,-18)]),
-		PackedVector2Array([Vector2(0,-19),Vector2(-19,-11),Vector2(-14,8),Vector2(0,20),Vector2(14,8),Vector2(19,-11),Vector2(0,-19)]),
-		PackedVector2Array([Vector2(-27,0),Vector2(0,-16),Vector2(27,0),Vector2(0,16),Vector2(-27,0)]),
-		PackedVector2Array([Vector2(-22,13),Vector2(-22,-7),Vector2(0,-20),Vector2(22,-7),Vector2(22,13)])]
-	button.draw_set_transform(Vector2(165,99))
+func cards(run: Run, action: Callable, reroll: Callable) -> void:
+	menu("УР. %02d    /    ИНЖЕНЕРНЫЙ ОТДЕЛ"%(run.level-run.pending+1))
 	for i in 3:
-		var y := 10*i-12
-		button.draw_line(Vector2(-40+i*5,y+8),Vector2(40-i*5,y-7),Color(tint,.16),8)
-	match id:
-		6:
-			button.draw_rect(Rect2(-6,-24,12,48),tint)
-			button.draw_rect(Rect2(-24,-6,48,12),tint)
-		7:
-			button.draw_arc(Vector2.ZERO,23,-PI/2,PI,32,tint,5,true)
-			button.draw_line(Vector2.ZERO,Vector2(14,-14),tint,5,true)
-		8:
-			for i in 3:
-				button.draw_arc(Vector2(0,13-i*13),12,0,PI,16,tint,4,true)
-		_:
-			button.draw_polyline(strokes[id],tint,5,true)
-	if id==4:
-		button.draw_circle(Vector2.ZERO,6,tint)
-	button.draw_set_transform(Vector2.ZERO)
+		var card := Sheet.new()
+		card.setup_card(run,i)
+		present(card,i,action.bind(i,run.generation))
+	var btn := button("R     Заменить предложения   ×1" if run.rerolls else "Замена использована",-186,253,372,reroll)
+	btn.disabled = run.rerolls==0
+
+func store(profile: RefCounted,purchase: Callable,message: String="") -> void:
+	menu("СКЛАД    /    БАЛАНС   %d КР."%profile.credits)
+	for i in 3:
+		var card := Sheet.new()
+		card.setup_product(profile,i+2)
+		present(card,i,purchase.bind(i+2))
+	var line := label(panel,message if message else "Возврат списанной техники оплачивает сотрудник.",18,Ink.PAPER)
+	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	line.position.y -= 100
+	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button("Esc   Закрыть",-105,278,210,func(): get_parent().resume(0))
+
+const OPTIONS := [
+	["volume","Громкость",0,1,.05],["sensitivity","Мышь",.3,2,.1],
+	["fullscreen","Полный экран",0,1,1],["quality","Графика",0,2,1],
+	["shake","Движение камеры",0,1,.05],["fov","Обзор в кабине",68,90,1]]
+func pause(settings: Dictionary, changed: Callable, resume_callable: Callable) -> void:
+	menu("ПАУЗА    /    НАСТРОЙКИ")
+	for i in OPTIONS.size():
+		var option: Array = OPTIONS[i]
+		var y := -208+i*67
+		var text := label(panel,option[1],22)
+		text.position = panel.size*.5+Vector2(-320,y+6)
+		var value := label(panel,"",20,Ink.CYAN)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		value.position = panel.size*.5+Vector2(32,y+6)
+		value.size = Vector2(220,32)
+		update_option(option,settings,value)
+		for signum in [-1,1]:
+			button("−" if signum<0 else "+",113+signum*152,y,58,adjust.bind(option,settings,value,changed,signum))
+	button("Esc    Продолжить",-160,238,320,resume_callable)
+
+func adjust(item: Array, settings: Dictionary, value: Label, changed: Callable, direction: int) -> void:
+	var next := clampf(float(settings[item[0]])+direction*float(item[4]),item[2],item[3])
+	changed.call(item[0],bool(next) if item[0]=="fullscreen" else next)
+	update_option(item,settings,value)
+
+func update_option(item: Array,settings: Dictionary,value: Label) -> void:
+	var current: Variant = settings[item[0]]
+	match item[0]:
+		"quality": value.text = ["Экономная","Средняя","Высокая"][int(current)]
+		"fullscreen": value.text = "Да" if current else "Нет"
+		"fov": value.text = "%d°"%int(current)
+		_: value.text = "%d %%"%roundi(float(current)*100)
+
+func result(win: bool,kills: int,reward: int,level: int) -> void:
+	dismiss_result()
+	fade = 0
+	receipt = label(self,("СМЕНА ЗАКРЫТА" if win else "ЭВАКУАЦИЯ")+"    /    +%d КР.\nРоботы   %d      •      Уровень   %d\nСледующая смена утверждена без вашего участия."%[reward,kills,level],22)
+	receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Ink.INK
+	frame.border_width_top = 9
+	frame.border_color = Ink.GOLD if win else Ink.RED
+	frame.set_content_margin_all(24)
+	receipt.add_theme_stylebox_override("normal",frame)
+	receipt.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var t := receipt.create_tween()
+	t.tween_property(receipt,"modulate:a",1.,.15).from(0.)
+	t.tween_interval(4.5)
+	t.tween_property(receipt,"modulate:a",0.,.35)
+	t.tween_callback(receipt.queue_free)
+
+func dismiss_result() -> void:
+	if is_instance_valid(receipt):
+		receipt.hide()
+		receipt.queue_free()
+
+func selected(index: int) -> void:
+	var item := panel.get_child(index+1) as Sheet
+	var pop := label(self,"✓  "+item.name_line,26,item.tint)
+	pop.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var t := pop.create_tween().set_parallel()
+	t.tween_property(pop,"position:y",pop.position.y-85,.46)
+	t.tween_property(pop,"modulate:a",0.,.46)
+	t.chain().tween_callback(pop.queue_free)
+
+func transition() -> void:
+	var cover := ColorRect.new()
+	add_child(cover)
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cover.color = Ink.INK
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var t := cover.create_tween()
+	t.tween_property(cover,"modulate:a",0.,.19)
+	t.tween_callback(cover.queue_free)
