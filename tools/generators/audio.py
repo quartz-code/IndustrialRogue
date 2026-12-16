@@ -77,3 +77,15 @@ save('pulse',(tone(t,141+525*np.exp(-25*t))+.37*hiss(t,9))*np.exp(-21*t))
 t = time(.34)
 rubber = (.76*tone(t,93-68*t)+.64*hiss(t,70))*np.exp(-22*t)
 save("seat",rubber + .31*np.roll((tone(t,380)+hiss(t,11))*np.exp(-56*t),2300))
+
+# Short hydraulic stroke with a pressure release at the end.
+for name, duration, direction in [('lift_up',.53,1),('lift_down',.44,-1),('hinge',.39,1)]:
+    t=time(duration)
+    x=t/duration
+    env=np.sin(np.pi*x)**.55
+    motor=120 if name!='hinge' else 203
+    hum=tone(t,motor+direction*29*x)+.3*tone(t,motor*2+direction*58*x)
+    save(name,env*(.51*hum+.24*hiss(t,36))+.34*hiss(t,9)*np.exp(-220*(x-.87)**2))
+t=time(.26)
+pulse=(tone(t,275)+.55*tone(t,661)+.68*hiss(t,14))*np.exp(-38*t)
+save("latch",pulse*.65+np.roll(pulse,1750)+.7*tone(t,91)*np.exp(-19*t))

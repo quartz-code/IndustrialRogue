@@ -260,37 +260,79 @@ def bolt(x,y,z):
     cylinder((x,y,z),(x,y+.018,z),.016,"alloy",6,bevel=.002)
 
 
+def tube(path, radius, tint, sides=8):
+    """Sweep a circular section with a transported normal, also used for the spring."""
+    pts = [Vector(p) for p in path]
+    bm = bmesh.new()
+    rings = []
+    for i, p in enumerate(pts):
+        tangent = (pts[min(i+1,len(pts)-1)]-pts[max(i-1,0)]).normalized()
+        n = tangent.orthogonal().normalized() if i==0 else (n-tangent*n.dot(tangent)).normalized()
+        v = tangent.cross(n)
+        rings.append([bm.verts.new(xyz(p+radius*(n*cos(tau*j/sides)+v*sin(tau*j/sides)))) for j in range(sides)])
+    for a,b in zip(rings,rings[1:]):
+        for j in range(sides):
+            bm.faces.new([a[j-1],a[j],b[j],b[j-1]]).smooth=True
+    for ring in [rings[0],rings[-1]]:
+        bm.faces.new(ring)
+    finish("Loom",bm,tint,0)
+
+
+def socket(x,y,z,r,paint):
+    cylinder((x,y,z),(x,y+.011,z),r,"ink",16)
+    cylinder((x,y+.011,z),(x,y+.022,z),r*.84,paint,12,bevel=.002)
+    cylinder((x,y+.022,z),(x,y+.026,z),r*.46,"iron",6)
+
+
 def engine(boost=False):
-    cover="park" if boost else "safety"
-    box((0,-.066,0),(.564,.119,.342),"ink",.025)
-    box((0,-.015,0),(.491,.1,.326),"iron",.02)
+    box((0,-.074,0),(.531,.103,.33),"rubber",.019)
+    box((0,-.018,0),(.505,.089,.323),"iron",.016)
     for s in [-1,1]:
-        box((s*.17,.043,0),(.176,.13,.335),cover,.024,.19*s,(0,0,1))
-        for j in range(6):
-            box((s*.164,.109,-.1+j*.04),(.104,.012,.018),"ink",.003,.19*s,(0,0,1))
-        for z in [-.144,.144]:
-            bolt(s*.117,.115,z)
-        for j in range(3):
-            z=-.082+.078*j
-            cylinder((s*.284,-.055,z),(s*.284,.07,z),.022,"bronze",10)
-            cylinder((s*.284,.07,z),(s*.232,.082,z),.022,"bronze",10)
-        cylinder((s*.143,0,-.161),(s*.143,0,-.197),.054,"rubber",16)
-        cylinder((s*.143,0,-.197),(s*.143,0,-.201),.029,"alloy",8)
-    box((0,.044,0),(.147,.098,.337),"rubber",.018)
+        for j in range(4):
+            z=-.126+j*.084
+            box((.219*s,-.011,z),(.096,.117,.075),"ink",.012)
+            tube([(.251*s,-.044,z),(.283*s,-.026,z),(.294*s,.025,z),(.275*s,.063,z),(.209*s,.066,z)],.013,"bronze")
+            cylinder((.251*s,.064,z),(.267*s,.064,z),.018,"alloy",10)
+        for z in [-.145,.145]:
+            box((s*.24,-.087,z),(.094,.052,.082),"alloy",.008)
+            bolt(s*.269,-.061,z)
+        for radius,depth,paint in [(.065,.176,"rubber"),(.047,.19,"alloy"),(.028,.196,"iron"),(.015,.201,"safety")]:
+            cylinder((s*.152,-.024,-.152),(s*.152,-.024,-depth),radius,paint,16)
     if boost:
-        for i in [-1,1]:
-            z=i*.084
-            cylinder((0,.08,z),(0,.121,z),.071,"alloy",20)
-            cylinder((0,.121,z),(0,.129,z),.055,"ink",20)
-            for k in range(6):
-                a=k*tau/6
-                box((.033*cos(a),.133,z-.033*sin(a)),(.04,.01,.014),"amber",.002,a+.48,(0,1,0))
+        # Split transverse induction housings and two exposed impellers.
+        for s in [-1,1]:
+            x=s*.133
+            box((x,.04,0),(.207,.118,.322),"park",.03)
+            for i in range(5):
+                box((x,.102,.069+i*.019),(.148,.013,.009),"iron",.002)
+            for r,y,col in [(.114,.112,"ink"),(.106,.13,"alloy"),(.092,.132,"rubber")]:
+                cylinder((x,y-.025,-.045),(x,y,-.045),r,col,28,bevel=.003)
+            for i in range(10):
+                a=tau*i/10
+                box((x+.056*cos(a),.138,-.045-.056*sin(a)),(.06,.012,.021),"amber",.004,a+.58,(0,1,0))
+            cylinder((x,.132,-.045),(x,.15,-.045),.033,"iron",16)
+            tube([(s*.21,.099,.125),(s*.26,.124,.125),(s*.266,.125,.057),(s*.224,.104,.01)],.016,"rubber")
+        box((0,.086,.092),(.064,.062,.157),"ink",.009)
+        socket(0,.121,.11,.027,"mint")
     else:
-        for i in range(4):
-            box((0,.101,.12-i*.08),(.127,.024,.044),"alloy",.006)
-    for i in [-1,1]:
-        cylinder((i*.075,.027,-.17),(i*.075,.082,-.192),.009,"park",10)
-        cylinder((i*.075,.082,-.192),(i*.176,.05,-.192),.009,"park",10)
+        # Longitudinal top manifold, cast orange heads and four feed pipes.
+        for s in [-1,1]:
+            x=s*.156
+            box((x,.063,0),(.163,.112,.328),"safety",.023)
+            box((x,.119,-.025),(.125,.009,.175),"amber",.004)
+            for i in range(6):
+                box((x,.126,-.094+i*.027),(.091,.011,.014),"ink",.003,-.18)
+            socket(x,.118,.11,.036,"alloy")
+            for z in [-.14,.136]:
+                bolt(x-.057*s,.118,z)
+            tube([(s*.223,.08,-.13),(s*.241,.128,-.143),(s*.183,.135,-.143),(s*.096,.134,-.143),(s*.056,.071,-.12)],.009,"park" if s>0 else "rubber")
+        box((0,.064,0),(.136,.117,.314),"ink",.023)
+        for j in range(4):
+            z=-.1+.066*j
+            tube([(-.082,.071,z),(-.066,.116,z),(-.042,.129,z),(.042,.129,z),(.066,.116,z),(.082,.071,z)],.018,"alloy",10)
+    box((0,.038,-.18),(.139,.061,.022),"rubber",.006)
+    for s in [-1,1]:
+        cylinder((.058*s,.04,-.19),(.058*s,.04,-.198),.006,"alloy",6)
 
 
 def mk2():
@@ -298,19 +340,34 @@ def mk2():
 
 
 def battery(plus=False):
-    box((0,-.026,0),(.342,.184,.302),"sky" if plus else "rubber",.02)
-    box((0,.06,0),(.36,.04,.32),"ink",.009)
-    for i in range(6):
-        box((-.128+i*.051,-.018,-.154),(.026,.13,.014),"amber" if plus else "iron",.003)
+    box((0,-.031,0),(.338,.176,.3),"sky" if plus else "rubber",.021)
+    for y in [-.096,.036]:
+        box((0,y,0),(.356,.023,.321),"iron",.006)
+    box((0,.062,0),(.357,.04,.32),"ink",.01)
+    for j in range(6):
+        x=-.133+.053*j
+        box((x,-.027,-.15),(.028,.113,.017),"amber" if plus else "iron",.004)
+        box((x,.084,.013),(.043,.008,.102),"sky" if plus else "iron",.002)
     for s in [-1,1]:
-        cylinder((s*.126,.081,.09),(s*.126,.113,.09),.031,"park" if s==1 else "alloy",12)
-        box((s*.098,.099,0),(.016,.052,.033),"alloy")
-    box((0,.125,0),(.213,.024,.033),"safety")
+        x=s*.123
+        box((x,.093,.104),(.081,.028,.08),"park" if s>0 else "sky",.006)
+        socket(x,.106,.104,.033,"alloy")
+        tube([(x,.124,.104),(s*.159,.13,.067),(s*.161,.126,-.062),(s*.135,.088,-.106)],.009,"park" if s>0 else "alloy")
+        box((s*.101,.109,0),(.018,.055,.036),"alloy",.004)
+        box((s*.082,.116,.104),(.024,.009,.006),"ivory",.001)
+        if s>0: box((s*.082,.116,.104),(.006,.009,.024),"ivory",.001)
+    box((0,.131,0),(.221,.032,.039),"safety",.009)
+    for i in range(7):
+        box(((i-3)*.018,.147,0),(.009,.005,.033),"rubber",.001)
+    box((0,.089,-.094),(.222,.018,.062),"iron",.007)
     for j in range(5):
-        box((-.086+j*.043,.084,-.093),(.031,.01,.033),"mint" if plus or j<3 else "iron",.002)
-    box((0,.084,.093),(.124,.01,.042),"safety",.002)
+        box((-.08+j*.04,.1,-.094),(.03,.008,.038),"mint" if plus or j<3 else "ink",.002)
+    box((0,.089,.111),(.12,.012,.049),"safety",.003)
     for j in range(3):
-        box((-.037+j*.035,.091,.093),(.014,.006,.04),"ink",.001,.31,(0,1,0))
+        box((-.036+j*.035,.097,.111),(.014,.006,.04),"ink",.001,.31,(0,1,0))
+    if plus:
+        for x in [-.122,.122]:
+            box((x,-.026,-.168),(.032,.15,.014),"safety",.004)
 
 
 def cell():
@@ -318,19 +375,46 @@ def cell():
 
 
 def cooler():
-    box((0,-.053,0),(.351,.104,.364),"iron",.022)
-    box((0,.006,0),(.323,.037,.334),"ink",.012)
-    for j in range(14):
-        box((-.143+.022*j,.027,0),(.008,.01,.307),"alloy",.001)
-    cylinder((0,.032,0),(0,.058,0),.143,"rubber",32)
-    for i in range(8):
-        a=i*tau/8
-        box((.081*cos(a),.076,-.081*sin(a)),(.096,.018,.038),"sky",.007,a+.5,(0,1,0))
-    cylinder((0,.056,0),(0,.098,0),.045,"amber",14)
+    box((0,-.051,0),(.345,.11,.362),"rubber",.021)
+    for j in range(18):
+        box((-.152+j*.018,.014,0),(.008,.025,.338),"alloy",.001)
     for s in [-1,1]:
-        cylinder((s*.158,-.06,-.181),(s*.158,.073,-.181),.022,"bronze",12)
-        for z in [-.14,.14]:
-            bolt(s*.146,.029,z)
+        box((.164*s,.019,0),(.027,.087,.367),"iron",.006)
+        box((0,.027,s*.165),(.31,.048,.024),"sky",.006)
+        for z in [-.143,.143]:
+            socket(s*.152,.058,z,.02,"safety")
+        tube([(s*.106,-.06,-.164),(s*.147,-.053,-.195),(s*.158,.049,-.195),(s*.136,.071,-.16),(s*.1,.046,-.155)],.014,"bronze")
+    cylinder((0,.028,0),(0,.049,0),.147,"ink",32)
+    for i in range(9):
+        a=i*tau/9
+        box((.08*cos(a),.07,-.08*sin(a)),(.102,.027,.039),"alloy",.008,a+.48,(0,1,0))
+    for r in [.144,.103,.058]:
+        tube([(r*cos(i*tau/32),.099,r*sin(i*tau/32)) for i in range(33)],.005,"iron")
+    for a in [pi/4,-pi/4]:
+        box((0,.105,0),(.41,.014,.016),"rubber",.004,a,(0,1,0))
+    cylinder((0,.05,0),(0,.122,0),.047,"amber",16,bevel=.005)
+    socket(0,.121,0,.027,"alloy")
+
+
+def strut():
+    # +X faces out, zero is the axle centre.
+    for x,r,col in [(.022,.243,"rubber"),(.043,.219,"alloy"),(.052,.185,"iron"),(.069,.125,"ink"),(.088,.094,"safety"),(.113,.063,"iron")]:
+        cylinder((-.042,0,0),(x,0,0),r,col,32,bevel=.006)
+    for j in range(8):
+        a=tau*j/8
+        y,z=.151*sin(a),.151*cos(a)
+        cylinder((.051,y,z),(.079,y,z),.021,"alloy",6,bevel=.003)
+        cylinder((.078,y,z),(.081,y,z),.011,"ink",6)
+    for s in [-1,1]:
+        tube([(-.094,-.114,s*.41),(.017,-.167,s*.322),(.027,-.148,s*.134)],.031,"iron")
+        box((-.055,-.113,s*.393),(.122,.091,.092),"rubber",.013)
+    box((.035,.13,.191),(.158,.129,.117),"amber",.024)
+    cylinder((.026,.155,.19),(.026,.59,.19),.042,"alloy",16)
+    for y in [.216,.526]:
+        cylinder((.026,y,.19),(.026,y+.03,.19),.097,"ink",16,bevel=.006)
+    tube([(.026+.078*cos(i*tau/16),.24+.29*i/96,.19+.078*sin(i*tau/16)) for i in range(97)],.014,"safety")
+    tube([(-.07,.371,-.31),(.013,.401,-.272),(.038,.332,-.155),(.053,.184,-.098)],.015,"rubber")
+    box((.048,.163,-.137),(.089,.12,.099),"park",.014)
 
 
 def armor():
@@ -345,7 +429,7 @@ def armor():
             box((x+(j-1)*.063,0,.089),(.033,.185,.012),"ink",.003,-.44,(0,0,1))
 
 
-for component in [wheel,cab,trail,hood,engine,mk2,battery,cell,cooler,armor]:
+for component in [wheel,cab,trail,hood,engine,mk2,battery,cell,cooler,armor,strut]:
     start()
     component()
     export(component.__name__)

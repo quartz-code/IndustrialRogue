@@ -23,6 +23,9 @@ var hud := Hud.new()
 var world: Node3D
 var actor: CharacterBody3D
 var camera: Camera3D
+const Lift = preload("res://models/lift.gd")
+var lift:Lift
+var mounts_root:Node3D
 var rack: Node3D
 var car: StaticBody3D
 var assembly := preload("res://assembly.gd").new()
@@ -59,7 +62,6 @@ func _ready() -> void:
 	apply_settings()
 	var loaded := profile.restore()
 	garage()
-	hud.note("ЗЕНИТ   //   Инженер 07, техника числится за вами.")
 	if not loaded:
 		hud.note("Ошибка профиля. Запись отключена, исходный файл сохранён.")
 
@@ -108,6 +110,9 @@ func garage() -> void:
 	world.add_child(car)
 	art.collider(car,Vector3(2.92,2,4.04)).position.y = 1
 	art.chassis(car)
+	lift=Lift.new()
+	world.add_child(lift)
+	lift.setup(art,car,profile)
 	hood=Service.bay(art,car)
 	hood.rotation.x=OPEN_ANGLE if profile.hood_open else 0.
 	Service.shelves(art,world)
@@ -134,32 +139,40 @@ func refresh() -> void:
 	rack=art.group(world)
 	objects.clear()
 	Service.storage(art,rack,profile,held,objects)
-	Service.mounts(art,rack,profile,held,objects)
-	var missing:=profile.missing()
-	var stats:=profile.stats(profile.mounted)
-	hud.status.text = "ЦЕХ   /   07      %d КР.\n%d м/с    •    сбор %d м    •    корпус %d\n%s"%[
-		profile.credits,stats.speed,stats.radius,stats.hull,
-		"В руках   /   "+Parts.title(held) if held>=0 else ("Готов к выезду" if missing.is_empty() else "До выезда   /   %d пункт."%missing.size())]
+	if is_instance_valid(mounts_root):
+		mounts_root.hide()
+		mounts_root.queue_free()
+	mounts_root=art.group(car)
+	Service.mounts(art,mounts_root,profile,held,objects)
+	hud.workshop.update_car(profile,held)
 	target=-1
 	last_focus=-2
 
 func toggle_hood() -> void:
 	if hood_busy: return
 	hood_busy=true
-	sound.at("pickup",Parts.HINGE)
+	sound.at("hinge",hood.global_position)
 	hood_motion=hood.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	hood_motion.tween_property(hood,"rotation:x",0. if profile.hood_open else OPEN_ANGLE,.47)
+	if profile.hood_open:
+		hood_motion.tween_property(hood,"rotation:x",.075,.32)
+		hood_motion.tween_property(hood,"rotation:x",0.,.09).set_ease(Tween.EASE_IN)
+	else:
+		hood_motion.tween_property(hood,"rotation:x",.07,.08)
+		hood_motion.tween_property(hood,"rotation:x",OPEN_ANGLE+.025,.35)
+		hood_motion.tween_property(hood,"rotation:x",OPEN_ANGLE,.1)
 	hood_motion.tween_callback(func():
 		profile.hood_open=not profile.hood_open
 		hood_busy=false
 		if not profile.save(): hud.note("Положение капота не сохранено")
-		sound.at("lock",Parts.HINGE)
+		sound.at("latch",hood.global_position)
 		refresh())
 
 func resume(next: Mode) -> void:
 	mode = next
 	hud.panel.hide()
-	hud.cross.visible = mode == Mode.SHOP
+	hud.workshop.visible = mode==Mode.SHOP
+	hud.status.visible = mode==Mode.DRIVE
+	hud.hint.visible = mode==Mode.DRIVE
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -215,7 +228,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func inspection_height() -> float:
 	var x := absf(actor.position.x)
 	var z := absf(actor.position.z+2.42)
-	return 1.64 + .38*(1.-smoothstep(.72,1.56,x))*(1.-smoothstep(.22,1.02,z)) if profile.hood_open else 1.64
+	return 1.64 + (.38+car.position.y)*(1.-smoothstep(.72,1.56,x))*(1.-smoothstep(.22,1.02,z)) if profile.hood_open else 1.64
 
 func _physics_process(delta: float) -> void:
 	if mode == Mode.SHOP:
@@ -236,54 +249,71 @@ func axis(plus: Key, minus: Key) -> float:
 	return float(Input.is_physical_key_pressed(plus))-float(Input.is_physical_key_pressed(minus))
 
 func focus() -> void:
-	if assembly.busy() or hood_busy:
-		hud.inspect.hide()
-		hud.hint.text="Монтаж   /   Esc отменить" if assembly.busy() else "Капот   /   привод"
-		last_focus=-2
+	var ui:=hud.workshop
+	if assembly.busy() or hood_busy or lift.busy():
+		if last_focus!=-3:
+			if Parts.MOUNTS.has(last_focus) and profile.can_fit(last_focus,held):
+				objects[last_focus].hide()
+			ui.clear_detail()
+			if lift.busy():
+				ui.prompt("07","Подъём шасси" if lift.raised else "Опускание шасси")
+			else:
+				ui.prompt("Esc","Отменить действие")
+		last_focus=-3
+		target=-1
 		return
 	target=assembly.aim(self)
 	if target==last_focus: return
+	for idx:int in Parts.MOUNTS:
+		if profile.can_fit(idx,held) and objects.has(idx):
+			objects[idx].visible=target==idx
 	last_focus=target
-	hud.inspect.hide()
-	hud.cross.modulate=Color.WHITE
-	var msg:="WASD   /   E — осмотр и сборка   /   Кабина сбоку   /   Esc — пауза"
+	ui.clear_detail()
+	var key:="E"
+	var msg:="Сборка   /   Кабина сбоку   •   Esc пауза"
 	if held>=0:
-		msg="Q — на стеллаж   /   Наведите на крепление"
+		key="Q"
+		msg="Вернуть деталь   /   Найдите крепление"
 		if Parts.spec(held).kind in ["motor","cell","cooler"] and not profile.hood_open:
-			msg="E — откройте капот спереди   /   Q — вернуть"
+			msg="Вернуть   /   E у капота — открыть"
 	if target==5:
-		msg="E   /   В кабину" if profile.missing().is_empty() else "E   /   Проверить готовность"
+		msg="В кабину" if profile.missing().is_empty() else "Проверить готовность"
 	elif target==6:
-		msg="E   /   Терминал снабжения" if held<0 else "Q   /   Сначала верните деталь"
+		msg="Терминал снабжения" if held<0 else "Сначала верните деталь"
 	elif target==7:
-		msg="E   /   Закрыть капот" if profile.hood_open else "E   /   Открыть капот"
+		key="E"
+		msg="Закрыть капот" if profile.hood_open else "Открыть капот"
 	elif Parts.MOUNTS.has(target):
 		var site:Dictionary=Parts.MOUNTS[target]
 		var old:=profile.at(target)
 		if held>=0 and not profile.compatible(target,held):
-			hud.cross.modulate=Art.RED
-			msg=site.title+"   /   Несовместимо   •   Q вернуть"
+			ui.accent=ui.CORAL
+			msg=site.title+"   /   Несовместимо   •   Вернуть"
 		elif held>=0 and old>=0:
-			hud.cross.modulate=Service.ORANGE
-			msg=site.title+"   /   Занято   •   Q вернуть"
+			ui.accent=Service.ORANGE
+			msg=site.title+"   /   Занято   •   Вернуть"
 		elif held>=0 or old>=0:
-			hud.show_part(profile,held if held>=0 else old,target,held<0)
-			msg=("E   /   Снять   •   " if held<0 else "E   /   Установить   •   ")+site.title
-			if held>=0: msg+="    Q   /   Вернуть"
+			ui.describe(profile,held if held>=0 else old,target,held<0)
+			ui.marker=held>=0
+			key="E"
+			msg="Снять   /   "+site.title if held<0 else "Установить     •     Q  Вернуть"
 		else:
+			key="—"
 			msg=site.title+"   /   Пусто"
 	elif target>=0:
 		var id:=target if target<3 else target-16
 		if held>=0:
-			msg="E или Q   /   Вернуть на свой стеллаж"
+			msg="Вернуть на свой стеллаж"
 		elif not profile.owns(id):
+			key="КР."
 			msg="%s   /   Терминал   •   %d кр."%[Parts.title(id),Parts.PRICE[Parts.spec(id).buy]]
 		elif id in profile.mounted.values():
+			key="—"
 			msg=Parts.title(id)+"   /   На машине"
 		else:
-			hud.show_part(profile,id,-1,false)
-			msg="E   /   Взять   •   "+Parts.title(id)
-	hud.hint.text=msg
+			ui.describe(profile,id,-1,false)
+			msg="Взять со стеллажа"
+	ui.prompt(key,msg)
 
 func put_back() -> void:
 	if held>=0 and not assembly.busy() and not hood_busy:
@@ -291,6 +321,7 @@ func put_back() -> void:
 
 func interact(index:int) -> void:
 	if mode!=Mode.SHOP or assembly.busy() or hood_busy or index<0: return
+	if lift.busy() and index!=5: return
 	hud.dismiss_result()
 	if index==7:
 		toggle_hood()
@@ -319,13 +350,16 @@ var speed := 0.0
 
 func board() -> void:
 	if mode!=Mode.SHOP or assembly.busy() or hood_busy or held>=0: return
+	if lift.busy():
+		hud.note("Дождитесь остановки подъёмника")
+		return
 	var missing:=profile.missing()
 	if not missing.is_empty():
 		hud.note("МАШИНА НЕ ГОТОВА\n"+"\n".join(missing))
 		return
-	hud.inspect.hide()
 	driving_stats=profile.stats(profile.mounted)
 	sound.start()
+	lift.hide()
 	car.hide()
 	car.collision_layer = 0
 	rack.hide()

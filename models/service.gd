@@ -20,42 +20,65 @@ static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 	else:
 		part = Vehicle.mesh_node(art,root,ASSETS[info.mesh],"module")
 	if preview:
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(CYAN,.31)
+		var mat := ShaderMaterial.new()
+		mat.shader = preload("res://assets/shaders/fit.gdshader")
+		part.visible=false
 		part.material_override = mat
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	elif info.kind=="motor":
-		var label:Label3D = art.sign3(part,Vector3(0,.134,.012),"ЗЕНИТ  /  II" if serial==4 else "ЗЕНИТ  /  I",art.WHITE,.00062)
-		label.rotation.x=-PI/2
+		var label:Label3D = art.sign3(part,Vector3(0,.04,-.192),"ЗЕНИТ  /  II" if serial==4 else "ЗЕНИТ  /  I",art.WHITE,.00027)
+		label.rotation.y=PI
 	elif info.kind=="armor":
 		art.sign3(part,Vector3(.39,.01,.104),"ЗН  •  07",art.WHITE,.001)
 	return part
 
 static func bay(art,car:Node3D) -> Node3D:
 	var b := MeshBuilder.new()
-	b.plate(Vector3(0,1.076,-1.66),Vector3(1.54,.06,.504),art.INK)
+	b.plate(Vector3(0,1.076,-1.66),Vector3(1.54,.02,.504),art.INK)
+	# Recessed pan. Its rails and isolators remain on the vehicle.
+	for x in [-.526,0.,.526]:
+		var half:=.261 if x==0. else .144
+		var top:=1.0995 if x==0. else (1.106 if x<0 else 1.119)
+		b.plate(Vector3(x,1.087,-1.67),Vector3(half*2,.008,.38),b.IRON)
+		b.plate(Vector3(x,1.092,-1.67),Vector3(half*1.6,.005,.325),b.RUBBER)
+		for i in 5:
+			b.plate(Vector3(x+(i-2)*half*.25,1.095,-1.67),Vector3(.012,.006,.25),b.DARK,.002)
+		for side in [-1,1]:
+			var rail:=Vector3(x+side*half,1.092,-1.67)
+			b.plate(rail,Vector3(.047,.014,.4),b.EDGE,.004)
+			for z in [-.131,.131]:
+				var p:Vector3=rail+Vector3.BACK*z
+				b.rod(p,p+Vector3.UP*(top-1.094),.03,b.PAINT,10)
+				b.rod(p,p+Vector3.UP*(top-1.092),.015,b.IRON,6)
+		var rear:=Vector3(x,1.203,-1.43)
+		b.plate(rear,Vector3(.216,.138,.047),b.IRON,.012)
+		b.plate(rear+Vector3.FORWARD*.029,Vector3(.146,.082,.021),b.RUBBER,.008)
+		for j in range(-2,3):
+			b.plate(rear+Vector3(.024*j,0,-.041),Vector3(.012,.047,.009),b.TRIM,.002)
 	for side in [-1,1]:
 		b.plate(Vector3(.742*side,1.23,-1.67),Vector3(.055,.302,.52),art.GOLD)
-		b.plate(Vector3(.324*side,1.152,-1.66),Vector3(.028,.127,.427),art.STEEL)
-		b.rod(Vector3(.317*side,1.237,-1.47),Vector3(.317*side,1.237,-1.86),.014,b.COPPER)
+		var x:float=.326*side
+		b.plate(Vector3(x,1.147,-1.66),Vector3(.03,.143,.447),b.IRON)
+		for j in 2:
+			var a:=Vector3(x,1.24+j*.029,-1.88)
+			b.rod(a,a+Vector3.BACK*.448,.012,b.COPPER if j else b.RUBBER)
+			for z in [.031,.342]:
+				b.rod(a+Vector3.BACK*z,a+Vector3.BACK*(z+.028),.017,b.EDGE)
+		for z in [-1.847,-1.508]:
+			b.plate(Vector3(x,1.233,z),Vector3(.038,.105,.032),b.DARK)
 		for z in [-1.15,1.1]:
-			var hub := Vector3(side*.988,.565,z)
-			b.rod(hub-Vector3.RIGHT*side*.08,hub,.24,b.IRON,22)
-			b.rod(hub,hub+Vector3.RIGHT*side*.08,.14,b.DARK,16)
-			for i in 6:
-				var p := hub+Vector3(0,sin(i*TAU/6),cos(i*TAU/6))*.176
-				b.rod(p,p+Vector3.RIGHT*side*.045,.024,b.TRIM,6)
-			var spring := hub+Vector3(.02*side,.19,.207)
-			b.rod(spring,spring+Vector3.UP*.405,.043,b.EDGE)
-			for j in 7:
-				var step := spring+Vector3.UP*(.05*j)
-				b.rod(step,step+Vector3.UP*.028,.085,b.PAINT)
-	for x in [-.53,0.,.53]:
-		b.plate(Vector3(x,1.109,-1.67),Vector3(.3,.011,.316),b.RUBBER)
-		for z in [-1.54,-1.8]:
-			b.rod(Vector3(x,1.11,z),Vector3(x,1.13,z),.023,CYAN,6)
+			var strut:=Vehicle.mesh_node(art,car,preload("res://assets/models/strut.res"),"rover")
+			strut.position=Vector3(side*.988,.565,z)
+			strut.rotation.y=PI if side<0 else 0.
+		# Two harnesses clipped to the bulkhead, clear of the removable block.
+		for j in 2:
+			var p:=Vector3(.096*side,1.215+.027*j,-1.47)
+			var q:=Vector3(.287*side,p.y+.043,-1.454)
+			b.rod(p,q,.009,b.VERMILION if j==1 else b.RUBBER)
+			b.rod(q,Vector3(x,1.24+.029*j,-1.464),.01,b.RUBBER)
+			b.rod(p,p+Vector3.BACK*.052,.014,b.COPPER)
+		b.plate(Vector3(.145*side,1.15,-1.454),Vector3(.065,.134,.055),b.IRON)
+		b.rod(Vector3(side*.145,1.182,-1.475),Vector3(side*.145,1.182,-1.49),.021,b.TRIM,6)
 	b.plate(Vector3(0,1.177,-1.917),Vector3(1.5,.214,.046),b.IRON)
 	for i in 15:
 		b.plate(Vector3((i-7)*.084,1.19,-1.945),Vector3(.045,.11,.015),b.DARK,.004,Vector3(0,0,.26))
@@ -124,11 +147,3 @@ static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 			model.position=site.pos
 			model.rotation.y=site.yaw
 			objects[index]=model
-		if profile.compatible(index,held):
-			var marker:Vector3=site.pos
-			match site.side:
-				"bay": marker+=Vector3.UP*.212
-				"wheel": marker+=Vector3(signf(marker.x)*.39,.18,0)
-				"back": marker+=Vector3.UP*(.64 if index!=11 else .26)
-			var tag:Label3D=art.sign3(root,marker,"ЗАНЯТО" if part>=0 else "◇  СЮДА",ORANGE if part>=0 else CYAN,.00142 if site.side=="bay" else .0022)
-			tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED

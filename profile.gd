@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Parts = preload("res://parts.gd")
+var removed:Dictionary={}
 var mounted := Parts.BASE.duplicate()
 var slots: Array[int]:
 	get:
@@ -44,9 +45,12 @@ func commit_mount(index:int, serial:int, taking:bool) -> bool:
 		return false
 	var previous:=at(index)
 	var key:String=Parts.MOUNTS[index].key
+	var old_removed:=removed.duplicate()
+	if taking: removed[key]=serial
 	mounted[key]=-1 if taking else serial
 	if save():
 		return true
+	removed=old_removed
 	mounted[key]=previous
 	return false
 
@@ -101,7 +105,7 @@ func save() -> bool:
 	var file := FileAccess.open(temp,FileAccess.WRITE)
 	if not file:
 		return false
-	file.store_var({"v":VERSION,"mounted":mounted,"inventory":inventory(),"hood":hood_open,"owned":owned,"credits":credits,"outings":outings,"blueprint":blueprint})
+	file.store_var({"v":VERSION,"mounted":mounted,"removed":removed,"inventory":inventory(),"hood":hood_open,"owned":owned,"credits":credits,"outings":outings,"blueprint":blueprint})
 	file.flush()
 	var ok := file.get_error()==OK
 	file.close()
@@ -155,6 +159,13 @@ func restore() -> bool:
 				seen.append(serial)
 			candidate.mounted[site.key]=serial
 		candidate.hood_open=data.hood
+		# Optional comparison history. Old v2 profiles have no such field.
+		if data.get("removed") is Dictionary:
+			for site:Dictionary in Parts.MOUNTS.values():
+				var last:Variant=data.removed.get(site.key)
+				if last is int and candidate.owns(last) and Parts.spec(last).kind==site.kind:
+					candidate.removed[site.key]=last
+	removed=candidate.removed
 	owned=candidate.owned
 	mounted=candidate.mounted
 	hood_open=candidate.hood_open

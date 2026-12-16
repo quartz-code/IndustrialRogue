@@ -5,6 +5,11 @@ const Service = preload("res://models/service.gd")
 var carried: MeshInstance3D
 var animation: Tween
 var swing := Vector2.ZERO
+var carry_basis:=Basis.IDENTITY
+var weight:=0.
+var depth:=.66
+var center:=Vector2(1.04,-.635)
+var stride:=Vector2.ZERO
 var phase := 0.
 var pending := {}
 var moving: Node3D
@@ -15,21 +20,27 @@ func busy() -> bool:
 	return not pending.is_empty()
 
 func rest(camera:Camera3D) -> Vector3:
-	var h := tan(deg_to_rad(camera.fov*.5))*.66
-	return Vector3(h*1.04,-h*.635,-.66)
+	var h := tan(deg_to_rad(camera.fov*.5))*depth
+	return Vector3(h*center.x,h*center.y,-depth)
 
 func follow(delta:float,camera:Camera3D,velocity:Vector3) -> void:
 	if busy() or not is_instance_valid(carried):
 		return
 	phase += delta*velocity.length()*2.2
-	swing = swing.limit_length(.048).lerp(Vector2.ZERO,1-exp(-delta*9))
-	var off := Vector3(swing.x,swing.y+sin(phase)*.011,0)
-	carried.position=carried.position.lerp(rest(camera)+off,1-exp(-delta*14))
+	var local:=camera.global_basis.inverse()*velocity
+	swing=swing.limit_length(.064).lerp(Vector2.ZERO,1-exp(-delta*(11.-4.*weight)))
+	var response:=1.-exp(-delta*(15.-6.*weight))
+	stride=stride.lerp(Vector2(-local.x*.004,sin(phase)*.009-local.length()*.002),response)
+	var off:=Vector3(swing.x+stride.x,stride.y-swing.y,-local.z*.004)
+	carried.position=carried.position.lerp(rest(camera)+off,response)
+	carried.basis=Basis(Vector3.FORWARD,(stride.x+swing.x)*1.24)*carry_basis
 
 func begin(game,index:int,id:int,taking:bool) -> void:
 	if busy():
 		return
 	pending={index=index,id=id,taking=taking}
+	var kind:String=Parts.spec(id).kind
+	weight=1. if kind in ["motor","wheel"] else (.6 if kind=="armor" else .18)
 	var mount := Parts.MOUNTS.has(index)
 	if taking:
 		moving=game.objects[index]
@@ -37,11 +48,28 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 			moving.reparent(game.camera)
 		moving.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var extent:Vector3=moving.get_aabb().size
-		var angle := Vector3(.35,-.3,-.08)
-		if id>=9: angle.y=-1.
-		elif id in [3,4,5,6,7]: angle=Vector3(-.63,2.85,.1)
-		var k:float=.248/extent[extent.max_axis_index()]
-		finish=Transform3D(Basis.from_euler(angle).scaled(Vector3.ONE*k),rest(game.camera))
+		var angle:=Vector3(.32,-.32,-.08)
+		var span:=.73
+		center=Vector2(1.03,-.62)
+		depth=.64
+		match kind:
+			"motor":
+				angle=Vector3(-.57,2.77,.035)
+				depth=.78
+				span=1.02
+				center=Vector2(.91,-.51)
+			"wheel":
+				angle=Vector3(.13,-1.03,-.11)
+				span=.94
+				depth=.74
+			"armor":
+				span=.99
+			"cell","cooler":
+				angle=Vector3(-.68,2.77,.04)
+				span=.69
+		var k:float=span*tan(deg_to_rad(game.camera.fov*.5))*depth/extent[extent.max_axis_index()]
+		carry_basis=Basis.from_euler(angle).scaled(Vector3.ONE*k)
+		finish=Transform3D(carry_basis,rest(game.camera))
 		game.sound.at("seat" if id>=9 else "pickup",moving.global_position)
 	else:
 		moving=carried
@@ -54,13 +82,15 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 			finish=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.005),rest(game.camera)+Vector3.DOWN*.24)
 	start=moving.transform
 	animation=game.rack.create_tween()
-	animation.tween_method(_move,0.,1.,.34 if taking else .42)
+	animation.tween_method(_move,0.,1.,(.235 if taking else .31)+weight*.19)
 	animation.tween_callback(confirm.bind(game))
 
 func _move(t:float) -> void:
-	var eased := smoothstep(0.,1.,t)
+	var eased := smoothstep(0.,1. if pending.taking else .88,t)
 	var pose := start.interpolate_with(finish,eased)
-	pose.origin.y+=sin(t*PI)*.09
+	pose.origin.y+=sin(t*PI)*(.064+weight*.052)
+	if not pending.taking and t>.88:
+		pose.origin.y+=.009*sin((t-.88)*TAU/.12)
 	moving.transform=pose
 
 func cancel(game) -> void:
@@ -72,7 +102,7 @@ func cancel(game) -> void:
 	else:
 		if moving.get_parent()!=game.camera:
 			moving.reparent(game.camera)
-		moving.transform=start
+		moving.transform=Transform3D(carry_basis,rest(game.camera))
 	pending.clear()
 	game.refresh()
 
@@ -87,14 +117,11 @@ func confirm(game) -> void:
 			cancel(game)
 			game.hud.note("Запись недоступна. Сборка не изменена.")
 			return
-		game.sound.at("seat" if serial>=9 else "lock",Parts.MOUNTS[index].pos)
+		game.lift.sync(profile,game.sound)
+		game.sound.at("seat" if serial>=9 else "latch",game.car.to_global(Parts.MOUNTS[index].pos))
 		game.hud.note(("Снято   /   " if taking else "Закреплено   /   ")+Parts.title(serial))
 		if not taking:
-			var ok:Label3D=game.art.sign3(game.world,Parts.MOUNTS[index].pos+Vector3.UP*.26,"✓  ГОТОВО",Service.GREEN,.002)
-			ok.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-			var flash := ok.create_tween()
-			flash.tween_property(ok,"position:y",ok.position.y+.16,.5)
-			flash.tween_callback(ok.queue_free)
+			game.hud.workshop.flash()
 	elif not taking:
 		game.sound.at("pickup",Parts.shelf(serial))
 		game.hud.note("На стеллаже   /   "+Parts.title(serial))
@@ -108,6 +135,18 @@ func confirm(game) -> void:
 	pending.clear()
 	swing=Vector2.ZERO
 	game.refresh()
+
+# The walk collider encloses the bay. Test its front sill and side panels
+# separately in chassis space when looking under the raised hood.
+const BAY_EDGES := [
+	AABB(Vector3(-.75,0,-1.94),Vector3(1.5,1.284,.046)),
+	AABB(Vector3(-.77,0,-1.93),Vector3(.055,1.381,.52)),
+	AABB(Vector3(.715,0,-1.93),Vector3(.055,1.381,.52))]
+
+func obscured(eye:Vector3,hit:Vector3) -> bool:
+	for edge:AABB in BAY_EDGES:
+		if edge.intersects_segment(eye,hit)!=null: return true
+	return false
 
 # Actual contact volumes, nearest first. Exclude the car's walk blocker only
 # when picking a surface accessible from the player's side of the chassis.
@@ -150,10 +189,15 @@ func aim(game) -> int:
 	if game.held<0 and eye.z > -1.72:
 		candidates[5]=AABB(Vector3(-.96,1.035,-1.32),Vector3(1.92,1.17,1.76))
 	for idx:int in candidates:
-		var hit:Variant=candidates[idx].intersects_ray(eye,ray)
+		var volume:AABB=candidates[idx]
+		if idx in [5,7] or Parts.MOUNTS.has(idx):
+			volume.position+=game.car.position
+		var hit:Variant=volume.intersects_ray(eye,ray)
 		if hit==null: continue
 		var dist:=eye.distance_to(hit)
 		if dist>=best: continue
+		if Parts.MOUNTS.has(idx) and Parts.MOUNTS[idx].side=="bay":
+			if obscured(eye-game.car.position,hit-game.car.position): continue
 		var query:=PhysicsRayQueryParameters3D.create(eye,hit-ray*.025)
 		var excluded:Array[RID]=[game.actor.get_rid()]
 		if idx in [5,7] or Parts.MOUNTS.has(idx):

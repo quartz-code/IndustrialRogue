@@ -1,7 +1,7 @@
 extends Node
 
 const CUES := ["shop","wind","engine","step","pickup","lock","ignition","throttle","brake",
-	"crash","damage","burst","pulse","xp","level","choose","menu","buy","success","evac","shield","wave","seat"]
+	"crash","damage","burst","pulse","xp","level","choose","menu","buy","success","evac","shield","wave","seat","lift_up","lift_down","hinge","latch"]
 var clips := {}
 var engine := AudioStreamPlayer.new()
 var room := AudioStreamPlayer.new()

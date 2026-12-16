@@ -4,7 +4,7 @@ const Art = preload("res://art.gd")
 var status: Label
 var hint: Label
 var toast: Label
-var cross: Label
+var workshop:=preload("res://ui/workshop.gd").new()
 var fade := 0.0
 var panel: ColorRect
 
@@ -31,8 +31,6 @@ func _ready() -> void:
 	backing.border_color = Art.GOLD
 	backing.corner_radius_bottom_right = 3
 	status.add_theme_stylebox_override("normal",backing)
-	cross = label(self,"+",22,Art.MINT)
-	cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	hint = label(self,"",18,Art.MINT)
 	hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	hint.position.x = 26
@@ -42,12 +40,7 @@ func _ready() -> void:
 	small.content_margin_bottom = 9
 	hint.add_theme_stylebox_override("normal",small)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	inspect=label(self,"",18)
-	inspect.add_theme_stylebox_override("normal",small)
-	inspect.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	inspect.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	inspect.position=Vector2(26,get_viewport().get_visible_rect().size.y-92)
-	inspect.hide()
+	add_child(workshop)
 	toast = label(self,"",18,Art.WHITE)
 	toast.add_theme_stylebox_override("normal",small)
 	toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -151,47 +144,7 @@ func cards(run: Run, action: Callable, reroll: Callable) -> void:
 	var btn := button("R     Заменить предложения   ×1" if run.rerolls else "Замена использована",-186,253,372,reroll)
 	btn.disabled = run.rerolls==0
 
-var inspect:Label
 const Parts=preload("res://parts.gd")
-
-func show_part(profile,serial:int,index:int,taking:bool) -> void:
-	var kind:String=Parts.spec(serial).kind
-	var config:Dictionary=profile.mounted.duplicate()
-	if index<0:
-		for idx:int in Parts.MOUNTS:
-			if Parts.MOUNTS[idx].kind==kind:
-				index=idx
-				if profile.at(idx)<0: break
-	var current:Dictionary=profile.stats(config)
-	var key:String=Parts.MOUNTS[index].key
-	config[key]=-1 if taking else serial
-	var after:Dictionary=profile.stats(config)
-	var fields:Array
-	match kind:
-		"motor": fields=["speed","accel"]
-		"wheel": fields=["grip"]
-		"cell": fields=["shield","wave"]
-		"cooler": fields=["interval"]
-		"armor": fields=["hull"]
-		_: fields=[["speed","accel"],["radius"],["hull"]][serial]
-	var names:={"speed":"Скорость, м/с","accel":"Разгон, м/с²","grip":"Сцепление на песке, %","shield":"Откат Q, с","wave":"Откат F, с","interval":"Пауза импульсов, с","hull":"Корпус","radius":"Сбор, м"}
-	var text:=Parts.title(serial).to_upper()
-	var gain:=0.
-	for field in fields:
-		var low:bool=field in ["wave","shield","interval"]
-		var a:float=current[field]
-		var b:float=after[field]
-		var change:float=b-a
-		if low and a>0 and b>0: change=-change
-		gain+=change
-		text+="\n%s    %s  →  %s"%[names[field],str(a) if a>0 else "—",str(b) if b>0 else "—"]
-	if serial<3: text+="\n"+Parts.LINKS[serial]
-	inspect.text=text
-	inspect.add_theme_color_override("font_color",Color("89efa5") if gain>0 else (Color("ff8876") if gain<0 else Art.WHITE))
-	inspect.reset_size()
-	inspect.offset_top=-97-inspect.size.y
-	inspect.offset_bottom=-97
-	inspect.show()
 
 func store(profile: RefCounted,purchase: Callable,message:String,page:int,change_page:Callable) -> void:
 	menu("СКЛАД    /    БАЛАНС   %d КР."%profile.credits)
