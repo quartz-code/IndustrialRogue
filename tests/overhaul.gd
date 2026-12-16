@@ -55,7 +55,8 @@ func engineering(game: Game) -> void:
 			Action.use(game,3+i)
 			valid = valid and game.held==-1
 		valid = valid and profile.slots==pair and not profile.fit(1,pair[0])
-		valid = valid and profile.speed()==(22 if 0 in pair else 16)
+		var mass:float=1550+[45,35,80][pair[0]]+[45,35,80][pair[1]]
+		valid = valid and is_equal_approx(profile.speed(),(22 if 0 in pair else 16)*pow(1550./mass,.35))
 		valid = valid and profile.radius()==(17 if 1 in pair else 10)
 		valid = valid and profile.hull()==(150 if 2 in pair else 100)
 		for i in 2:

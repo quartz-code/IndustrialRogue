@@ -30,7 +30,7 @@ func run() -> void:
 	press(KEY_E)
 	Action.complete(game)
 	Action.use(game,3)
-	check(game.profile.speed()==22 and not game.profile.fit(1,0),"fit / no duplicates")
+	check(is_equal_approx(game.profile.speed(),22*pow(1550./1595,.35)) and not game.profile.fit(1,0),"fit / no duplicates")
 	Action.use(game,3)
 	check(game.profile.speed()==16,"detach")
 	Action.store(game)
@@ -154,7 +154,9 @@ func leave() -> void:
 	check(game.mode==Game.Mode.FIGHT,"gate")
 
 func complete_shift() -> void:
-	# Широкая петля с поворотами на четверть круга и объездом групп.
+	# Follow the same circuit regardless of load-dependent speed and steering.
+	var corners:=[Vector3(-25,0,24),Vector3(-25,0,-24),Vector3(25,0,-24),Vector3(25,0,24)]
+	var waypoint:=0
 	var current := game.run
 	for step in 11000:
 		if game.mode==Game.Mode.SHOP:
@@ -164,10 +166,14 @@ func complete_shift() -> void:
 			var idx := current.offers.find(0)
 			if idx<0: idx = current.offers.find(1)
 			game.pick(maxi(idx,0),current.generation)
-		game.drive(1.0/60,1,1 if step%252<44 else 0,false)
+		if game.actor.position.distance_to(corners[waypoint])<9:
+			waypoint=(waypoint+1)%corners.size()
+		var local:=game.actor.to_local(corners[waypoint])
+		var steer:=clampf(atan2(-local.x,-local.z)*2.,-1.,1.)
+		game.drive(1.0/60,1,steer,false)
 		if current.bots.size()>4:
 			press(KEY_F)
-		if current.safe>0.5:
+		if current.safe>0.5 or current.threat_range<3.:
 			press(KEY_Q)
 		game.combat(1.0/60)
 		if step%600==0:

@@ -60,7 +60,7 @@ func hit(index:int) -> void:
 		var point:=Parts.shelf(id)
 		var pos:=Vector3(point.x,0,-3.85)
 		if id<3: pos=Vector3(-2.54,0,point.z)
-		if id>=9: pos=Vector3(3.79,0,point.z)
+		if Parts.spec(id).kind=="wheel": pos=Vector3(3.79,0,point.z)
 		aim(point,pos,index)
 	press(KEY_E)
 
@@ -137,7 +137,7 @@ func test() -> void:
 	press(KEY_ESCAPE)
 	check(game.held==4 and p.at(8)==-1 and game.assembly.carried.is_inside_tree(),"cancel installation")
 	hit(8)
-	check(p.speed()==21 and p.stats(p.mounted).accel==21,"MK-II")
+	check(is_equal_approx(p.speed(),21*pow(1550./1630,.35)) and is_equal_approx(p.stats(p.mounted).accel,21*1550./1630),"MK-II")
 	for mount in [9,10]:
 		hit(mount)
 		press(KEY_Q)
@@ -169,7 +169,8 @@ func test() -> void:
 	hit(11)
 	hit(0)
 	hit(3)
-	check(p.speed()==27 and p.missing().is_empty(),"old module plus MK-II")
+	var k:=1550./1952
+	check(is_equal_approx(p.speed(),27*pow(k,.35)) and p.missing().is_empty(),"old module plus MK-II")
 	var loaded:=Profile.new()
 	loaded.path=path
 	check(loaded.restore() and loaded.mounted==p.mounted and p.inventory()==loaded.inventory() and loaded.credits==281,"reload upgraded car")
@@ -178,7 +179,7 @@ func test() -> void:
 	if game.mode==Game.Mode.DRIVE:
 		game.launch()
 		game.drive(.25,1,1,false)
-		check(is_equal_approx(game.speed,6.) and absf(game.actor.rotation.y)>.66,"motor and sand steering in motion")
+		check(is_equal_approx(game.speed,6.*k) and absf(game.actor.rotation.y)>.61,"motor and sand steering in motion")
 		press(KEY_Q)
 		press(KEY_F)
 		check(game.run.reloads==[12.75,9.] and game.run.hp==135 and is_equal_approx(game.run.cooldown,.64),"battery, armor and radiator")
