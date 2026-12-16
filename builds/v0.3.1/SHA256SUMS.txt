@@ -1,0 +1,2 @@
+c2335b04bbdb3056187127fb2bf5f3e559e4b9714b6965ba3ef63d93075634b6  IndustrialRogue-v0.3.1-Linux-x86_64.zip
+7f66a316eeef85fd1e60f20df7e897ba3ae4e52f8c3ab8266af7e3eb8cc0814c  IndustrialRogue-v0.3.1-Windows-x86_64.zip
