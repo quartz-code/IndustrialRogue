@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Снимки настоящего окна Godot, включая штатные шейдеры и интерфейс.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+out=.local-test/shots-v02
+resolution=all
+shots=all
+while (($#)); do
+    case "$1" in
+      --out) out=${2:?}; shift 2 ;;
+      --resolution) resolution=${2:?}; shift 2 ;;
+      --shots) shots=${2:?}; shift 2 ;;
+      --quick) resolution=1280x720; shots=01,06,08,11,12,13; shift ;;
+      --help|-h)
+        echo "tools/capture_screenshots.sh [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
+        exit ;;
+      *) echo "Неизвестный параметр $1" >&2; exit 2 ;;
+    esac
+done
+[[ "$shots" == all || "$shots" =~ ^(0[1-9]|1[0-4])(,(0[1-9]|1[0-4]))*$ ]] || exit 2
+case "$resolution" in all|1280x720|1366x768|1920x1080) ;; *) echo "Неверное разрешение" >&2; exit 2 ;; esac
+godot=${GODOT:-godot}
+command -v "$godot" >/dev/null || { echo "Не найден Godot 4" >&2; exit 1; }
+mkdir -p .local-test "$out"
+touch .local-test/.gdignore
+out=$(realpath "$out")
+work=$(mktemp -d "$PWD/.local-test/capture.XXXXXX")
+export XDG_DATA_HOME="$work/data" XDG_CONFIG_HOME="$work/config" XDG_CACHE_HOME="$PWD/.local-test/cache"
+mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+if [[ -z ${DISPLAY:-} ]]; then
+    xvfb=${XVFB:-Xvfb}
+    command -v "$xvfb" >/dev/null || { echo "Укажите путь XVFB=/путь/к/Xvfb или задайте DISPLAY" >&2; exit 1; }
+    "$xvfb" -displayfd 3 -screen 0 1920x1080x24 -nolisten tcp 3>"$work/display" >"$work/xvfb.log" 2>&1 &
+    pid=$!
+    trap 'kill "$pid" 2>/dev/null || true' EXIT
+    for _ in {1..100}; do
+        if [[ -s "$work/display" ]]; then break; fi
+        sleep 0.05
+    done
+    [[ -s "$work/display" ]] || { cat "$work/xvfb.log" >&2; exit 1; }
+    export DISPLAY=":$(cat "$work/display")"
+fi
+# Изолированный профиль для каждого запуска. Ничего в user:// игрока не меняется.
+timeout 600 "$godot" --path . --windowed --audio-driver Dummy --fixed-fps 4 \
+    --script res://tests/capture.gd -- "$out" "$resolution" "$shots" 2>&1 | tee "$out/capture.log"
+if grep -Ei 'ERROR|Invalid (access|assignment)|Resource not found|shader compilation failed' "$out/capture.log"; then exit 1; fi
+grep -q '^CAPTURE OK' "$out/capture.log"

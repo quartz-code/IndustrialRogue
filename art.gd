@@ -1,11 +1,14 @@
 extends RefCounted
 
-const INK := Color("272924")
-const STEEL := Color("666752")
-const GOLD := Color("e9a43c")
-const WHITE := Color("ffe6bb")
+const Vehicle = preload("res://models/vehicle.gd")
+const Depot = preload("res://models/depot.gd")
+const Rendering = preload("res://rendering.gd")
+const INK := Color("252932")
+const STEEL := Color("697580")
+const GOLD := Color("f4a62a")
+const WHITE := Color("f4e7c5")
 const MINT := Color("ffda88")
-const RED := Color("c04625")
+const RED := Color("e84c42")
 var materials := {}
 
 func group(parent: Node, pos := Vector3.ZERO) -> Node3D:
@@ -92,7 +95,7 @@ func model(root: Node3D, id: String, pos := Vector3.ZERO) -> MeshInstance3D:
 		models[id] = builder.bake()
 	var node := MeshInstance3D.new()
 	node.mesh = models[id]
-	surface(node,Color.WHITE,"painted_mesh")
+	surface(node,Color.WHITE,"module" if id in ["0","1","2"] else id)
 	root.add_child(node)
 	node.position = pos
 	return node
@@ -109,8 +112,7 @@ func module(parent: Node, pos: Vector3, part: int, ghost := false) -> Node3D:
 	return node
 
 func chassis(root: Node3D) -> void:
-	model(root,"rover")
-	sign3(root,Vector3(0,.72,1.87),"ЗН • 07",WHITE,.0021)
+	Vehicle.setup(self,root)
 
 func garage(root: Node3D) -> void:
 	model(root,"workshop")
@@ -161,35 +163,10 @@ func garage(root: Node3D) -> void:
 	sign3(root,Vector3(4.5,1.5,1.74),"Z   /   07",MINT,.0036)
 	sign3(root,Vector3(3.75,1.5,1),"КРЕДИТЫ\n[ E ]",MINT,.0036).rotation.y = -PI/2
 
-var needles: Array[Node3D] = []
+	Depot.garage(self,root)
 
 func cockpit(camera: Camera3D) -> void:
-	var dash := model(camera,"dash")
-	dash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dash.material_override = mat
-	needles.clear()
-	for i in 3:
-		var pivot := group(camera,Vector3((i-1)*.178,-.374 if i!=1 else -.356,-.572))
-		var length := .074 if i==1 else .05
-		var hand := box(pivot,Vector3(0,length*.5,0),Vector3(.005,length,.003),RED)
-		var enamel := StandardMaterial3D.new()
-		enamel.albedo_color = Color("e3461e")
-		enamel.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		hand.material_override = enamel
-		needles.append(pivot)
-	sign3(camera,Vector3(0,-.394,-.568),"КМ / Ч",WHITE,.0002)
-	sign3(camera,Vector3(-.178,-.4,-.568),"КОРПУС",WHITE,.00016)
-	sign3(camera,Vector3(.178,-.4,-.568),"ОПЫТ",WHITE,.00016)
-	gauges(0,1,0)
-
-func gauges(speed: float,hull: float,xp: float) -> void:
-	needles[0].rotation.z = 2.2-hull*4.4
-	needles[1].rotation.z = 2.2-absf(speed)*.19
-	needles[2].rotation.z = 2.2-xp*4.4
+	Vehicle.cockpit(self,camera)
 
 static var grit: ImageTexture
 
@@ -197,12 +174,7 @@ func scenery(root: Node3D) -> void:
 	model(root,"quarry")
 
 func surface(node: MeshInstance3D,paint: Color,kind: String) -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://surface.gdshader")
-	mat.set_shader_parameter("grit",grit)
-	mat.set_shader_parameter("paint",paint)
-	mat.set_shader_parameter(kind,true)
-	node.material_override = mat
+	Rendering.surface(node,paint,kind,grit)
 
 func sky(env: Environment) -> void:
 	if not grit:
@@ -235,6 +207,8 @@ func arena(root: Node3D) -> void:
 		collider(wall,Vector3(91,2.6,1)).position = Vector3(0,1.3,-45)
 		box(wall,Vector3(0,1.42,-44.3),Vector3(7,1.92,.1),INK)
 		sign3(wall,Vector3(0,1.45,-44.2),"СЕКТОР   0%d"%(j+1),WHITE,.015)
+
+	Depot.arena(self,root)
 
 func robot(root: Node3D, heavy: bool) -> void:
 	model(root,"crawler" if heavy else "drone")

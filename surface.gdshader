@@ -1,40 +1,109 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx;
+render_mode specular_disabled;
 uniform sampler2D grit : filter_linear_mipmap,repeat_enable;
 uniform vec4 paint : source_color = vec4(1.);
-uniform bool painted_mesh = false;
-uniform bool yard = false;
-uniform bool concrete = false;
+uniform int finish = 0;
+uniform bool scenery = false;
+uniform int detail = 2;
+uniform float bands : hint_range(2.,6.,1.) = 3.;
+uniform float softness : hint_range(.01,.45) = .15;
 varying vec3 local;
 varying vec3 axis;
+varying float height;
+
 void vertex(){
 	local = VERTEX;
 	axis = NORMAL;
+	height = (MODEL_MATRIX*vec4(VERTEX,1.)).y;
 }
+
+// The baked meshes retain separate flat vertex colours for each mechanical part.
+int family(vec3 c){
+	if(finish!=0) return finish;
+	if(scenery) return c.r-c.b>.125 ? 8 : 2;
+	if(c.b-c.r>.07 && c.g>c.r+.055) return 4;
+	if(c.r-c.b>.12) return 1;
+	if(c.g<.17) return 3;
+	if(c.g<.25) return 5;
+	return 2;
+}
+
 void fragment(){
+	vec3 base = finish==0 ? COLOR.rgb : paint.rgb;
+	int f = family(base);
 	vec2 uv = abs(axis.y) > .65 ? local.xz : (abs(axis.x)>.7 ? local.zy : local.xy);
-	float cloud = texture(grit,uv*.067).r;
-	float dust = texture(grit,uv*.68).r;
-	float grain = texture(grit,uv*3.1).r;
-	float chips = smoothstep(.71,.81,grain*.62+dust*.38);
-	vec3 base = painted_mesh ? COLOR.rgb : paint.rgb;
-	base *= .79 + .18*cloud + .14*dust + .09*grain;
-	if (painted_mesh) {
-		base = mix(base,vec3(.17,.13,.09),chips*.61);
-		base *= .86+.16*clamp(axis.y+.6,0.,1.);
-	} else if (concrete || yard) {
-		float stains = texture(grit,uv*.026).r;
-		base *= .52 + .42*stains+.18*dust;
-		float road = yard ? abs(length(uv)-25.) : abs(uv.x);
+	float cloud = texture(grit,uv*.056).r;
+	float grain = detail>0 ? texture(grit,uv*.74).r : .5;
+	float dist = length(VERTEX);
+	float glancing = 1.-max(0.,dot(NORMAL,VIEW));
+	float rim = smoothstep(.71,.91,glancing)*(1.-smoothstep(8.,24.,dist));
+	float spec = .1;
+	vec3 emission = vec3(0.);
+	if(f==6 || f==7){
+		// Darken wheel runs and introduce long, wind-streaked dunes between them.
+		float soil = texture(grit,uv*vec2(.016,.039)).r;
+		float road = f==7 ? abs(length(uv)-25.) : abs(uv.x);
 		float tire = min(abs(road-1.09),abs(road+1.09));
 		float marks = (1.-smoothstep(.2,.37,tire)) * smoothstep(.27,.65,cloud);
-		base *= 1.-marks*.52;
-		if (concrete){
+		base *= (.63+.22*soil+.18*cloud+.13*grain)*(1.-marks*.43);
+		if (f==6){
 			vec2 joint = abs(fract(uv/3.+.5)-.5);
 			float seam = min(joint.x,joint.y);
-			base *= .64+.36*smoothstep(.001,.006,seam);
+			base *= .57+.43*smoothstep(.001,.006,seam);
+			base *= 1.-.19*smoothstep(.61,.78,cloud*.65+grain*.35);
+		}else{
+			float waves = texture(grit,uv*vec2(.012,.13)).r;
+			base *= 1.+.11*smoothstep(.54,.55,waves) - .13*smoothstep(.6,.65,soil);
+			base = mix(base,vec3(.39,.255,.19),.38*smoothstep(.67,.75,grain));
 		}
+		spec = 0.;
+	}else if(f==8){
+		float strata = texture(grit,uv*vec2(.004,.068)).r;
+		base *= .88+.13*smoothstep(.4,.42,strata)+.15*cloud;
+		base *= 1.-.22*smoothstep(.62,.67,grain);
+		spec = 0.;
+	}else if(f==4){
+		// A single reflected strip of sky instead of a reflective environment map.
+		vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
+		float slope = ray.y + .19*ray.x;
+		base = mix(base*.8,vec3(.375,.55,.586),smoothstep(.13,.21,slope));
+		emission = vec3(.13,.21,.23)*(rim+step(.19,slope)-step(.29,slope));
+		spec=.32;
+	}else if(f>=9){
+		emission = base*(f==9 ? .48 : .86);
+		if(f==9) emission *= .94+.06*sin(uv.y*310.);
+		spec=.02;
+	}else{
+		float wear = grain;
+		if(detail==2 && (f==1 || f==2)){
+			// Directional paint chips. Only strong, close marks survive.
+			float chip = texture(grit,uv*vec2(.51,7.36)).r;
+			wear = .37*grain+.63*chip;
+			float exposed = smoothstep(.7,.78,wear)*(1.-smoothstep(3.,9.,dist));
+			base = mix(base,vec3(.28,.29,.315),exposed*.81);
+		}
+		base *= .91 + .14*cloud + .1*wear;
+		spec = f==2 ? .39 : (f==1 ? .19 : (f==5 ? .105 : .023));
+		if(f==3) base *= vec3(.84,.9,1.);
+		if(f==2) base *= vec3(.91,.97,1.07);
+		emission = vec3(.92,.9,.76)*(.5*spec*rim);
 	}
+	float contact = smoothstep(.01,.37,height);
+	if(f<=5) base *= mix(vec3(.64,.66,.72),vec3(1.),contact);
 	ALBEDO = base;
-	ROUGHNESS = .64 + dust*.31;
+	EMISSION = emission;
+	ROUGHNESS = 1.-spec;
+}
+
+void light() {
+	// Diffuse bands are softened within each step, independent of lamp attenuation.
+	float x = clamp(dot(NORMAL,LIGHT)*.91+.09,0.,1.)*bands;
+	float toon = (floor(x)+smoothstep(.5-softness,.5+softness,fract(x)))/bands;
+	vec3 lamp = LIGHT_COLOR * ATTENUATION / PI;
+	DIFFUSE_LIGHT += mix(vec3(.09,.125,.23),vec3(1.,.96,.89),toon)*lamp;
+	if(ROUGHNESS<.998){
+		float ndh = dot(NORMAL,normalize(LIGHT+VIEW));
+		float shine = smoothstep(.949,.963,ndh)*.3+smoothstep(.986,.993,ndh)*.7;
+		SPECULAR_LIGHT += shine * (1.-ROUGHNESS) * lamp * toon;
+	}
 }
