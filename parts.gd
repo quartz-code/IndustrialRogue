@@ -1,22 +1,24 @@
 extends RefCounted
 
 # Serial numbers are stable save keys. Shop indices are independent of serials.
-const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель"]
-const PRICE := [0,0,24,36,48,72,60,42,45]
+const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8"]
+const PRICE := [0,0,24,36,48,72,60,42,45,65]
 const LINKS := ["Привод +25%","Находчивость +25%","Утилизация +1"]
 const TYPES := [
-	{kind="aux", title="Турбина", buy=0},
-	{kind="aux", title="Магнит", buy=1},
-	{kind="aux", title="Щит", buy=2},
-	{kind="motor", title="Зенит МК-I", buy=-1, mesh="engine", speed=16, accel=15},
-	{kind="motor", title="Зенит МК-II", buy=5, mesh="mk2", speed=21, accel=21},
-	{kind="cell", title="АКБ 07", buy=-1, mesh="battery", factor=1.0},
-	{kind="cell", title="АКБ «Резерв»", buy=7, mesh="cell", factor=.75},
-	{kind="cooler", title="Радиатор Р-4", buy=-1, mesh="cooler", interval=.64},
-	{kind="armor", title="Бронепанель", buy=8, mesh="armor", hp=35},
-	{kind="wheel", title="Штатное колесо", buy=-1, mesh="wheel", grip=25},
-	{kind="wheel", title="Колесо «Бархан»", buy=6, mesh="trail", grip=33}]
-const INSTANCES := [0,1,2,3,4,5,6,7,8,9,9,9,9,10,10,10,10]
+	{kind="aux", title="Турбина", buy=0, mass=45, boost_speed=6, boost_accel=3, boost_heat=5, drain=8},
+	{kind="aux", title="Магнит", buy=1, mass=35, collection=7},
+	{kind="aux", title="Щит", buy=2, mass=80, hp=50, drain=4, mitigation=.25},
+	{kind="motor", title="Зенит МК-I", buy=-1, mesh="engine", mass=180, power=180, heat=3, speed=16, accel=15},
+	{kind="motor", title="Зенит МК-II", buy=5, mesh="mk2", mass=260, power=280, heat=7, speed=21, accel=21},
+	{kind="cell", title="АКБ 07", buy=-1, mesh="battery", mass=30, capacity=100, regen=5, factor=1.0},
+	{kind="cell", title="АКБ «Резерв»", buy=7, mesh="cell", mass=55, capacity=160, regen=7, factor=.75},
+	{kind="cooler", title="Радиатор Р-4", buy=-1, mesh="cooler", mass=40, cooling=5, interval=.64},
+	{kind="armor", title="Бронепанель", buy=8, mesh="armor", mass=200, hp=35},
+	{kind="wheel", title="Штатное колесо", buy=-1, mesh="wheel", mass=25, grip=25},
+	{kind="wheel", title="Колесо «Бархан»", buy=6, mesh="trail", mass=38, grip=33},
+	{kind="cooler", title="Радиатор Р-8", buy=9, mesh="dual", mass=70, cooling=8, interval=.64}]
+const INSTANCES := [0,1,2,3,4,5,6,7,8,9,9,9,9,10,10,10,10,11]
+const BENCH := [3,4,5,6,7,17,8]
 const HINGE := Vector3(0,1.43,-1.412)
 const MOUNTS := {
 	3:{key="aux_l",kind="aux",pos=Vector3(-.5,1.386,1.1),yaw=0.,required=false,side="back",title="Левое гнездо"},
@@ -35,7 +37,7 @@ static func spec(serial:int) -> Dictionary:
 	return TYPES[INSTANCES[serial]]
 
 static func title(serial:int) -> String:
-	return spec(serial).title + (" №%d"%((serial-9)%4+1) if serial>=9 else "")
+	return spec(serial).title + (" №%d"%((serial-9)%4+1) if spec(serial).kind=="wheel" else "")
 
 static func storage(serial:int) -> int:
 	return serial if serial<3 else 16+serial
@@ -43,6 +45,6 @@ static func storage(serial:int) -> int:
 static func shelf(serial:int) -> Vector3:
 	if serial<3:
 		return Vector3(-4.3,1.185,2-2*serial)
-	if serial<9:
-		return Vector3(-6.56+(serial-3)*.875,1.185,-5.58)
+	if serial in BENCH:
+		return Vector3(-4.3+(BENCH.find(serial)-3)*.77,1.185,-5.58)
 	return Vector3(5.52,.72+1.35*int(serial>=13),-5.62+1.31*((serial-9)%4))

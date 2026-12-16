@@ -3,6 +3,7 @@ extends Button
 const Print = preload("res://ui/stamps.gd")
 const Parts = preload("res://parts.gd")
 const Run = preload("res://run.gd")
+const Eng = Run.Engineering
 
 var tier := 0
 var item_id := 0
@@ -38,47 +39,64 @@ func setup_card(run: Run, index:int) -> void:
 func setup_product(profile:RefCounted, id:int) -> void:
 	product = true
 	key_id = (id-2)%3+1
-	item_id = [9,10,11,7,1,9,3][id-2]
+	item_id = [9,10,11,7,1,9,3,7][id-2]
 	name_line = Parts.NAMES[id].to_upper()
 	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
 	tag = "МОДУЛЬ" if id==2 or id>=5 else "ПОСТОЯННО"
 	serial = "%d КР." % Parts.PRICE[id]
 	match id:
 		2:
-			body = "Сменный блок. После покупки заберите его со стенда."
-			left = str(profile.hull()-(50 if profile.slots.has(id) else 0))
-			right = str(int(left)+50)
+			var part:=Parts.spec(2)
+			body = "Поле в радиусе %d м снижает урон на %d%%. Расход %d ед/с."%[Eng.FIELD_RANGE,part.mitigation*100,part.drain]
+			left = str(profile.hull()-(part.hp if profile.slots.has(id) else 0))
+			right = str(int(left)+part.hp)
 			units = "прочность с модулем"
 		3:
 			body = "Усиление рамы для всех следующих вылазок."
-			left = str(profile.hull()-(25 if profile.owned[id] else 0))
-			right = str(int(left)+25)
+			left = str(profile.hull()-(Eng.FRAME_HP if profile.owned[id] else 0))
+			right = str(int(left)+Eng.FRAME_HP)
 			units = "прочность корпуса"
 		4:
 			body = "Дальнее обнаружение целей во всех вылазках."
-			left = "19"
-			right = "23"
+			left = str(int(Eng.ZENIT.reach))
+			right = str(int(Eng.ZENIT.reach+Eng.SCANNER_RANGE))
 			units = "м поиска"
 		5:
-			body="Сменный двигатель. Разгон 21 м/с² вместо 15 м/с²."
-			left="16"
-			right="21"
-			units="м/с без турбины"
+			var motor:=Parts.spec(4)
+			body="%d л. с. при массе %d кг. Нагрев до %d °C/с."%[motor.power,motor.mass,motor.heat]
+			var config:Dictionary=profile.mounted.duplicate()
+			config.engine=3
+			left=String.num(profile.stats(config).speed,2)
+			config.engine=4
+			right=String.num(profile.stats(config).speed,2)
+			units="м/с при смене МК-I на МК-II"
 		6:
 			body="Четыре колеса. Быстрее входите в поворот на песке."
 			left="100"
 			right="132"
 			units="% сцепления комплекта"
 		7:
-			body="Ускоряет возврат защиты и волны на четверть."
-			left="17 / 12"
-			right="12.75 / 9"
+			var cell:=Parts.spec(6)
+			body="%d ед., заряд +%d ед/с. Откат короче на %d%%."%[cell.capacity,cell.regen,(1.-cell.factor)*100]
+			var config:Dictionary=profile.mounted.duplicate()
+			config.battery=5
+			var standard:Dictionary=profile.stats(config)
+			config.battery=6
+			var reserve:Dictionary=profile.stats(config)
+			left="%d / %d"%[standard.shield,standard.wave]
+			right=("%.2f / %d"%[reserve.shield,reserve.wave]).replace(".",",")
 			units="с до готовности Q / F"
 		8:
-			body="Съёмная защита кормы. Добавит 35 единиц корпуса."
-			left=str(profile.hull()-(35 if profile.mounted.panel>=0 else 0))
-			right=str(int(left)+35)
+			var hp:int=Parts.spec(8).hp
+			body="Съёмная защита кормы. Добавит %d единиц корпуса."%hp
+			left=str(profile.hull()-(hp if profile.mounted.panel>=0 else 0))
+			right=str(int(left)+hp)
 			units="прочность с панелью"
+		9:
+			body="Две секции для МК-II. Масса %d кг. Установка под капотом."%Parts.spec(17).mass
+			left=str(Parts.spec(7).cooling)
+			right=str(Parts.spec(17).cooling)
+			units="°C/с охлаждения"
 	available = false
 	if profile.owned[id]:
 		synergy = "Уже приобретено"

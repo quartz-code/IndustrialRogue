@@ -48,6 +48,18 @@ func _draw() -> void:
 	g.box(116,80,134,7,g.INK)
 	g.box(116,80,134*run.xp/float(run.need),7,g.CYAN.lerp(g.MILK,pickup/.26))
 	g.text(253,91,"%d/%d"%[run.xp,run.need],14,g.MILK,61,g.RIGHT)
+	var sys:=run.systems
+	var heat_color:Color=[g.MILK,Color("ffe16d"),Color("ff9238"),Color("ff6053"),Color("ff6053")][sys.phase]
+	g.polygon([22,108,321,108,311,144,22,144],g.INK)
+	g.polygon([42,113,35,127,41,127,38,139,51,122,45,122,49,113],g.CYAN)
+	g.text(58,132,"%d / %d"%[floori(sys.energy),sys.spec.capacity],17,g.CYAN,104,g.LEFT,g.heavy)
+	g.box(164,116,2,20,g.STEEL)
+	g.text(176,132,"%d °C"%floori(sys.temperature),17,heat_color,70,g.LEFT,g.heavy)
+	var mode:="АВАР." if sys.phase==Run.Engineering.Phase.EMERGENCY else ("−%d%%"%roundi(100*(1.-Run.Engineering.OUTPUT[sys.phase])) if sys.phase>=Run.Engineering.Phase.HOT else "")
+	g.text(242,132,mode,15,heat_color,57,g.RIGHT,g.heavy)
+	if sys.field or sys.turbo:
+		g.polygon([22,147,182,147,173,170,22,170],g.INK)
+		g.text(34,164,("ТУРБО   " if sys.turbo else "")+("ЩИТ" if sys.field else ""),14,g.CYAN,134,g.LEFT,g.heavy)
 	g.polygon([mid-80,0,mid+80,0,mid+61,55,mid-61,55],g.INK)
 	var seconds := ceili(run.seconds)
 	g.text(mid-67,39,"%02d:%02d"%[seconds/60,seconds%60],31,g.RED if seconds<=20 else g.PAPER,134,g.CENTER,g.heavy)
@@ -69,14 +81,16 @@ func _draw() -> void:
 func ability(g:Ink,x:float,y:float,id:int,buff:float,name_line:String) -> void:
 	var active := id==0 and run.safe_drive>0
 	var recharge := run.reloads[id]
-	var tint := g.CYAN if active else (g.GOLD if recharge<=0 else g.PALE)
+	var cost:int=Run.Engineering.COST[id]
+	var ready:=run.systems.energy>=cost
+	var tint := g.CYAN if active else (g.GOLD if recharge<=0 and ready else g.PALE)
 	var remaining := run.safe_drive if active else recharge
 	var title := "Защита" if id==0 else "Волна"
 	draw_set_transform(Vector2(x,y))
 	g.polygon([0,5,216,5,225,17,216,59,0,59],g.INK,2)
 	g.key(11,14,["Q","F"][id],tint)
 	g.text(53,34,title,18,g.MILK,83,g.LEFT,g.heavy)
-	g.text(136,34,"готово" if remaining<=0 else "%d с"%ceili(remaining),16,tint,72,g.RIGHT)
+	g.text(136,34,("%d ед."%cost if ready else "мало") if remaining<=0 else "%d с"%ceili(remaining),16,tint,72,g.RIGHT)
 	g.box(53,42,151,5,g.STEEL)
 	g.box(53,42,151*clampf(1-recharge/run.durations[id],0,1),5,tint)
 	if buff>0 or active:

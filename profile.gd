@@ -1,12 +1,13 @@
 extends RefCounted
 
 const Parts = preload("res://parts.gd")
+const Engineering = preload("res://engineering.gd")
 var removed:Dictionary={}
 var mounted := Parts.BASE.duplicate()
 var slots: Array[int]:
 	get:
 		return [mounted.aux_l,mounted.aux_r]
-var owned: Array[bool] = [true,true,false,false,false,false,false,false,false]
+var owned: Array[bool] = [true,true,false,false,false,false,false,false,false,false]
 var hood_open := false
 var blueprint := false
 var credits := 0
@@ -70,22 +71,9 @@ func missing() -> PackedStringArray:
 	return result
 
 func stats(config:Dictionary) -> Dictionary:
-	var ids := config.values()
-	var turbine := 0 in ids
-	var grip := 0
-	for serial:int in ids:
-		if serial>=0 and Parts.spec(serial).kind=="wheel":
-			grip += int(Parts.spec(serial).grip)
-	var battery:float = Parts.spec(config.battery).factor if config.battery>=0 else 0.
-	return {
-		speed=Parts.spec(config.engine).speed+(6 if turbine else 0) if config.engine>=0 else 0,
-		accel=Parts.spec(config.engine).accel+(3 if turbine else 0) if config.engine>=0 else 0,
-		grip=grip, radius=17 if 1 in ids else 10,
-		hull=100+(50 if 2 in ids else 0)+(25 if owned[3] else 0)+(Parts.spec(config.panel).hp if config.panel>=0 else 0),
-		shield=17*battery,wave=12*battery,
-		interval=Parts.spec(config.radiator).interval if config.radiator>=0 else 0.}
+	return Engineering.calculate(config,owned)
 
-func speed() -> int:
+func speed() -> float:
 	return stats(mounted).speed
 
 func radius() -> int:
@@ -125,7 +113,7 @@ func restore() -> bool:
 		if not data.get(key) is int or data[key]<0:
 			return false
 	var legacy:bool = data.v==1
-	if not data.get("owned") is Array or data.owned.size()!=(5 if legacy else Parts.PRICE.size()):
+	if not data.get("owned") is Array or data.owned.size() not in ([5] if legacy else [9, Parts.PRICE.size()]):
 		return false
 	for item: Variant in data.owned:
 		if not item is bool:

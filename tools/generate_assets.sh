@@ -15,4 +15,4 @@ touch .local-test/.gdignore
 build="$PWD/.local-test/vehicle"
 blender -b --factory-startup --python-exit-code 1 --python tools/blender/vehicle.py -- "$build"
 godot --headless --path . --script res://tools/blender/cook.gd -- "$build"
-cp "$build"/{cab,wheel,trail,hood,engine,mk2,battery,cell,cooler,armor,strut}.res assets/models/
+cp "$build"/{cab,wheel,trail,hood,engine,mk2,battery,cell,cooler,dual,armor,strut}.res assets/models/

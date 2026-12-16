@@ -381,11 +381,19 @@ func board() -> void:
 	world.add_child(fx)
 	speed = 0
 	resume(Mode.DRIVE)
-	hud.status.text = "Z  /  07     •     %d м/с     •     корпус %d"%[profile.speed(),profile.hull()]
+	hud.status.text = "Z  /  07     •     %.1f м/с     •     корпус %d"%[driving_stats.cruise,driving_stats.hull]
 	hud.hint.text = "W S   ход   •   A D   руль   •   Пробел   тормоз"
 
 func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
-	speed = handling.step(delta,actor,throttle,turn,brake,driving_stats.speed,driving_stats.accel,driving_stats.grip*.01 if mode==Mode.FIGHT else 1.)
+	var limit:float=driving_stats.cruise
+	var accel:float=driving_stats.base_accel
+	var grip:=1.
+	if mode==Mode.FIGHT:
+		run.systems.control(throttle,brake,speed)
+		limit=run.systems.speed_limit()
+		accel=run.systems.acceleration()
+		grip=driving_stats.grip*.01
+	speed = handling.step(delta,actor,throttle,turn,brake,limit,accel,grip,driving_stats.handling,driving_stats.braking)
 	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
 	Vehicle.animate(actor,delta,speed,handling.steer)
@@ -405,6 +413,8 @@ func launch() -> void:
 	run = Run.new()
 	world.add_child(run)
 	run.setup(profile)
+	driving_stats=run.systems.spec
+	run.systems.notice.connect(hud.note)
 	fx = Fx.new()
 	world.add_child(fx)
 	run.destroyed.connect(func(pos: Vector3) -> void: sound.at("burst",pos))

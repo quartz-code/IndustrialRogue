@@ -2,6 +2,8 @@ extends Node3D
 
 const Art = preload("res://art.gd")
 const Profile = preload("res://profile.gd")
+const Engineering = preload("res://engineering.gd")
+var systems:Engineering
 const LIMIT := 40
 const LENGTH := 180.0
 const Bot = preload("res://models/bots.gd")
@@ -65,6 +67,7 @@ func cache_at(id: int, pos: Vector3) -> Node3D:
 func use_ability(id: int, origin: Vector3) -> bool:
 	if id not in [0,1] or reloads[id]>0:
 		return false
+	if not systems.spend(id): return false
 	if id==0:
 		safe_drive = 3.0
 		reloads[0] = durations[0]
@@ -76,6 +79,10 @@ func use_ability(id: int, origin: Vector3) -> bool:
 	return true
 
 func field_tick(delta: float, player: Node3D) -> void:
+	var near_bot:=threat_range<=Engineering.FIELD_RANGE
+	var protected_time:=minf(safe_drive,delta)
+	if protected_time>0: systems.advance(protected_time,near_bot,true)
+	if delta>protected_time: systems.advance(delta-protected_time,near_bot,false)
 	for i in 2:
 		reloads[i] = maxf(0,reloads[i]-delta)
 	safe_drive = maxf(0,safe_drive-delta)
@@ -99,13 +106,13 @@ func field_tick(delta: float, player: Node3D) -> void:
 func setup(profile: Profile) -> void:
 	_slots.assign(profile.slots)
 	var stats:=profile.stats(profile.mounted)
+	systems=Engineering.new(stats)
 	durations=[stats.shield,stats.wave]
 	cooldown=stats.interval
-	max_hp = profile.hull()
+	max_hp = stats.hull
 	hp = max_hp
-	radius = profile.radius()
-	if profile.owned[4]:
-		reach += 4
+	radius = stats.radius
+	reach = stats.reach
 	if not profile.blueprint:
 		plan = cache_at(3,Vector3(10,0,1))
 	var locations: Array[Vector3] = [Vector3(-16,0,5),Vector3(23,0,-22),Vector3(-22,0,-25)]
@@ -152,6 +159,7 @@ func spawn(player: Node3D) -> void:
 
 func damage(amount: int, from_pos := Vector3.ZERO) -> void:
 	if safe <= 0 and safe_drive<=0:
+		if systems.field: amount=roundi(amount*(1.-systems.spec.mitigation))
 		hp = maxi(0,hp-amount)
 		safe = immunity
 		hurt.emit(from_pos)

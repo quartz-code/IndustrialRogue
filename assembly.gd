@@ -70,7 +70,7 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 		var k:float=span*tan(deg_to_rad(game.camera.fov*.5))*depth/extent[extent.max_axis_index()]
 		carry_basis=Basis.from_euler(angle).scaled(Vector3.ONE*k)
 		finish=Transform3D(carry_basis,rest(game.camera))
-		game.sound.at("seat" if id>=9 else "pickup",moving.global_position)
+		game.sound.at("seat" if kind=="wheel" else "pickup",moving.global_position)
 	else:
 		moving=carried
 		if mount:
@@ -118,7 +118,7 @@ func confirm(game) -> void:
 			game.hud.note("Запись недоступна. Сборка не изменена.")
 			return
 		game.lift.sync(profile,game.sound)
-		game.sound.at("seat" if serial>=9 else "latch",game.car.to_global(Parts.MOUNTS[index].pos))
+		game.sound.at("seat" if Parts.spec(serial).kind=="wheel" else "latch",game.car.to_global(Parts.MOUNTS[index].pos))
 		game.hud.note(("Снято   /   " if taking else "Закреплено   /   ")+Parts.title(serial))
 		if not taking:
 			game.hud.workshop.flash()
@@ -162,7 +162,7 @@ func aim(game) -> int:
 		if id<3:
 			p.y+=.25
 			size=Vector3(.84,.9,1.08)
-		elif id>=9:
+		elif Parts.spec(id).kind=="wheel":
 			size=Vector3(.67,1.17,1.17)
 		candidates[Parts.storage(id)]=AABB(p-size*.5,size)
 	candidates[6]=AABB(Vector3(3.77,.94,.27),Vector3(1.46,1,1.46))

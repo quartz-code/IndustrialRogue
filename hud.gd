@@ -155,7 +155,8 @@ func store(profile: RefCounted,purchase: Callable,message:String,page:int,change
 			card.free()
 			break
 		card.setup_product(profile,id)
-		present(card,1 if page==2 else i,purchase.bind(id))
+		present(card,i,purchase.bind(id))
+		if page==2: card.position.x+=189
 	var line := label(panel,message if message else "Возврат списанной техники оплачивает сотрудник.",18,Ink.PAPER)
 	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	line.position.y -= 100

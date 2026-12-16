@@ -4,6 +4,7 @@ const Parts = preload("res://parts.gd")
 const Vehicle = preload("res://models/vehicle.gd")
 const MeshBuilder = preload("res://models/machines.gd")
 const ASSETS := {
+	"dual":preload("res://assets/models/dual.res"),
 	"engine":preload("res://assets/models/engine.res"), "mk2":preload("res://assets/models/mk2.res"),
 	"wheel":preload("res://assets/models/wheel.res"), "trail":preload("res://assets/models/trail.res"),
 	"battery":preload("res://assets/models/battery.res"), "cell":preload("res://assets/models/cell.res"),
@@ -92,13 +93,13 @@ static func shelves(art,world:Node3D) -> void:
 	art.solid(world,Vector3(-4.3,.49,-5.64),Vector3(5.52,.98,1.06),art.INK)
 	b.plate(Vector3(-4.3,1,-5.62),Vector3(5.53,.1,1.1),b.IRON)
 	b.plate(Vector3(-4.3,1.57,-6.094),Vector3(5.53,1.21,.07),b.DARK)
-	for i in 6:
-		var x := Parts.shelf(i+3).x
-		b.plate(Vector3(x,.565,-5.089),Vector3(.84,.715,.055),b.RUST)
+	for serial:int in Parts.BENCH:
+		var x := Parts.shelf(serial).x
+		b.plate(Vector3(x,.565,-5.089),Vector3(.73,.715,.055),b.RUST)
 		for j in 4:
 			b.plate(Vector3(x,.34+.15*j,-5.046),Vector3(.63,.026,.057),b.EDGE)
-		b.plate(Vector3(x,1.06,-5.56),Vector3(.78,.018,.62),b.RUBBER)
-		b.plate(Vector3(x,1.15,-5.174),Vector3(.85,.214,.025),b.DARK)
+		b.plate(Vector3(x,1.06,-5.56),Vector3(.72,.018,.62),b.RUBBER)
+		b.plate(Vector3(x,1.15,-5.174),Vector3(.75,.214,.025),b.DARK)
 	art.sign3(world,Vector3(-4.3,1.836,-6.032),"СИЛОВОЙ  БЛОК     /     07",art.WHITE,.005)
 	b.plate(Vector3(-4.3,2.104,-5.989),Vector3(5.47,.07,.29),b.TRIM)
 	art.solid(world,Vector3(5.99,1.438,-3.641),Vector3(.126,2.87,5.44),art.INK)
@@ -111,7 +112,7 @@ static func shelves(art,world:Node3D) -> void:
 	Vehicle.mesh_node(art,world,b.bake(),"workshop")
 
 static func shelf_yaw(id:int) -> float:
-	return PI/2 if id<3 else (PI if id>=9 else 0.)
+	return PI/2 if id<3 else (PI if Parts.spec(id).kind=="wheel" else 0.)
 
 static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 	for id in Parts.INSTANCES.size():
@@ -132,10 +133,10 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 		var offset := Vector3(0,-.045,.435)
 		if id<3:
 			offset=Vector3(-.6,.945,0)
-		if id>=9:
+		if Parts.spec(id).kind=="wheel":
 			offset=Vector3(-.51,-.59,0)
-		var sign_node:Label3D = art.sign3(root,pos+offset,text,CYAN if present else art.WHITE,.0034 if id<3 else (.00109 if id<9 else .00125))
-		sign_node.rotation.y=PI/2 if id<3 else (-PI/2 if id>=9 else 0.)
+		var sign_node:Label3D = art.sign3(root,pos+offset,text,CYAN if present else art.WHITE,.0034 if id<3 else (.00109 if id in Parts.BENCH else .00125))
+		sign_node.rotation.y=PI/2 if id<3 else (-PI/2 if Parts.spec(id).kind=="wheel" else 0.)
 
 static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 	for index:int in Parts.MOUNTS:

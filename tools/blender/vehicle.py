@@ -374,7 +374,7 @@ def cell():
     battery(True)
 
 
-def cooler():
+def cooler(dual=False):
     box((0,-.051,0),(.345,.11,.362),"rubber",.021)
     for j in range(18):
         box((-.152+j*.018,.014,0),(.008,.025,.338),"alloy",.001)
@@ -384,6 +384,26 @@ def cooler():
         for z in [-.143,.143]:
             socket(s*.152,.058,z,.02,"safety")
         tube([(s*.106,-.06,-.164),(s*.147,-.053,-.195),(s*.158,.049,-.195),(s*.136,.071,-.16),(s*.1,.046,-.155)],.014,"bronze")
+    if dual:
+        # Split core with separate end tanks and two small guarded fans.
+        for side in (-1,1):
+            box((.164*side,.073,0),(.026,.036,.28),"mint",.006)
+            x=side*.078
+            box((x,.045,0),(.15,.041,.29),"iron",.007)
+            for i in range(10):
+                box((x,.071,(i-4.5)*.029),(.132,.02,.012),"alloy",.002)
+            cylinder((x,.08,0),(x,.091,0),.075,"ink",24)
+            for j in range(7):
+                a=j*tau/7
+                box((x+.039*cos(a),.101,-.039*sin(a)),(.057,.014,.026),"mint",.004,a+.48,(0,1,0))
+            tube([(x+.072*cos(i*tau/24),.114,.072*sin(i*tau/24)) for i in range(25)],.006,"alloy")
+            socket(x,.112,0,.022,"safety")
+            for z in (-.122,.122):
+                box((x,.089,z),(.14,.02,.018),"sky",.003)
+        box((0,.102,-.14),(.11,.009,.038),"mint",.002)
+        for x in (-.02,0,.02):
+            box((x,.108,-.14),(.01,.006,.029),"ink",.001,.4,(0,1,0))
+        return
     cylinder((0,.028,0),(0,.049,0),.147,"ink",32)
     for i in range(9):
         a=i*tau/9
@@ -394,6 +414,10 @@ def cooler():
         box((0,.105,0),(.41,.014,.016),"rubber",.004,a,(0,1,0))
     cylinder((0,.05,0),(0,.122,0),.047,"amber",16,bevel=.005)
     socket(0,.121,0,.027,"alloy")
+
+
+def dual():
+    cooler(True)
 
 
 def strut():
@@ -429,7 +453,7 @@ def armor():
             box((x+(j-1)*.063,0,.089),(.033,.185,.012),"ink",.003,-.44,(0,0,1))
 
 
-for component in [wheel,cab,trail,hood,engine,mk2,battery,cell,cooler,armor,strut]:
+for component in [wheel,cab,trail,hood,engine,mk2,battery,cell,cooler,dual,armor,strut]:
     start()
     component()
     export(component.__name__)

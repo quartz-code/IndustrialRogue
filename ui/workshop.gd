@@ -4,8 +4,10 @@ const Parts=preload("res://parts.gd")
 const Ink=preload("res://ui/stamps.gd")
 const GREEN:=Color("92f1a3")
 const CORAL:=Color("ff8368")
-const NAMES:={"speed":"Скорость, м/с","accel":"Разгон, м/с²","grip":"Сцепление, %","shield":"Откат Q, с","wave":"Откат F, с","interval":"Импульс, с","hull":"Корпус","radius":"Сбор, м"}
-const ICONS:=[2,2,5,7,7,9,9,1,3,1,1]
+const NAMES:={"speed":"Скорость, м/с","accel":"Разгон, м/с²","grip":"Сцепление, %","shield":"Откат Q, с","wave":"Откат F, с","interval":"Импульс, с","hull":"Корпус","radius":"Сбор, м",
+	"mass":"Масса, кг","power":"Мощность, л.с.","specific":"Удельная, л.с./т","max_heat":"Нагрев, °С/с",
+	"capacity":"Энергия, ед.","regen":"Заряд, ед/с","cooling":"Отвод, °С/с","turbo_draw":"Расход, ед/с","field_draw":"Расход, ед/с"}
+const ICONS:=[2,2,5,7,7,9,9,1,3,1,1,1]
 var rows:Array[Dictionary]=[]
 var serial:=-1
 var reference:=""
@@ -66,16 +68,21 @@ func describe(profile,id:int,index:int,taking:bool) -> void:
 	var after:Dictionary=profile.stats(config)
 	var fields:Array
 	match kind:
-		"motor": fields=["speed","accel"]
+		"motor": fields=["speed","accel","power","specific","max_heat"]
 		"wheel": fields=["grip"]
-		"cell": fields=["shield","wave"]
-		"cooler": fields=["interval"]
+		"cell": fields=["shield","wave","capacity","regen","max_heat"]
+		"cooler": fields=["cooling","interval"]
 		"armor": fields=["hull"]
-		_: fields=[["speed","accel"],["radius"],["hull"]][id]
+		_: fields=["max_heat","turbo_draw","radius","hull","field_draw"]
+	fields.append("mass")
+	if kind!="motor": fields.append_array(["speed","accel"])
 	for field in fields:
 		var a:float=current[field]
 		var b:float=after[field]
+		if is_equal_approx(a,b): continue
 		var change:=b-a
+		if field in ["mass","max_heat","turbo_draw","field_draw"]:
+			change=-change
 		if field in ["wave","shield","interval"] and a>0 and b>0:
 			change=-change
 		rows.append({label=NAMES[field], before=a, after=b, change=change})
@@ -108,7 +115,7 @@ func _draw() -> void:
 	g.text(68,44,"ЦЕХ  07",20,g.INK,90,g.LEFT,g.slant)
 	g.line(159,25,150,48,g.INK,2)
 	g.text(166,43,"К ВЫЕЗДУ" if not missing else "НЕ ГОТОВ  /  %d"%missing,15,g.INK,140,g.CENTER,g.heavy)
-	g.text(35,78,"%d м/с     •     сбор %d м     •     ОЗ %d"%[stats.speed,stats.radius,stats.hull],16,g.MILK,256,g.LEFT,g.heavy)
+	g.text(35,78,"%s м/с   •   %d кг   •   ОЗ %d"%[number(stats.speed),stats.mass,stats.hull],16,g.MILK,256,g.LEFT,g.heavy)
 	g.polygon([w-202,19,w-22,19,w-22,60,w-218,60],ink)
 	g.circle(w-182,39,12,g.GOLD,2,g.PAPER)
 	g.circle(w-182,39,5,g.INK)
