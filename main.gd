@@ -33,6 +33,7 @@ var points: Array[Vector3] = [
 	Vector3(-.5,1.45,1.1),Vector3(.5,1.45,1.1),Vector3(0,1.55,0),Vector3(4.5,1.45,1)]
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	add_child(sound)
 	add_child(hud)
 	var env := Environment.new()
@@ -423,3 +424,17 @@ func purchase(id: int) -> void:
 		terminal("Куплено    /    "+Parts.NAMES[id])
 	else:
 		terminal("Ошибка записи. Оплата отменена.")
+
+var closing := false
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_CLOSE_REQUEST or closing or not is_inside_tree():
+		return
+	closing = true
+	var tree := get_tree()
+	tree.paused = true
+	# Release looped streams while the mixer is still running.
+	sound.queue_free()
+	await tree.process_frame
+	await tree.create_timer(.2,true,false,true).timeout
+	tree.quit()
