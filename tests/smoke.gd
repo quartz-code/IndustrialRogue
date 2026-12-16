@@ -1,4 +1,5 @@
 extends SceneTree
+const Action=preload("res://tests/action.gd")
 const Game = preload("res://main.gd")
 var game: Game
 var failed := false
@@ -27,13 +28,15 @@ func run() -> void:
 	game.focus()
 	check(game.target==0,"stand focus")
 	press(KEY_E)
-	game.interact(3)
+	Action.complete(game)
+	Action.use(game,3)
 	check(game.profile.speed()==22 and not game.profile.fit(1,0),"fit / no duplicates")
-	game.interact(3)
+	Action.use(game,3)
 	check(game.profile.speed()==16,"detach")
-	game.interact(1)
-	game.interact(4)
-	game.interact(5)
+	Action.store(game)
+	Action.use(game,1)
+	Action.use(game,4)
+	Action.use(game,5)
 	game.set_physics_process(false)
 	for i in 120:
 		if game.mode == Game.Mode.FIGHT: break
@@ -77,14 +80,14 @@ func run() -> void:
 	check(game.mode==Game.Mode.SHOP and earned>=60 and game.profile.outings==1,"victory")
 	game.finish(true)
 	check(game.profile.credits==earned,"no double reward")
-	game.interact(6)
+	Action.use(game,6)
 	game.purchase(2)
 	game.purchase(2)
 	check(game.profile.credits==earned-24 and game.profile.owned[2],"single payment")
 	game.purchase(3)
 	game.resume(Game.Mode.SHOP)
-	game.interact(2)
-	game.interact(3)
+	Action.use(game,2)
+	Action.use(game,3)
 	check(game.profile.hull()==175,"shield and permanent armor")
 	await physics_frame
 	leave()
@@ -144,7 +147,7 @@ func run() -> void:
 	quit(1 if failed else 0)
 
 func leave() -> void:
-	game.interact(5)
+	Action.use(game,5)
 	for i in 120:
 		if game.mode == Game.Mode.FIGHT: break
 		game.drive(1.0/60,1,0,false)

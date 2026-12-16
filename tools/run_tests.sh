@@ -23,7 +23,7 @@ launch() {
 }
 if [[ ${1:-} != --skip-import ]]; then launch import --import; fi
 launch start --script res://tests/startup.gd
-for test in smoke field overhaul settings; do
+for test in smoke field overhaul settings assembly; do
     launch "$test" --script "res://tests/$test.gd"
 done
 launch write --script res://tests/restart.gd -- write

@@ -1,8 +1,7 @@
 extends RefCounted
 
+const Parts = preload("res://parts.gd")
 const EngineParts = preload("res://models/machines.gd")
-const AXLES := [Vector3(-1.09,.565,-1.15),Vector3(1.09,.565,-1.15),
-	Vector3(-1.09,.565,1.1),Vector3(1.09,.565,1.1)]
 const GAUGE := [Vector3(-.178,-.374,-.572),Vector3(0,-.356,-.572),Vector3(.178,-.374,-.572)]
 const IVORY := Color("f4e7c5")
 const GRAPHITE := Color("191e29")
@@ -24,15 +23,20 @@ static func mesh_node(art, parent: Node3D, model: Mesh, kind: String, mobile := 
 		art.surface(node, Color.WHITE, kind)
 	return node
 
-static func setup(art, root: Node3D, mobile := false) -> void:
+static func setup(art, root: Node3D, mobile := false, mounted:=Parts.BASE) -> void:
 	var pose: Node3D = art.group(root)
 	pose.name = "Suspension"
 	var chassis = art.model(pose,"rover")
 	mesh_node(art,pose,preload("res://assets/models/cab.res"),"rover",mobile)
-	for i in AXLES.size():
-		var wheel := mesh_node(art,root,preload("res://assets/models/wheel.res"),"rover",mobile)
+	if mobile:
+		var lid := mesh_node(art,pose,preload("res://assets/models/hood.res"),"rover",true)
+		lid.position=Parts.HINGE
+	for i in (4 if mobile else 0):
+		var trail:bool=mounted[Parts.MOUNTS[12+i].key]>=13
+		var rim := preload("res://assets/models/trail.res") if trail else preload("res://assets/models/wheel.res")
+		var wheel := mesh_node(art,root,rim,"rover",mobile)
 		wheel.name = "Wheel%d"%i
-		wheel.position = AXLES[i]
+		wheel.position = Parts.MOUNTS[12+i].pos
 		wheel.rotation.y = PI if i%2==0 else 0.0
 	if mobile:
 		chassis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -86,7 +90,7 @@ static func cockpit(art, camera: Camera3D) -> void:
 	for i in 5:
 		var a := lerpf(-2.2,2.2,i/4.0)
 		var offset := Vector3(sin(a)*.056,cos(a)*.056,.012)
-		art.sign3(panel,GAUGE[1]+offset,str(20*i),GRAPHITE,.00019).outline_size=0
+		art.sign3(panel,GAUGE[1]+offset,str(25*i),GRAPHITE,.00019).outline_size=0
 	panel.set_meta("elapsed",0.0)
 	instruments(camera,0,0,1,0)
 
@@ -97,7 +101,7 @@ static func instruments(camera: Camera3D, delta: float, speed: float, hull_ratio
 	panel.set_meta("elapsed",t)
 	var ratio := tan(deg_to_rad(camera.fov*.5))/tan(deg_to_rad(39.0))
 	panel.scale = Vector3(ratio,ratio,1)
-	var fractions := [hull_ratio,absf(speed)*3.6/80.,xp_ratio]
+	var fractions := [hull_ratio,absf(speed)*3.6/100.,xp_ratio]
 	for i in 3:
 		var pivot := panel.get_node("Needle%d"%i) as Node3D
 		var target := clampf(fractions[i],0,1)

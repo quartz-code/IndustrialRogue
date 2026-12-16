@@ -46,6 +46,7 @@ var cases: Array[Node3D] = []
 var surge := 0.0
 var suction := 0.0
 var safe_drive := 0.0
+var durations:Array[float]=[17.,12.]
 var reloads: Array[float] = [0.0,0.0]
 var salvage := 0
 var recovery := 0.0
@@ -66,9 +67,9 @@ func use_ability(id: int, origin: Vector3) -> bool:
 		return false
 	if id==0:
 		safe_drive = 3.0
-		reloads[0] = 17
+		reloads[0] = durations[0]
 	else:
-		reloads[1] = 12
+		reloads[1] = durations[1]
 		for bot in bots:
 			if origin.distance_to(bot.position)<13:
 				bot.push_away(origin)
@@ -97,6 +98,9 @@ func field_tick(delta: float, player: Node3D) -> void:
 
 func setup(profile: Profile) -> void:
 	_slots.assign(profile.slots)
+	var stats:=profile.stats(profile.mounted)
+	durations=[stats.shield,stats.wave]
+	cooldown=stats.interval
 	max_hp = profile.hull()
 	hp = max_hp
 	radius = profile.radius()

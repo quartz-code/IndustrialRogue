@@ -1,4 +1,5 @@
 extends SceneTree
+const Action=preload("res://tests/action.gd")
 
 const Game = preload("res://main.gd")
 const Run = preload("res://run.gd")
@@ -49,23 +50,24 @@ func engineering(game: Game) -> void:
 	var valid := true
 	for pair in loadouts:
 		for i in 2:
-			game.interact(pair[i])
+			Action.use(game,pair[i])
 			valid = valid and game.held==pair[i]
-			game.interact(3+i)
+			Action.use(game,3+i)
 			valid = valid and game.held==-1
 		valid = valid and profile.slots==pair and not profile.fit(1,pair[0])
 		valid = valid and profile.speed()==(22 if 0 in pair else 16)
 		valid = valid and profile.radius()==(17 if 1 in pair else 10)
 		valid = valid and profile.hull()==(150 if 2 in pair else 100)
 		for i in 2:
-			game.interact(3+i)
+			Action.use(game,3+i)
+			Action.store(game)
 		valid = valid and profile.slots==[-1,-1]
 	expect(valid,"all 6 assembly permutations and parameters")
-	game.interact(0)
-	game.interact(0)
+	Action.use(game,0)
+	Action.use(game,0)
 	expect(game.held==-1 and profile.slots==[-1,-1],"return to stand")
-	game.interact(1)
-	game.interact(4)
+	Action.use(game,1)
+	Action.use(game,4)
 
 func handling(game: Game) -> void:
 	var body := game.actor

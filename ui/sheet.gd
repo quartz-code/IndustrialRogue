@@ -37,11 +37,11 @@ func setup_card(run: Run, index:int) -> void:
 
 func setup_product(profile:RefCounted, id:int) -> void:
 	product = true
-	key_id = id - 1
-	item_id = id+7
+	key_id = (id-2)%3+1
+	item_id = [9,10,11,7,1,9,3][id-2]
 	name_line = Parts.NAMES[id].to_upper()
-	tint = [Print.GOLD,Print.PALE,Print.CYAN][id-2]
-	tag = "МОДУЛЬ" if id==2 else "ПОСТОЯННО"
+	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
+	tag = "МОДУЛЬ" if id==2 or id>=5 else "ПОСТОЯННО"
 	serial = "%d КР." % Parts.PRICE[id]
 	match id:
 		2:
@@ -59,6 +59,26 @@ func setup_product(profile:RefCounted, id:int) -> void:
 			left = "19"
 			right = "23"
 			units = "м поиска"
+		5:
+			body="Сменный двигатель. Разгон 21 м/с² вместо 15 м/с²."
+			left="16"
+			right="21"
+			units="м/с без турбины"
+		6:
+			body="Четыре колеса. Быстрее входите в поворот на песке."
+			left="100"
+			right="132"
+			units="% сцепления комплекта"
+		7:
+			body="Ускоряет возврат защиты и волны на четверть."
+			left="17 / 12"
+			right="12.75 / 9"
+			units="с до готовности Q / F"
+		8:
+			body="Съёмная защита кормы. Добавит 35 единиц корпуса."
+			left=str(profile.hull()-(35 if profile.mounted.panel>=0 else 0))
+			right=str(int(left)+35)
+			units="прочность с панелью"
 	available = false
 	if profile.owned[id]:
 		synergy = "Уже приобретено"

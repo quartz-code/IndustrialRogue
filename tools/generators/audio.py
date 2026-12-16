@@ -72,3 +72,8 @@ save('throttle',(tone(t,100+112*t)+.77*hiss(t,55))*np.sin(t*3.56)*np.exp(-2*t))
 save('shield',(tone(t,156+175*t)+tone(t,233+175*t)+.19*hiss(t,28))*np.sin(t*3.56))
 save('wave',(tone(t,160-86*t)+hiss(t,61))*np.exp(-4*t))
 save('pulse',(tone(t,141+525*np.exp(-25*t))+.37*hiss(t,9))*np.exp(-21*t))
+
+# A damped tyre impact followed by the shorter click of the seat.
+t = time(.34)
+rubber = (.76*tone(t,93-68*t)+.64*hiss(t,70))*np.exp(-22*t)
+save("seat",rubber + .31*np.roll((tone(t,380)+hiss(t,11))*np.exp(-56*t),2300))

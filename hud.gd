@@ -42,6 +42,12 @@ func _ready() -> void:
 	small.content_margin_bottom = 9
 	hint.add_theme_stylebox_override("normal",small)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inspect=label(self,"",18)
+	inspect.add_theme_stylebox_override("normal",small)
+	inspect.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	inspect.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	inspect.position=Vector2(26,get_viewport().get_visible_rect().size.y-92)
+	inspect.hide()
 	toast = label(self,"",18,Art.WHITE)
 	toast.add_theme_stylebox_override("normal",small)
 	toast.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -145,17 +151,64 @@ func cards(run: Run, action: Callable, reroll: Callable) -> void:
 	var btn := button("R     Заменить предложения   ×1" if run.rerolls else "Замена использована",-186,253,372,reroll)
 	btn.disabled = run.rerolls==0
 
-func store(profile: RefCounted,purchase: Callable,message: String="") -> void:
+var inspect:Label
+const Parts=preload("res://parts.gd")
+
+func show_part(profile,serial:int,index:int,taking:bool) -> void:
+	var kind:String=Parts.spec(serial).kind
+	var config:Dictionary=profile.mounted.duplicate()
+	if index<0:
+		for idx:int in Parts.MOUNTS:
+			if Parts.MOUNTS[idx].kind==kind:
+				index=idx
+				if profile.at(idx)<0: break
+	var current:Dictionary=profile.stats(config)
+	var key:String=Parts.MOUNTS[index].key
+	config[key]=-1 if taking else serial
+	var after:Dictionary=profile.stats(config)
+	var fields:Array
+	match kind:
+		"motor": fields=["speed","accel"]
+		"wheel": fields=["grip"]
+		"cell": fields=["shield","wave"]
+		"cooler": fields=["interval"]
+		"armor": fields=["hull"]
+		_: fields=[["speed","accel"],["radius"],["hull"]][serial]
+	var names:={"speed":"Скорость, м/с","accel":"Разгон, м/с²","grip":"Сцепление на песке, %","shield":"Откат Q, с","wave":"Откат F, с","interval":"Пауза импульсов, с","hull":"Корпус","radius":"Сбор, м"}
+	var text:=Parts.title(serial).to_upper()
+	var gain:=0.
+	for field in fields:
+		var low:bool=field in ["wave","shield","interval"]
+		var a:float=current[field]
+		var b:float=after[field]
+		var change:float=b-a
+		if low and a>0 and b>0: change=-change
+		gain+=change
+		text+="\n%s    %s  →  %s"%[names[field],str(a) if a>0 else "—",str(b) if b>0 else "—"]
+	if serial<3: text+="\n"+Parts.LINKS[serial]
+	inspect.text=text
+	inspect.add_theme_color_override("font_color",Color("89efa5") if gain>0 else (Color("ff8876") if gain<0 else Art.WHITE))
+	inspect.reset_size()
+	inspect.offset_top=-97-inspect.size.y
+	inspect.offset_bottom=-97
+	inspect.show()
+
+func store(profile: RefCounted,purchase: Callable,message:String,page:int,change_page:Callable) -> void:
 	menu("СКЛАД    /    БАЛАНС   %d КР."%profile.credits)
 	for i in 3:
 		var card := Sheet.new()
-		card.setup_product(profile,i+2)
-		present(card,i,purchase.bind(i+2))
+		var id:=2+page*3+i
+		if id>=Parts.PRICE.size():
+			card.free()
+			break
+		card.setup_product(profile,id)
+		present(card,1 if page==2 else i,purchase.bind(id))
 	var line := label(panel,message if message else "Возврат списанной техники оплачивает сотрудник.",18,Ink.PAPER)
 	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	line.position.y -= 100
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button("Esc   Закрыть",-105,278,210,func(): get_parent().resume(0))
+	button("Tab    Раздел  %d / 3    →"%(page+1),8,278,244,change_page)
+	button("Esc   Закрыть",-234,278,222,func(): get_parent().resume(0))
 
 const OPTIONS := [
 	["volume","Громкость",0,1,.05],["sensitivity","Мышь",.3,2,.1],

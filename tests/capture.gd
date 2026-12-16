@@ -1,4 +1,5 @@
 extends SceneTree
+const Action=preload("res://tests/action.gd")
 
 const Game = preload("res://main.gd")
 const SIZES := ["1280x720","1366x768","1920x1080"]
@@ -78,14 +79,14 @@ func capture() -> void:
 	aim(Vector3(-1.04,0,1.45),Vector3(-4.3,1.51,.18))
 	await save_frame("05_modules")
 	game.hud.show()
-	game.interact(0)
+	Action.use(game,0)
 	await process_frame
-	aim(Vector3(-.69,0,3.54),game.points[3])
+	aim(Vector3(-.69,0,3.54),Game.Parts.MOUNTS[3].pos)
 	await save_frame("06_fit")
-	game.interact(3)
-	game.interact(1)
-	game.interact(4)
-	game.interact(5)
+	Action.use(game,3)
+	Action.use(game,1)
+	Action.use(game,4)
+	Action.use(game,5)
 	await process_frame
 	await save_frame("07_cab")
 	game.launch()
@@ -124,7 +125,7 @@ func capture() -> void:
 	game.combat(.01)
 	await process_frame
 	await save_frame("14_result")
-	game.interact(6)
+	Action.use(game,6)
 	await process_frame
 	await save_frame("12_shop")
 	if failed or saved==0:

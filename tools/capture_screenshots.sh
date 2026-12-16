@@ -3,16 +3,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=.local-test/shots-v02
+scene=capture
 resolution=all
 shots=all
 while (($#)); do
     case "$1" in
+      --garage) scene=garage_capture; out=.local-test/shots-v031; shift ;;
       --out) out=${2:?}; shift 2 ;;
       --resolution) resolution=${2:?}; shift 2 ;;
       --shots) shots=${2:?}; shift 2 ;;
       --quick) resolution=1280x720; shots=01,06,08,11,12,13; shift ;;
       --help|-h)
-        echo "tools/capture_screenshots.sh [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
+        echo "tools/capture_screenshots.sh [--garage] [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
         exit ;;
       *) echo "Неизвестный параметр $1" >&2; exit 2 ;;
     esac
@@ -42,6 +44,6 @@ if [[ -z ${DISPLAY:-} ]]; then
 fi
 # Изолированный профиль для каждого запуска. Ничего в user:// игрока не меняется.
 timeout 600 "$godot" --path . --windowed --audio-driver Dummy --fixed-fps 4 \
-    --script res://tests/capture.gd -- "$out" "$resolution" "$shots" 2>&1 | tee "$out/capture.log"
+    --script "res://tests/$scene.gd" -- "$out" "$resolution" "$shots" 2>&1 | tee "$out/capture.log"
 if grep -Ei 'ERROR|Invalid (access|assignment)|Resource not found|shader compilation failed' "$out/capture.log"; then exit 1; fi
 grep -q '^CAPTURE OK' "$out/capture.log"

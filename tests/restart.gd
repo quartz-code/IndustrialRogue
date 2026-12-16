@@ -1,4 +1,5 @@
 extends SceneTree
+const Action=preload("res://tests/action.gd")
 const Game = preload("res://main.gd")
 
 func _initialize() -> void:
@@ -16,11 +17,11 @@ func verify() -> void:
 	root.add_child(game)
 	if writing:
 		game.profile.credits = 60
-		game.interact(6)
+		Action.use(game,6)
 		game.purchase(2)
 		game.resume(Game.Mode.SHOP)
-		game.interact(2)
-		game.interact(3)
+		Action.use(game,2)
+		Action.use(game,3)
 	var valid := game.profile.credits==36 and game.profile.slots==[2,-1] and game.profile.hull()==150
 	if valid and not writing:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(game.profile.path))

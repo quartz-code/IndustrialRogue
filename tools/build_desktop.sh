@@ -14,7 +14,7 @@ echo "Сборки в $out"
 for platform in Windows Linux; do
     ext=exe
     [[ "$platform" != Linux ]] || ext=x86_64
-    package=IndustrialRogue-v0.2.0-$platform-x86_64
+    package=IndustrialRogue-v0.3.1-$platform-x86_64
     mkdir "$out/$package"
     bin="$out/$package/IndustrialRogue.$ext"
     "$godot" --headless --path . --export-release "$platform" "$bin" >"$out/$platform.log" 2>&1 || { tail -50 "$out/$platform.log"; exit 1; }

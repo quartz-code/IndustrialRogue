@@ -78,7 +78,7 @@ func ability(g:Ink,x:float,y:float,id:int,buff:float,name_line:String) -> void:
 	g.text(53,34,title,18,g.MILK,83,g.LEFT,g.heavy)
 	g.text(136,34,"готово" if remaining<=0 else "%d с"%ceili(remaining),16,tint,72,g.RIGHT)
 	g.box(53,42,151,5,g.STEEL)
-	g.box(53,42,151*clampf(1-recharge/(17 if id==0 else 12),0,1),5,tint)
+	g.box(53,42,151*clampf(1-recharge/run.durations[id],0,1),5,tint)
 	if buff>0 or active:
 		g.box(0,-24,218,27,g.CYAN)
 		var info := "%s  %d с"%[name_line,ceili(buff)] if buff>0 else "Защита включена"

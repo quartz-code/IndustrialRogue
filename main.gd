@@ -28,9 +28,15 @@ var car: StaticBody3D
 var assembly := preload("res://assembly.gd").new()
 var held := -1
 var target := -1
-var points: Array[Vector3] = [
-	Vector3(-4.3,1.45,2),Vector3(-4.3,1.45,0),Vector3(-4.3,1.45,-2),
-	Vector3(-.5,1.45,1.1),Vector3(.5,1.45,1.1),Vector3(0,1.55,0),Vector3(4.5,1.45,1)]
+const Service=preload("res://models/service.gd")
+const OPEN_ANGLE:=1.32
+var objects:Dictionary={}
+var hood:Node3D
+var hood_motion:Tween
+var hood_busy:=false
+var last_focus:=-2
+var page:=0
+var driving_stats:Dictionary={}
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
@@ -100,8 +106,11 @@ func garage() -> void:
 	art.garage(world)
 	car = StaticBody3D.new()
 	world.add_child(car)
-	art.collider(car,Vector3(2.7,2,3.55)).position.y = 1
+	art.collider(car,Vector3(2.92,2,4.04)).position.y = 1
 	art.chassis(car)
+	hood=Service.bay(art,car)
+	hood.rotation.x=OPEN_ANGLE if profile.hood_open else 0.
+	Service.shelves(art,world)
 	actor = CharacterBody3D.new()
 	world.add_child(actor)
 	actor.position = Vector3(2.44,0,4.35)
@@ -118,34 +127,34 @@ func garage() -> void:
 	resume(Mode.SHOP)
 	focus()
 
-func refresh(moving := -1, origin := Vector3.ZERO) -> void:
+func refresh() -> void:
 	if is_instance_valid(rack):
 		rack.hide()
 		rack.queue_free()
-	rack = art.group(world)
-	for i in 3:
-		var pos := points[i]
-		var available := profile.owned[i] and not profile.slots.has(i) and held != i
-		if available:
-			var part_node := art.module(rack,pos-Vector3.UP*.265,i)
-			part_node.rotation.y = PI/2
-			if moving==i:
-				assembly.travel(part_node,origin,false)
-		var title: String = Parts.NAMES[i] if profile.owned[i] else "Щит  /  24 кр."
-		art.sign3(rack,pos+Vector3(-.6,.68,0),title,Art.MINT if available else Art.WHITE,.004).rotation.y = PI/2
-	for i in 2:
-		var part := profile.slots[i]
-		if held>=0:
-			assembly.marks(art,rack,points[3+i],part<0)
-		if part >= 0 or held >= 0:
-			var model := art.module(rack,points[3+i]-Vector3.UP*.064,part if part>=0 else held,part<0)
-			if moving==3+i:
-				assembly.travel(model,origin,true)
-		else:
-			art.sign3(rack,points[3+i]-Vector3.UP*.18,"0%d"%(i+1),Art.MINT,.003)
+	rack=art.group(world)
+	objects.clear()
+	Service.storage(art,rack,profile,held,objects)
+	Service.mounts(art,rack,profile,held,objects)
+	var missing:=profile.missing()
+	var stats:=profile.stats(profile.mounted)
 	hud.status.text = "ЦЕХ   /   07      %d КР.\n%d м/с    •    сбор %d м    •    корпус %d\n%s"%[
-		profile.credits,profile.speed(),profile.radius(),profile.hull(),
-		"В руках   /   "+Parts.NAMES[held] if held>=0 else "Стенд слева    /    Терминал справа"]
+		profile.credits,stats.speed,stats.radius,stats.hull,
+		"В руках   /   "+Parts.title(held) if held>=0 else ("Готов к выезду" if missing.is_empty() else "До выезда   /   %d пункт."%missing.size())]
+	target=-1
+	last_focus=-2
+
+func toggle_hood() -> void:
+	if hood_busy: return
+	hood_busy=true
+	sound.at("pickup",Parts.HINGE)
+	hood_motion=hood.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	hood_motion.tween_property(hood,"rotation:x",0. if profile.hood_open else OPEN_ANGLE,.47)
+	hood_motion.tween_callback(func():
+		profile.hood_open=not profile.hood_open
+		hood_busy=false
+		if not profile.save(): hud.note("Положение капота не сохранено")
+		sound.at("lock",Parts.HINGE)
+		refresh())
 
 func resume(next: Mode) -> void:
 	mode = next
@@ -160,6 +169,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*.0025*prefs.values.sensitivity,-1.4,1.4)
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+		if mode==Mode.SHOP and key in [KEY_Q,KEY_ESCAPE]:
+			if hood_busy and key==KEY_ESCAPE:
+				hood_motion.kill()
+				hood_busy=false
+				hood.rotation.x=OPEN_ANGLE if profile.hood_open else 0.
+				return
+			if assembly.busy():
+				assembly.cancel(self)
+				return
+			if held>=0:
+				put_back()
+				return
+		if mode==Mode.STORE and key==KEY_TAB:
+			change_page()
+			return
 		if mode==Mode.FIGHT and key in [KEY_Q,KEY_F]:
 			if run.use_ability(0 if key==KEY_Q else 1,actor.position):
 				sound.cue("shield" if key==KEY_Q else "wave",-13,"SFX")
@@ -182,9 +206,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				sound.cue("menu")
 				hud.pause(prefs.values,change_setting,unpause)
 		elif mode == Mode.STORE and key in [KEY_1,KEY_2,KEY_3]:
-			purchase(key-KEY_1+2)
+			var id:=key-KEY_1+2+page*3
+			if id<Parts.PRICE.size(): purchase(id)
 		elif key == KEY_E and mode == Mode.SHOP:
+			focus()
 			interact(target)
+
+func inspection_height() -> float:
+	var x := absf(actor.position.x)
+	var z := absf(actor.position.z+2.42)
+	return 1.64 + .38*(1.-smoothstep(.72,1.56,x))*(1.-smoothstep(.22,1.02,z)) if profile.hood_open else 1.64
 
 func _physics_process(delta: float) -> void:
 	if mode == Mode.SHOP:
@@ -192,6 +223,7 @@ func _physics_process(delta: float) -> void:
 		actor.velocity = actor.basis*walk*4.8
 		actor.move_and_slide()
 		actor.position.z = maxf(actor.position.z,-8.1)
+		camera.position.y=lerpf(camera.position.y,inspection_height(),1-exp(-delta*9))
 		sound.walk(delta,actor)
 		assembly.follow(delta,camera,actor.velocity)
 		focus()
@@ -204,84 +236,95 @@ func axis(plus: Key, minus: Key) -> float:
 	return float(Input.is_physical_key_pressed(plus))-float(Input.is_physical_key_pressed(minus))
 
 func focus() -> void:
-	target = -1
-	var best := .88
-	for i in points.size():
-		var offset := points[i]-camera.global_position
-		var score := -camera.global_basis.z.dot(offset.normalized())
-		if offset.length() > (3.8 if i == 5 else 3.0):
-			continue
-		if i in [3,4] and (actor.position.z<.15 or (held<0 and profile.slots[i-3]<0)):
-			continue
-		if i == 5 and held>=0:
-			continue
-		if score > best:
-			best = score
-			target = i
-	var msg := "WASD  •  мышь    /    Подойдите к кабине и нажмите E    /    Esc — пауза"
-	if held>=0:
-		msg = "Наведите на гнездо сзади    /    E у стенда — вернуть"
-	match target:
-		0,1,2:
-			msg = "E   /   Вернуть на стенд" if held>=0 else "E   /   Взять   •   "+Parts.ROLE[target]+"\n"+Parts.compare(profile,target)
-			if held<0 and not profile.owned[target]:
-				msg = "Доступно в терминале за 24 кр."
-			elif held<0 and profile.slots.has(target):
-				msg = "Уже установлено"
-		3,4:
-			var old := profile.slots[target-3]
-			if held>=0 and old>=0:
-				msg = "Занято   /   Верните деталь на стенд или выберите другое гнездо"
-			else:
-				msg = ("E   /   Закрепить   •   " if held>=0 else "E   /   Снять   •   ")+Parts.compare(profile,held if held>=0 else old)
-		5: msg = "E   /   В кабину    •    Выезд через ворота"
-		6: msg = "E   /   Открыть терминал"
-	hud.hint.text = msg
-
-func interact(index: int) -> void:
-	if mode!=Mode.SHOP:
+	if assembly.busy() or hood_busy:
+		hud.inspect.hide()
+		hud.hint.text="Монтаж   /   Esc отменить" if assembly.busy() else "Капот   /   привод"
+		last_focus=-2
 		return
+	target=assembly.aim(self)
+	if target==last_focus: return
+	last_focus=target
+	hud.inspect.hide()
+	hud.cross.modulate=Color.WHITE
+	var msg:="WASD   /   E — осмотр и сборка   /   Кабина сбоку   /   Esc — пауза"
+	if held>=0:
+		msg="Q — на стеллаж   /   Наведите на крепление"
+		if Parts.spec(held).kind in ["motor","cell","cooler"] and not profile.hood_open:
+			msg="E — откройте капот спереди   /   Q — вернуть"
+	if target==5:
+		msg="E   /   В кабину" if profile.missing().is_empty() else "E   /   Проверить готовность"
+	elif target==6:
+		msg="E   /   Терминал снабжения" if held<0 else "Q   /   Сначала верните деталь"
+	elif target==7:
+		msg="E   /   Закрыть капот" if profile.hood_open else "E   /   Открыть капот"
+	elif Parts.MOUNTS.has(target):
+		var site:Dictionary=Parts.MOUNTS[target]
+		var old:=profile.at(target)
+		if held>=0 and not profile.compatible(target,held):
+			hud.cross.modulate=Art.RED
+			msg=site.title+"   /   Несовместимо   •   Q вернуть"
+		elif held>=0 and old>=0:
+			hud.cross.modulate=Service.ORANGE
+			msg=site.title+"   /   Занято   •   Q вернуть"
+		elif held>=0 or old>=0:
+			hud.show_part(profile,held if held>=0 else old,target,held<0)
+			msg=("E   /   Снять   •   " if held<0 else "E   /   Установить   •   ")+site.title
+			if held>=0: msg+="    Q   /   Вернуть"
+		else:
+			msg=site.title+"   /   Пусто"
+	elif target>=0:
+		var id:=target if target<3 else target-16
+		if held>=0:
+			msg="E или Q   /   Вернуть на свой стеллаж"
+		elif not profile.owns(id):
+			msg="%s   /   Терминал   •   %d кр."%[Parts.title(id),Parts.PRICE[Parts.spec(id).buy]]
+		elif id in profile.mounted.values():
+			msg=Parts.title(id)+"   /   На машине"
+		else:
+			hud.show_part(profile,id,-1,false)
+			msg="E   /   Взять   •   "+Parts.title(id)
+	hud.hint.text=msg
+
+func put_back() -> void:
+	if held>=0 and not assembly.busy() and not hood_busy:
+		assembly.begin(self,Parts.storage(held),held,false)
+
+func interact(index:int) -> void:
+	if mode!=Mode.SHOP or assembly.busy() or hood_busy or index<0: return
 	hud.dismiss_result()
-	var moving := -1
-	var source := Vector3.ZERO
-	match index:
-		0,1,2:
-			if held>=0:
-				sound.at("pickup",points[index])
-				source = assembly.release()
-				moving = held
-				held = -1
-			elif profile.owned[index] and not profile.slots.has(index):
-				sound.at("pickup",points[index])
-				held = index
-				assembly.pickup(art,camera,index,points[index])
-		3,4:
-			var empty := profile.slots[index-3]<0
-			if empty == (held<0):
-				return
-			moving = index if empty else profile.slots[index-3]
-			source = assembly.release() if empty else points[index]
-			if profile.fit(index-3,held if empty else -1):
-				if empty:
-					held = -1
-				sound.at("lock",points[index])
-				hud.note("Узел закреплён" if empty else "Модуль возвращён на стенд")
-				if not profile.save():
-					hud.note("Сборка только в памяти. Ошибка записи.")
-		6:
+	if index==7:
+		toggle_hood()
+	elif index==6:
+		if held<0:
+			page=0
 			terminal()
-			return
-		5:
-			if held < 0:
-				board()
-				return
-	refresh(moving,source)
+	elif index==5:
+		board()
+	elif Parts.MOUNTS.has(index):
+		if not profile.accessible(index): return
+		if held>=0 and profile.can_fit(index,held):
+			assembly.begin(self,index,held,false)
+		elif held<0 and profile.at(index)>=0:
+			assembly.begin(self,index,profile.at(index),true)
+	else:
+		var id:=index if index<3 else index-16
+		if held>=0:
+			put_back()
+		elif objects.has(index) and profile.owns(id) and id not in profile.mounted.values():
+			assembly.begin(self,index,id,true)
 
 const Run = preload("res://run.gd")
 var run: Run
 var speed := 0.0
 
 func board() -> void:
+	if mode!=Mode.SHOP or assembly.busy() or hood_busy or held>=0: return
+	var missing:=profile.missing()
+	if not missing.is_empty():
+		hud.note("МАШИНА НЕ ГОТОВА\n"+"\n".join(missing))
+		return
+	hud.inspect.hide()
+	driving_stats=profile.stats(profile.mounted)
 	sound.start()
 	car.hide()
 	car.collision_layer = 0
@@ -296,7 +339,7 @@ func board() -> void:
 	shape.radius = 1.28
 	shape.height = 1.6
 	hit.shape = shape
-	Vehicle.setup(art,actor,true)
+	Vehicle.setup(art,actor,true,profile.mounted)
 	handling.reset(actor)
 	hud.transition()
 	art.cockpit(camera)
@@ -308,7 +351,7 @@ func board() -> void:
 	hud.hint.text = "W S   ход   •   A D   руль   •   Пробел   тормоз"
 
 func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
-	speed = handling.step(delta,actor,throttle,turn,brake,profile.speed())
+	speed = handling.step(delta,actor,throttle,turn,brake,driving_stats.speed,driving_stats.accel,driving_stats.grip*.01 if mode==Mode.FIGHT else 1.)
 	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
 	Vehicle.animate(actor,delta,speed,handling.steer)
@@ -356,7 +399,7 @@ func combat(delta: float) -> void:
 		hud.note("Чертёж получен    /    Сканер доступен после вылазки")
 	hud.battle(run,actor)
 	Vehicle.instruments(camera,delta,speed,float(run.hp)/run.max_hp,float(run.xp)/run.need,
-		run.safe_drive>0,run.reloads[1]>11.5,run.safe>run.immunity-.24)
+		run.safe_drive>0,run.reloads[1]>run.durations[1]-.5,run.safe>run.immunity-.24)
 	if run.hp<=0 or run.seconds<=0:
 		finish(run.hp>0)
 	elif run.pending>0:
@@ -411,7 +454,11 @@ func terminal(message := "") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if message.is_empty():
 		sound.cue("menu")
-	hud.store(profile,purchase,message)
+	hud.store(profile,purchase,message,page,change_page)
+
+func change_page() -> void:
+	page=(page+1)%3
+	terminal()
 
 func purchase(id: int) -> void:
 	if mode!=Mode.STORE or profile.owned[id] or (id==4 and not profile.blueprint):

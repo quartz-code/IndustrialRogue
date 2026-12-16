@@ -23,10 +23,10 @@ func reset(actor: CharacterBody3D) -> void:
 	_kick = 0.0
 	_phase = 0.0
 
-func step(delta: float, actor: CharacterBody3D, throttle: float, turn: float, brake: bool, top_speed: float) -> float:
+func step(delta: float, actor: CharacterBody3D, throttle: float, turn: float, brake: bool, top_speed: float, acceleration:=15., grip:=1.) -> float:
 	var previous := speed
 	var target := 0.0 if brake else clampf(throttle, -1.0, 1.0) * top_speed
-	var rate := 15.0 + (top_speed - 16.0) * .5
+	var rate := acceleration
 	if brake:
 		rate = BRAKE
 	elif is_zero_approx(target):
@@ -41,10 +41,10 @@ func step(delta: float, actor: CharacterBody3D, throttle: float, turn: float, br
 	# Pivot even when pinned against a wall. Grip tightens under braking.
 	var yaw := lerpf(SPIN_AT_REST, 2.64, smoothstep(0, 6, absf(speed)))
 	yaw -= .049 * maxf(0.0, absf(speed) - 6.0)
-	actor.rotate_y(steer * yaw * delta)
+	actor.rotate_y(steer * yaw * delta * sqrt(grip))
 	var right := actor.basis.x
 	var forward := -actor.basis.z
-	var side_speed := actor.velocity.dot(right) * exp(-delta * (17.0 if brake else 9.0))
+	var side_speed := actor.velocity.dot(right) * exp(-delta * (17.0 if brake else 9.0*grip))
 	actor.velocity = (forward * speed + right * side_speed).limit_length(absf(speed))
 	var incoming := actor.velocity
 	actor.move_and_slide()
