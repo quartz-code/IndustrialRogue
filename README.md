@@ -1,6 +1,6 @@
 # IndustrialRogue • Зенит • v0.2.0
 
-**Скачать для тестирования** · [Windows x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/builds-v0.2.0/IndustrialRogue-v0.2.0-Windows-x86_64.zip) · [Linux x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/builds-v0.2.0/IndustrialRogue-v0.2.0-Linux-x86_64.zip) · [Файлы и SHA-256](https://github.com/quartz-code/IndustrialRogue/tree/builds-v0.2.0)
+**Скачать для тестирования** · [Windows x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/main/builds/v0.2.0/IndustrialRogue-v0.2.0-Windows-x86_64.zip) · [Linux x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/main/builds/v0.2.0/IndustrialRogue-v0.2.0-Linux-x86_64.zip) · [Файлы и SHA-256](https://github.com/quartz-code/IndustrialRogue/tree/main/builds/v0.2.0)
 
 Распакуйте ZIP целиком. Оставьте IndustrialRogue.pck рядом с IndustrialRogue.exe или IndustrialRogue.x86_64. Устанавливать Godot не нужно. Windows-сборка без цифровой подписи, запуск на Windows пока не проверен.
 
@@ -41,7 +41,7 @@
 
 ## Разработка в Linux и Codex Cloud
 
-Используйте Godot Standard 4.7.2 и рабочую копию ветки `work/v0.2.0`. Для первого импорта достаточно открыть `project.godot` в редакторе или выполнить `godot --headless --import` из корня. Для запуска самой игры нужен графический сеанс с OpenGL. Blender, Python и LFS игроку не нужны.
+Используйте Godot Standard 4.7.2 и рабочую копию ветки `main`. Для первого импорта достаточно открыть `project.godot` в редакторе или выполнить `godot --headless --import` из корня. Для запуска самой игры нужен графический сеанс с OpenGL. Blender, Python и LFS игроку не нужны.
 
 ```bash
 tools/check_environment.sh
