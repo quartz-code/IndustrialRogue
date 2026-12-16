@@ -1,6 +1,6 @@
-# IndustrialRogue • Зенит • v0.3.1
+# IndustrialRogue • Зенит • v0.3.1.1
 
-**Скачать для тестирования** · [Windows x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/work/v0.3.1/builds/v0.3.1/IndustrialRogue-v0.3.1-Windows-x86_64.zip) · [Linux x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/work/v0.3.1/builds/v0.3.1/IndustrialRogue-v0.3.1-Linux-x86_64.zip) · [Файлы и SHA-256](builds/v0.3.1)
+**Скачать для тестирования** · [Windows x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/main/builds/v0.3.1.1/IndustrialRogue-v0.3.1.1-Windows-x86_64.zip) · [Linux x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/main/builds/v0.3.1.1/IndustrialRogue-v0.3.1.1-Linux-x86_64.zip) · [Файлы и SHA-256](builds/v0.3.1.1)
 
 Распакуйте ZIP целиком. Оставьте IndustrialRogue.pck рядом с IndustrialRogue.exe или IndustrialRogue.x86_64. Устанавливать Godot не нужно. Windows-сборка без цифровой подписи, запуск на Windows пока не проверен.
 
@@ -38,11 +38,11 @@
 
 В меню Esc кнопками − и + меняются громкость, чувствительность мыши, режим окна, качество, движение камеры и вертикальный угол обзора в кабине (68–90°). Настройки пишутся в `user://settings.cfg`. Для продолжения нажмите Esc. Для выхода закройте окно игры.
 
-![Цех Зенита](docs/v0.3.1/02_hood.png)
+![Цех Зенита](docs/v0.3.1.1/02_hood.png)
 
 ## Разработка в Linux и Codex Cloud
 
-Используйте Godot Standard 4.7.2 и рабочую копию ветки `work/v0.3.1`. Для первого импорта достаточно открыть `project.godot` в редакторе или выполнить `godot --headless --import` из корня. Для запуска самой игры нужен графический сеанс с OpenGL. Blender, Python и LFS игроку не нужны.
+Используйте Godot Standard 4.7.2 и рабочую копию ветки `main`. Для первого импорта достаточно открыть `project.godot` в редакторе или выполнить `godot --headless --import` из корня. Для запуска самой игры нужен графический сеанс с OpenGL. Blender, Python и LFS игроку не нужны.
 
 ```bash
 tools/check_environment.sh
@@ -54,6 +54,6 @@ tools/capture_screenshots.sh --garage
 
 Пересборка ассетов нужна только авторам. Добавьте Blender 4.3.2 и Godot в PATH и запустите `tools/generate_assets.sh`. Blender через bpy создаёт промежуточные GLB в .local-test/vehicle, Godot запекает их в assets/models. Команда `python3 tools/generators/audio.py` заново создаёт WAV с помощью NumPy. Оба генератора перезаписывают соответствующие ассеты.
 
-Изменения описаны в [журнале](CHANGELOG.md). См. также [художественное направление](ART_DIRECTION.md) и [отчёт с тестами и кадрами](REPORT_V0.3.1.md).
+Изменения описаны в [журнале](CHANGELOG.md). См. также [художественное направление](ART_DIRECTION.md) и [отчёт с тестами и кадрами](REPORT_V0.3.1.1.md).
 
 Для создания обеих версий из исходников установите соответствующие версии официальных экспортных шаблонов через редактор Godot. Запустите `tools/build_desktop.sh` в Linux с zip, unzip и sha256sum. Папка с ZIP и контрольными суммами выводится в начале работы скрипта.

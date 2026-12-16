@@ -11,10 +11,12 @@ mkdir -p .local-test
 touch .local-test/.gdignore
 out=$(mktemp -d "$PWD/.local-test/desktop.XXXXXX")
 echo "Сборки в $out"
+version=$(sed -n 's|^config/version="\([0-9.]*\)"$|\1|p' project.godot)
+[[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "Проверьте config/version в project.godot" >&2; exit 1; }
 for platform in Windows Linux; do
     ext=exe
     [[ "$platform" != Linux ]] || ext=x86_64
-    package=IndustrialRogue-v0.3.1-$platform-x86_64
+    package=IndustrialRogue-v$version-$platform-x86_64
     mkdir "$out/$package"
     bin="$out/$package/IndustrialRogue.$ext"
     "$godot" --headless --path . --export-release "$platform" "$bin" >"$out/$platform.log" 2>&1 || { tail -50 "$out/$platform.log"; exit 1; }
