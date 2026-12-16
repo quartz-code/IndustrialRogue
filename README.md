@@ -1,4 +1,10 @@
-# Night • Зенит
+# IndustrialRogue • Зенит • v0.2.0
+
+**Скачать для тестирования** · [Windows x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/builds-v0.2.0/IndustrialRogue-v0.2.0-Windows-x86_64.zip) · [Linux x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/builds-v0.2.0/IndustrialRogue-v0.2.0-Linux-x86_64.zip) · [Файлы и SHA-256](https://github.com/quartz-code/IndustrialRogue/tree/builds-v0.2.0)
+
+Распакуйте ZIP целиком. Оставьте IndustrialRogue.pck рядом с IndustrialRogue.exe или IndustrialRogue.x86_64. Устанавливать Godot не нужно. Windows-сборка без цифровой подписи, запуск на Windows пока не проверен.
+
+## Запуск из исходников
 
 Одиночная трёхминутная вылазка от первого лица для PC. Нужен Godot 4 Standard с OpenGL Compatibility. Проверено на Debian с Godot 4.7.2. Из каталога с project.godot выполните `godot --path .` или импортируйте этот файл в редакторе и нажмите F5.
 
@@ -25,20 +31,28 @@
 
 Сборка, кредиты, чертёж и покупки сохраняются в `user://profile.save`. Каталог можно открыть через меню «Проект» редактора Godot. При повреждении или неизвестной версии игра сохранит исходный файл и отключит запись до следующего запуска. Сделайте резервную копию перед восстановлением.
 
-## Проверки в Bash
+## Настройка машины и игры
 
-Запускайте из корня проекта в отдельной оболочке. Последние две команды проверяют запись и загрузку в разных процессах.
+Турбина усиливает карту «Привод» на 25%, магнит даёт такой же бонус «Находчивости», щит добавляет единицу ремонта к «Утилизации». Учитываются модули, установленные перед выездом. Синергии указаны внизу карточек. Снять занятый модуль можно только с пустыми руками.
+
+В меню Esc кнопками − и + меняются громкость, чувствительность мыши, режим окна, качество, движение камеры и вертикальный угол обзора в кабине (68–90°). Настройки пишутся в `user://settings.cfg`. Для продолжения нажмите Esc. Для выхода закройте окно игры.
+
+![Цех Зенита](docs/after/1280x720/01_workshop.png)
+
+## Разработка в Linux и Codex Cloud
+
+Используйте Godot Standard 4.7.2 и рабочую копию ветки `work/v0.2.0`. Для первого импорта достаточно открыть `project.godot` в редакторе или выполнить `godot --headless --import` из корня. Для запуска самой игры нужен графический сеанс с OpenGL. Blender, Python и LFS игроку не нужны.
 
 ```bash
-mkdir -p .local-test/{data,config,cache}
-touch .local-test/.gdignore
-export XDG_DATA_HOME="$PWD/.local-test/data"
-export XDG_CONFIG_HOME="$PWD/.local-test/config"
-export XDG_CACHE_HOME="$PWD/.local-test/cache"
-godot --headless --path . --import
-godot --headless --path . --quit-after 120
-godot --headless --path . --script res://tests/smoke.gd
-godot --headless --path . --script res://tests/field.gd
-godot --headless --path . --script res://tests/restart.gd -- write
-godot --headless --path . --script res://tests/restart.gd -- read
+tools/check_environment.sh
+tools/run_tests.sh
+tools/capture_screenshots.sh --resolution all
 ```
+
+Сценарии тестирования и съёмки сами изолируют профили и журналы в `.local-test/`. Можно указать `GODOT=/путь/к/godot`. Для кадров используйте DISPLAY или укажите `XVFB=/путь/к/Xvfb` при наличии локально распакованного Xvfb и Mesa. Быстрый набор снимается с флагом `--quick`. Используйте Bash и GNU timeout. Сценарии завершаются с ошибкой при сбое Godot или ошибках в журнале.
+
+Пересборка ассетов нужна только авторам. Добавьте Blender 4.3.2 и Godot в PATH и запустите `tools/generate_assets.sh`. Blender через bpy создаёт промежуточные GLB в .local-test/vehicle, Godot запекает их в assets/models. Команда `python3 tools/generators/audio.py` заново создаёт WAV с помощью NumPy. Оба генератора перезаписывают соответствующие ассеты.
+
+Изменения описаны в [журнале](CHANGELOG.md). См. также [художественное направление](ART_DIRECTION.md) и [отчёт с тестами и кадрами](REPORT_V0.2.0.md).
+
+Для создания обеих версий из исходников установите соответствующие версии официальных экспортных шаблонов через редактор Godot. Запустите `tools/build_desktop.sh` в Linux с zip, unzip и sha256sum. Папка с ZIP и контрольными суммами выводится в начале работы скрипта.
