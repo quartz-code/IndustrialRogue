@@ -58,6 +58,6 @@ func marks(art: RefCounted, rack: Node3D, point: Vector3, free: bool) -> void:
 	for side in [-1,1]:
 		var bar: MeshInstance3D = art.box(rack,point+Vector3(.39*side,-.21,.402),Vector3(.095,.064,.11),Color.WHITE)
 		bar.material_override = mat
-	var tag: Label3D = art.sign3(rack,point+Vector3.UP*.88,"СВОБОДНО" if free else "ЗАНЯТО",mat.albedo_color,.0024)
+	var tag: Label3D = art.sign3(rack,point+Vector3.UP*.66,"СВОБОДНО" if free else "ЗАНЯТО",mat.albedo_color,.0024)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.outline_size = 13

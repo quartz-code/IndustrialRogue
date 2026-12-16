@@ -106,7 +106,7 @@ func _draw() -> void:
 	g.key(11,7,str(key_id),g.MILK)
 	g.text(54,28,tag,16,g.INK,174,g.LEFT,g.heavy)
 	g.text(233,28,serial,15,g.INK,106,g.RIGHT,g.heavy)
-	g.dots(8,50,37,8,9,Color(g.INK,.18))
+	g.dots(8,50,Color(g.INK,.18))
 	g.paint(item_id,Vector2(175,129),tint,1.05)
 	g.polygon([0,202,350,186,350,414,328,436,0,436],g.INK)
 	g.line(2,202,349,186,g.INK,4)

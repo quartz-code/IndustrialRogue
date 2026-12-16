@@ -118,7 +118,7 @@ func garage(root: Node3D) -> void:
 	model(root,"workshop")
 	var floor_body := solid(root,Vector3(0,-.2,0),Vector3(18,.4,18),STEEL)
 	surface(floor_body.get_child(0),Color("958775"),"concrete")
-	scenery(root)
+	model(root,"quarry").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	box(root,Vector3(0,-.14,-28),Vector3(50,.25,39),Color("a67c56"))
 	var key := OmniLight3D.new()
 	root.add_child(key)
@@ -126,7 +126,8 @@ func garage(root: Node3D) -> void:
 	key.omni_range = 11
 	key.light_color = Color("ffdeb5")
 	key.light_energy = 1.65
-	key.shadow_enabled = true
+	key.name = "BayLight"
+	key.shadow_enabled = Rendering.level>0
 	var rim := OmniLight3D.new()
 	root.add_child(rim)
 	rim.position = Vector3(3,3,-4)

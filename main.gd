@@ -4,6 +4,7 @@ const Vehicle = preload("res://models/vehicle.gd")
 const Rendering = preload("res://rendering.gd")
 const Fx = preload("res://fx.gd")
 var fx: Fx
+var sound := preload("res://sound.gd").new()
 const Handling = preload("res://handling.gd")
 const Preferences = preload("res://preferences.gd")
 const Art = preload("res://art.gd")
@@ -32,6 +33,7 @@ var points: Array[Vector3] = [
 	Vector3(-.5,1.45,1.1),Vector3(.5,1.45,1.1),Vector3(0,1.55,0),Vector3(4.5,1.45,1)]
 
 func _ready() -> void:
+	add_child(sound)
 	add_child(hud)
 	var env := Environment.new()
 	art.sky(env)
@@ -61,6 +63,8 @@ func apply_settings() -> void:
 	AudioServer.set_bus_volume_db(master,linear_to_db(maxf(.001,options.volume)))
 	Rendering.quality(options.quality)
 	sun.shadow_enabled = options.quality>0
+	if world and world.has_node("BayLight"):
+		world.get_node("BayLight").shadow_enabled = options.quality>0
 	get_viewport().msaa_3d = Viewport.MSAA_2X if options.quality==2 else Viewport.MSAA_DISABLED
 	if DisplayServer.get_name()!="headless":
 		var full := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
@@ -87,6 +91,9 @@ func clear_world() -> void:
 	world = art.group(self)
 
 func garage() -> void:
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 23
+	sound.garage()
 	hud.hide_battle()
 	clear_world()
 	art.garage(world)
@@ -108,6 +115,7 @@ func garage() -> void:
 	target = -1
 	refresh()
 	resume(Mode.SHOP)
+	focus()
 
 func refresh(moving := -1, origin := Vector3.ZERO) -> void:
 	if is_instance_valid(rack):
@@ -153,6 +161,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key: int = event.physical_keycode if event.physical_keycode else event.keycode
 		if mode==Mode.FIGHT and key in [KEY_Q,KEY_F]:
 			if run.use_ability(0 if key==KEY_Q else 1,actor.position):
+				sound.cue("shield" if key==KEY_Q else "wave",-13,"SFX")
 				fx.ability(0 if key==KEY_Q else 1,actor.position)
 				hud.note("Защита на 3 с" if key==KEY_Q else "Ударная волна   /   Остановка на 2 с")
 			return
@@ -169,6 +178,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				previous = mode
 				mode = Mode.PAUSE
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				sound.cue("menu")
 				hud.pause(prefs.values,change_setting,unpause)
 		elif mode == Mode.STORE and key in [KEY_1,KEY_2,KEY_3]:
 			purchase(key-KEY_1+2)
@@ -181,6 +191,7 @@ func _physics_process(delta: float) -> void:
 		actor.velocity = actor.basis*walk*4.8
 		actor.move_and_slide()
 		actor.position.z = maxf(actor.position.z,-8.1)
+		sound.walk(delta,actor)
 		assembly.follow(delta,camera,actor.velocity)
 		focus()
 	elif mode in [Mode.DRIVE, Mode.FIGHT]:
@@ -235,10 +246,12 @@ func interact(index: int) -> void:
 	match index:
 		0,1,2:
 			if held>=0:
+				sound.at("pickup",points[index])
 				source = assembly.release()
 				moving = held
 				held = -1
 			elif profile.owned[index] and not profile.slots.has(index):
+				sound.at("pickup",points[index])
 				held = index
 				assembly.pickup(art,camera,index,points[index])
 		3,4:
@@ -250,6 +263,7 @@ func interact(index: int) -> void:
 			if profile.fit(index-3,held if empty else -1):
 				if empty:
 					held = -1
+				sound.at("lock",points[index])
 				hud.note("Узел закреплён" if empty else "Модуль возвращён на стенд")
 				if not profile.save():
 					hud.note("Сборка только в памяти. Ошибка записи.")
@@ -267,6 +281,7 @@ var run: Run
 var speed := 0.0
 
 func board() -> void:
+	sound.start()
 	car.hide()
 	car.collision_layer = 0
 	rack.hide()
@@ -293,6 +308,7 @@ func board() -> void:
 
 func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	speed = handling.step(delta,actor,throttle,turn,brake,profile.speed())
+	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
 	Vehicle.animate(actor,delta,speed,handling.steer)
 	fx.tick(delta,actor,speed)
@@ -302,6 +318,8 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 		launch()
 
 func launch() -> void:
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 68
 	world.remove_child(actor)
 	clear_world()
 	world.add_child(actor)
@@ -311,6 +329,10 @@ func launch() -> void:
 	run.setup(profile)
 	fx = Fx.new()
 	world.add_child(fx)
+	run.destroyed.connect(func(pos: Vector3) -> void: sound.at("burst",pos))
+	run.struck.connect(func(_origin: Vector3,pos: Vector3) -> void: sound.at("pulse",pos,-20))
+	run.experienced.connect(func() -> void: sound.cue("xp",-22))
+	run.hurt.connect(func(_pos: Vector3) -> void: sound.cue("damage",-12,"SFX"))
 	run.destroyed.connect(fx.blast)
 	run.struck.connect(fx.strike)
 	run.hurt.connect(func(_from: Vector3) -> void: handling.shock())
@@ -349,6 +371,7 @@ func finish(win: bool) -> void:
 	var saved := profile.save()
 	var title := "Смена завершена" if win else "Эвакуация"
 	garage()
+	sound.cue("success" if win else "evac",-14,"Music")
 	hud.result(win,run.kills,reward,run.level)
 	if not saved:
 		hud.note("%s   /   +%d кр. только в памяти. Ошибка записи."%[title,reward])
@@ -358,12 +381,14 @@ var unlock_at := 0
 func offer() -> void:
 	mode = Mode.CARDS
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	sound.cue("level")
 	run.roll()
 	hud.cards(run,pick,reroll)
 	unlock_at = Time.get_ticks_msec()+180
 
 func reroll() -> void:
 	if mode==Mode.CARDS and run.reroll():
+		sound.cue("menu")
 		hud.cards(run,pick,reroll)
 		unlock_at = Time.get_ticks_msec()+180
 
@@ -371,6 +396,7 @@ func pick(index: int, token: int) -> void:
 	if mode!=Mode.CARDS or Time.get_ticks_msec()<unlock_at:
 		return
 	if run.choose(index,token):
+		sound.cue("choose")
 		hud.selected(index)
 		hud.note("Усиление подключено")
 		if run.pending:
@@ -382,6 +408,8 @@ func terminal(message := "") -> void:
 	previous = Mode.SHOP
 	mode = Mode.STORE
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if message.is_empty():
+		sound.cue("menu")
 	hud.store(profile,purchase,message)
 
 func purchase(id: int) -> void:
@@ -391,6 +419,7 @@ func purchase(id: int) -> void:
 		terminal("Недостаточно кредитов")
 	elif profile.buy(id):
 		refresh()
+		sound.cue("buy")
 		terminal("Куплено    /    "+Parts.NAMES[id])
 	else:
 		terminal("Ошибка записи. Оплата отменена.")

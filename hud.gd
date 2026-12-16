@@ -76,7 +76,7 @@ func menu(title: String) -> void:
 	panel.show()
 	var heading := label(panel,title,34)
 	heading.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	heading.position.y = 94
+	heading.position.y = 46
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 const Run = preload("res://run.gd")

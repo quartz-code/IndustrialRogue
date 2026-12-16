@@ -61,11 +61,21 @@ func circle(x:float,y:float,r:float,col:Color,edge := 0.0,stroke := INK) -> void
 	if edge>0:
 		canvas.draw_circle(Vector2(x,y),r,stroke,false,edge,true)
 
-func dots(x:float,y:float,nx:int,ny:int,step:float,col:Color) -> void:
-	for i in nx:
-		for j in ny:
-			var size := maxf(.45,step*.29*(1.0-j/float(ny)))
-			canvas.draw_circle(Vector2(x+i*step+j%2*step*.5,y+j*step),size,col)
+static var screen_tone: ImageTexture
+
+# One shared print screen for all cards, including hover redraws.
+func dots(x:float,y:float,col:Color) -> void:
+	if not screen_tone:
+		var image := Image.create(338,72,false,Image.FORMAT_RGBA8)
+		for j in 8:
+			var radius := maxf(.45,2.61*(1.0-j/8.0))
+			for i in 37:
+				for v in range(-3,4):
+					for u in range(-3,4):
+						var coverage := clampf(radius+.5-Vector2(u,v).length(),0,1)
+						image.set_pixel(3+i*9+j%2*4+u,3+j*9+v,Color(1,1,1,coverage))
+		screen_tone = ImageTexture.create_from_image(image)
+	canvas.draw_texture(screen_tone,Vector2(x-3,y-3),col)
 
 func stripes(x:float,y:float,n:int,height:float,col:Color) -> void:
 	for i in n:

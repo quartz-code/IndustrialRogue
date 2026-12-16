@@ -25,4 +25,8 @@ func verify() -> void:
 	if valid and not writing:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(game.profile.path))
 	print("Profile write" if writing else "Profile reload", " verified = ",valid)
+	# Allow the audio mixer to process pending starts before tearing down the scene.
+	await create_timer(.25).timeout
+	game.queue_free()
+	await create_timer(.17).timeout
 	quit(0 if valid else 1)

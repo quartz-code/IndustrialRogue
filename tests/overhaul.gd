@@ -33,6 +33,10 @@ func verify() -> void:
 	await stress(game)
 	progression()
 	await process_frame
+	# Allow the audio mixer to process pending starts before tearing down the scene.
+	await create_timer(.25).timeout
+	game.queue_free()
+	await create_timer(.17).timeout
 	quit(1 if errors else 0)
 
 func engineering(game: Game) -> void:

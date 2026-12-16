@@ -1,0 +1,74 @@
+"""Original 24 kHz mono Foley and interface cues for ZN-07. Run with Python 3 and NumPy."""
+from pathlib import Path
+import wave
+try:
+    import numpy as np
+except ImportError:
+    raise SystemExit("Для пересборки звука нужен NumPy. Готовые записи уже в assets/audio.")
+
+RATE = 24000
+OUT = Path(__file__).resolve().parents[2] / "assets/audio"
+OUT.mkdir(parents=True, exist_ok=True)
+rng = np.random.default_rng(907)
+
+def time(seconds):
+    return np.arange(round(seconds * RATE)) / RATE
+
+def tone(t, freq):
+    return np.sin(2*np.pi*freq*t)
+
+def hiss(t, width):
+    kernel = np.hanning(width)
+    return np.convolve(rng.normal(size=len(t)),kernel / np.linalg.norm(kernel),mode='same')
+
+def save(name, y, loop=False):
+    if not loop:
+        y[:72] *= np.linspace(0,1,72)
+        y[-240:] *= np.linspace(1,0,240)
+    y = np.tanh(y / max(.05, np.max(np.abs(y))) * 1.15)
+    with wave.open(str(OUT / (name+'.wav')), 'wb') as f:
+        f.setparams((1,2,RATE,0,'NONE','NONE'))
+        f.writeframes((y*28000).astype('<i2').tobytes())
+
+t = time(2)
+for name,base in [('engine',37),('shop',50),('wind',24)]:
+    if name=='engine':
+        y = sum(tone(t,base*k+(k%2)*.5)*a for k,a in enumerate([0,.27,.68,.33,.32,.11,.08,.07]))
+        y += .22*hiss(t,36)*(.57+.41*tone(t,base))
+    elif name=='shop':
+        y = .4*hiss(t,112)+.3*tone(t,base*2)+.18*tone(t,base*2+.5)+.08*tone(t,base*6)
+    else:
+        y = (.5+.09*tone(t,.5))*hiss(t,160)+.065*hiss(t,17)
+    y[-160:] += np.linspace(0,1,160)*(y[0]-y[-1])
+    save(name,y,True)
+
+def ring(name, sequence, interval=.086, tail=.29):
+    y = np.zeros(len(time(len(sequence)*interval+tail)))
+    for i,f in enumerate(sequence):
+        t = time(tail)
+        p = round(i*interval*RATE)
+        y[p:p+len(t)] += (tone(t,f)+.29*tone(t,f*2.01)+.18*tone(t,f*3.94))*np.exp(-5*t/tail)
+    save(name,y)
+
+ring('xp',[660,990],.039,.13)
+ring('level',[330,494,660,831],.078,.44)
+ring('choose',[740,988,1479],.049,.2)
+ring('menu',[440,554],.042,.149)
+ring('buy',[659,880,1109],.091,.27)
+ring('success',[220,330,440,554,659,880],.132,.65)
+ring('evac',[370,311,247,185],.15,.75)
+for name,f,decay,noise in [('step',85,23,.64),('pickup',404,22,.29),('lock',194,16,.47),
+                            ('crash',59,8,.95),('damage',109,11,.85),('burst',65,6,1.35)]:
+    t = time(6/decay)
+    y = (tone(t,f)+.45*tone(t,1.56*f)+.32*tone(t,2.32*f)+hiss(t,34)*noise)*np.exp(-decay*t)
+    y += .75*hiss(t,6)*np.exp(-6*decay*t)
+    if name in ('lock','step','crash'):
+        y += .65*np.roll(y,round(RATE*.069))
+    save(name,y)
+t = time(.88)
+save('ignition',(tone(t,42+68*t)+.47*hiss(t,65))*(.64+.32*tone(t,9))*np.sin(t*3.56))
+save('brake',(.37*tone(t,802-338*t)+hiss(t,14))*np.exp(-6*t))
+save('throttle',(tone(t,100+112*t)+.77*hiss(t,55))*np.sin(t*3.56)*np.exp(-2*t))
+save('shield',(tone(t,156+175*t)+tone(t,233+175*t)+.19*hiss(t,28))*np.sin(t*3.56))
+save('wave',(tone(t,160-86*t)+hiss(t,61))*np.exp(-4*t))
+save('pulse',(tone(t,141+525*np.exp(-25*t))+.37*hiss(t,9))*np.exp(-21*t))

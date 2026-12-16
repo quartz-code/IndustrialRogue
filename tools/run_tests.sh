@@ -22,8 +22,8 @@ launch() {
     fi
 }
 if [[ ${1:-} != --skip-import ]]; then launch import --import; fi
-launch start --quit-after 120
-for test in smoke field overhaul; do
+launch start --script res://tests/startup.gd
+for test in smoke field overhaul settings; do
     launch "$test" --script "res://tests/$test.gd"
 done
 launch write --script res://tests/restart.gd -- write

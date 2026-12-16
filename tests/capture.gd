@@ -131,4 +131,8 @@ func capture() -> void:
 		quit(1)
 		return
 	print("CAPTURE OK ",saved)
+	# Allow the audio mixer to process pending starts before tearing down the scene.
+	await create_timer(.25).timeout
+	game.queue_free()
+	await create_timer(.17).timeout
 	quit()

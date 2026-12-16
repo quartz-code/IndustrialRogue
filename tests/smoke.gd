@@ -137,6 +137,10 @@ func run() -> void:
 	check(not invalid.restore() and not invalid.save(),"unknown version protected")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	await process_frame
+	# Allow the audio mixer to process pending starts before tearing down the scene.
+	await create_timer(.25).timeout
+	game.queue_free()
+	await create_timer(.17).timeout
 	quit(1 if failed else 0)
 
 func leave() -> void:
