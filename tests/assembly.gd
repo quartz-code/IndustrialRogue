@@ -78,7 +78,7 @@ func migration() -> void:
 	check(p.missing().is_empty() and p.slots==[2,1] and p.hull()==175 and p.owned[4],"migrate old kit")
 	check(p.save(),"write upgraded profile")
 	var data:Dictionary=FileAccess.open(path,FileAccess.READ).get_var()
-	data.mounted.fl=data.mounted.rr
+	data.cars[0].mounted.fl=data.cars[0].mounted.rr
 	write(data)
 	check(not p.restore() and not p.save(),"reject duplicate serial without overwrite")
 	path+=".new"

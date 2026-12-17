@@ -116,7 +116,7 @@ func electrical() -> void:
 	check(not sys.turbo and sys.energy==100 and sys.temperature==20,"brake, max clamp")
 	var run:=Game.Run.new()
 	root.add_child(run)
-	profile.owned[2]=true
+	profile.issue(2)
 	profile.fit(0,2)
 	run.setup(profile)
 	sys=run.systems

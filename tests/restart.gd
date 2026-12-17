@@ -16,13 +16,18 @@ func verify() -> void:
 		return
 	root.add_child(game)
 	if writing:
-		game.profile.credits = 60
+		game.profile.credits = 310
+		game.profile.buy_car()
+		game.switch_car(2)
+		game.profile.rename_car(2,"Второй №2")
 		Action.use(game,6)
 		game.purchase(2)
 		game.resume(Game.Mode.SHOP)
 		Action.use(game,2)
 		Action.use(game,3)
 	var valid := game.profile.credits==36 and game.profile.slots==[2,-1] and game.profile.hull()==150
+	valid = valid and game.profile.active==2 and game.profile.current.title=="Второй №2"
+	valid = valid and game.profile.cars[1].mounted==Game.Parts.BASE and game.profile.counts(2).installed==1
 	if valid and not writing:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(game.profile.path))
 	print("Profile write" if writing else "Profile reload", " verified = ",valid)
