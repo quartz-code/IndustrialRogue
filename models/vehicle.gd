@@ -23,21 +23,25 @@ static func mesh_node(art, parent: Node3D, model: Mesh, kind: String, mobile := 
 		art.surface(node, Color.WHITE, kind)
 	return node
 
-static func setup(art, root: Node3D, mobile := false, mounted:=Parts.BASE) -> void:
+static func setup(art, root: Node3D, mobile := false, mounted:=Parts.BASE, layout:=Parts.MOUNTS, hinge:=Parts.HINGE) -> void:
 	var pose: Node3D = art.group(root)
 	pose.name = "Suspension"
 	var chassis = art.model(pose,"rover")
 	mesh_node(art,pose,preload("res://assets/models/cab.res"),"rover",mobile)
 	if mobile:
 		var lid := mesh_node(art,pose,preload("res://assets/models/hood.res"),"rover",true)
-		lid.position=Parts.HINGE
-	for i in (4 if mobile else 0):
-		var trail:bool=mounted[Parts.MOUNTS[12+i].key]>=13
+		lid.position=hinge
+	var wheels:=[]
+	for site:Dictionary in layout.values():
+		if not mobile or site.kind!="wheel" or mounted[site.key]<0: continue
+		var trail:bool=Parts.spec(mounted[site.key]).mesh=="trail"
 		var rim := preload("res://assets/models/trail.res") if trail else preload("res://assets/models/wheel.res")
 		var wheel := mesh_node(art,root,rim,"rover",mobile)
-		wheel.name = "Wheel%d"%i
-		wheel.position = Parts.MOUNTS[12+i].pos
-		wheel.rotation.y = PI if i%2==0 else 0.0
+		wheel.name = "Wheel%d"%wheels.size()
+		wheel.position = site.pos
+		wheel.rotation.y = site.yaw
+		wheels.append(site)
+	root.set_meta("axles",wheels)
 	if mobile:
 		chassis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	if not mobile:
@@ -50,12 +54,14 @@ static func animate(root: Node3D, delta: float, speed: float, turn: float) -> vo
 	state.y = lerpf(state.y,turn,minf(1,delta*8))
 	var acceleration := clampf((speed-state.z)/maxf(delta,.001),-25,25)
 	state.z = speed
-	for i in 4:
+	var wheels:Array=root.get_meta("axles")
+	for i in wheels.size():
+		var site:Dictionary=wheels[i]
 		var wheel := root.get_node("Wheel%d"%i) as Node3D
-		var side := -1 if i%2==0 else 1
-		var yaw := (PI if side<0 else 0.0) + (state.y*.4 if i<2 else 0.0)
-		wheel.basis = Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,-side*state.x/.565)
-		wheel.position.y = .565 + sin(state.x*3.1+i)*minf(.022,absf(speed)*.0012)
+		var side := signf(site.pos.x)
+		var yaw:float = site.yaw + (state.y*.4 if site.get("steer",false) else 0.0)
+		wheel.basis = Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,-side*state.x/site.pos.y)
+		wheel.position.y = site.pos.y + sin(state.x*3.1+i)*minf(.022,absf(speed)*.0012)
 	var pose := root.get_node("Suspension") as Node3D
 	pose.rotation.z = state.y*speed*.002
 	pose.rotation.x = lerpf(pose.rotation.x,acceleration*.0015,minf(1,delta*6))

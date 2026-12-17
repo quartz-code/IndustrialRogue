@@ -40,8 +40,8 @@ func setup(art,body:StaticBody3D,profile) -> void:
 	set_height(RISE if raised else 0.)
 
 func needs_lift(profile) -> bool:
-	for i:int in Parts.MOUNTS:
-		if Parts.MOUNTS[i].kind=="wheel" and profile.at(i)<0:
+	for i:int in profile.mounts:
+		if profile.mounts[i].kind=="wheel" and profile.at(i)<0:
 			return true
 	return false
 
@@ -49,7 +49,7 @@ func busy() -> bool:
 	return motion!=null and motion.is_running()
 
 func set_height(height:float) -> void:
-	car.position.y=height
+	car.position.y=position.y+height
 	pads.position.y=height
 	pistons.scale.y=FRAME_Y-.108+height-pistons.position.y
 
@@ -59,5 +59,5 @@ func sync(profile,sound) -> void:
 	raised=up
 	sound.at("lift_up" if up else "lift_down",car.position,-15)
 	motion=create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	motion.tween_method(set_height,car.position.y,RISE if up else 0.,.52 if up else .43).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	motion.tween_method(set_height,car.position.y-position.y,RISE if up else 0.,.52 if up else .43).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	motion.tween_callback(func(): sound.at("seat",car.position,-19))

@@ -33,7 +33,7 @@ static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 		art.sign3(part,Vector3(.39,.01,.104),"ЗН  •  07",art.WHITE,.001)
 	return part
 
-static func bay(art,car:Node3D) -> Node3D:
+static func bay(art,car:Node3D,layout:Dictionary=Parts.MOUNTS,hinge:=Parts.HINGE) -> Node3D:
 	var b := MeshBuilder.new()
 	b.plate(Vector3(0,1.076,-1.66),Vector3(1.54,.02,.504),art.INK)
 	# Recessed pan. Its rails and isolators remain on the vehicle.
@@ -67,9 +67,10 @@ static func bay(art,car:Node3D) -> Node3D:
 				b.rod(a+Vector3.BACK*z,a+Vector3.BACK*(z+.028),.017,b.EDGE)
 		for z in [-1.847,-1.508]:
 			b.plate(Vector3(x,1.233,z),Vector3(.038,.105,.032),b.DARK)
-		for z in [-1.15,1.1]:
+		for site:Dictionary in layout.values():
+			if site.kind!="wheel" or signf(site.pos.x)!=side: continue
 			var strut:=Vehicle.mesh_node(art,car,preload("res://assets/models/strut.res"),"rover")
-			strut.position=Vector3(side*.988,.565,z)
+			strut.position=site.pos-Vector3.RIGHT*side*.102
 			strut.rotation.y=PI if side<0 else 0.
 		# Two harnesses clipped to the bulkhead, clear of the removable block.
 		for j in 2:
@@ -85,7 +86,7 @@ static func bay(art,car:Node3D) -> Node3D:
 		b.plate(Vector3((i-7)*.084,1.19,-1.945),Vector3(.045,.11,.015),b.DARK,.004,Vector3(0,0,.26))
 	Vehicle.mesh_node(art,car,b.bake(),"rover")
 	var hood := Vehicle.mesh_node(art,car,preload("res://assets/models/hood.res"),"rover")
-	hood.position=Parts.HINGE
+	hood.position=hinge
 	return hood
 
 static func shelves(art,world:Node3D) -> void:
@@ -115,12 +116,15 @@ static func shelf_yaw(id:int) -> float:
 	return PI/2 if id<3 else (PI if Parts.spec(id).kind=="wheel" else 0.)
 
 static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
+	var available:Dictionary=profile.shelves()
 	for id in Parts.INSTANCES.size():
 		var pos := Parts.shelf(id)
-		var present:bool = profile.owns(id) and id not in profile.mounted.values() and id!=held
+		var present:=available.has(id)
 		var text := Parts.title(id)
 		if present:
 			var part := component(art,root,id)
+			part.set_meta("serial",available[id][0])
+			if available[id].size()>1: text+="  ×%d"%available[id].size()
 			part.position=pos
 			part.rotation.y=shelf_yaw(id)
 			if id==8:
@@ -129,7 +133,7 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 		elif not profile.owns(id):
 			text+="  %d кр."%Parts.PRICE[Parts.spec(id).buy]
 		else:
-			text="В РУКАХ" if id==held else "НА МАШИНЕ"
+			text="В РУКАХ" if id==profile.catalog(held) else "НА МАШИНЕ"
 		var offset := Vector3(0,-.045,.435)
 		if id<3:
 			offset=Vector3(-.6,.945,0)
@@ -139,12 +143,34 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 		sign_node.rotation.y=PI/2 if id<3 else (-PI/2 if Parts.spec(id).kind=="wheel" else 0.)
 
 static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
-	for index:int in Parts.MOUNTS:
-		var site:Dictionary=Parts.MOUNTS[index]
+	for index:int in profile.mounts:
+		var site:Dictionary=profile.mounts[index]
 		var part:int=profile.at(index)
 		var show_ghost:bool=profile.can_fit(index,held)
 		if part>=0 or show_ghost:
-			var model := component(art,root,part if part>=0 else held,show_ghost)
+			var model := component(art,root,profile.catalog(part if part>=0 else held),show_ghost)
 			model.position=site.pos
 			model.rotation.y=site.yaw
 			objects[index]=model
+
+# Isolate paint parameters without copying meshes, textures or shader programs.
+static func local_materials(root:Node3D) -> void:
+	var local:={}
+	for node:Node in root.find_children("*","MeshInstance3D",true,false):
+		var mat:Material=node.material_override
+		if not mat: continue
+		if not local.has(mat): local[mat]=mat.duplicate()
+		node.material_override=local[mat]
+
+static func preview(art,root,profile,car:Dictionary) -> void:
+	var model:Dictionary=profile.Chassis.TYPES[car.model]
+	model.generator.setup(art,root)
+	var lid:=bay(art,root,model.mounts,model.hinge)
+	if car.hood: lid.rotation.x=1.32
+	for site:Dictionary in model.mounts.values():
+		var id:int=car.mounted[site.key]
+		if id<0: continue
+		var part:=component(art,root,profile.catalog(id))
+		part.position=site.pos
+		part.rotation.y=site.yaw
+	local_materials(root)

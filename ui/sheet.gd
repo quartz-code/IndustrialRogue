@@ -18,6 +18,8 @@ var units := ""
 var tag := ""
 var serial := ""
 var product := false
+var quantity:=""
+var paired:=false
 var available := true
 
 func setup_card(run: Run, index:int) -> void:
@@ -38,8 +40,9 @@ func setup_card(run: Run, index:int) -> void:
 
 func setup_product(profile:RefCounted, id:int) -> void:
 	product = true
+	paired=id>=10
 	key_id = (id-2)%3+1
-	item_id = [9,10,11,7,1,9,3,7][id-2]
+	item_id = [9,10,11,7,1,9,3,7,7,2,7,1,9,7][id-2]
 	name_line = Parts.NAMES[id].to_upper()
 	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
 	tag = "МОДУЛЬ" if id==2 or id>=5 else "ПОСТОЯННО"
@@ -97,8 +100,41 @@ func setup_product(profile:RefCounted, id:int) -> void:
 			left=str(Parts.spec(7).cooling)
 			right=str(Parts.spec(17).cooling)
 			units="°C/с охлаждения"
+		10:
+			body="При сильном газе даёт тягу. Расход 8 ед/с, нагрев +5 °C/с."
+			left="+6 м/с"
+			right="+3 м/с²"
+			units="прибавка до учёта массы"
+		11:
+			body="Притягивает шестерёнки с большего расстояния. Масса 35 кг."
+			left="+7"
+			right="35"
+			units="метров сбора   /   кг"
+		12:
+			body="Штатный двигатель на 180 л. с. Нагрев до 3 °C/с. Масса 180 кг."
+			left="16 м/с"
+			right="15 м/с²"
+			units="при эталонной массе"
+		13:
+			body="Штатная резина. Одно колесо на каждую ступицу."
+			left="25 кг"
+			right="25%"
+			units="масса и сцепление одного колеса"
+		14:
+			body="Базовая батарея массой 30 кг. Откат Q и F за 17 и 12 с."
+			left="100 ед."
+			right="+5 ед/с"
+			units="запас и восстановление"
+		15:
+			body="Штатное охлаждение для МК-I. Интервал импульса 0,64 с."
+			left="40 кг"
+			right="5 °C/с"
+			units="масса и отвод тепла"
+	if id not in [3,4]:
+		var counts:Dictionary=profile.counts(Parts.PRODUCTS[id])
+		quantity="Всего %d    /    Установлено %d    /    Свободно %d"%[counts.total,counts.installed,counts.free]
 	available = false
-	if profile.owned[id]:
+	if id in [3,4] and profile.owned[id]:
 		synergy = "Уже приобретено"
 		disabled = true
 	elif id==4 and not profile.blueprint:
@@ -145,7 +181,12 @@ func _draw() -> void:
 	g.text(54,28,tag,16,g.INK,174,g.LEFT,g.heavy)
 	g.text(233,28,serial,15,g.INK,106,g.RIGHT,g.heavy)
 	g.dots(8,50,Color(g.INK,.18))
-	g.paint(item_id,Vector2(175,129),tint,1.05)
+	if quantity.is_empty():
+		g.paint(item_id,Vector2(175,129),tint,1.05)
+	else:
+		g.paint(item_id,Vector2(175,100),tint,.82)
+		g.box(8,158,334,27,g.INK)
+		g.text(13,177,quantity,14,g.MILK,324,g.CENTER,g.heavy)
 	g.polygon([0,202,350,186,350,414,328,436,0,436],g.INK)
 	g.line(2,202,349,186,g.INK,4)
 	g.stripes(12,187,4,8,g.INK)
@@ -157,9 +198,12 @@ func _draw() -> void:
 	g.block(18,267,314,body,17,g.MILK)
 	g.line(24,303,325,303,Color(g.PAPER,.3))
 	g.text(15,340,left,24,g.PAPER,123,g.RIGHT,g.heavy)
-	g.line(158,332,190,332,tint,3)
-	g.line(181,323,191,332,tint,3)
-	g.line(181,341,191,332,tint,3)
+	if paired:
+		g.line(181,319,171,343,tint,3)
+	else:
+		g.line(158,332,190,332,tint,3)
+		g.line(181,323,191,332,tint,3)
+		g.line(181,341,191,332,tint,3)
 	g.text(210,340,right,27,tint,122,g.LEFT,g.heavy)
 	g.text(19,366,units,16,g.PALE,312,g.CENTER)
 	if product or not synergy.is_empty():

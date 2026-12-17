@@ -1,8 +1,11 @@
 extends RefCounted
 
-# Serial numbers are stable save keys. Shop indices are independent of serials.
-const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8"]
-const PRICE := [0,0,24,36,48,72,60,42,45,65]
+# v2 serials now identify catalogue positions. Profile.stock maps physical IDs to them.
+const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8","Турбина","Магнит","Зенит МК-I","Штатные шины","АКБ 07","Радиатор Р-4"]
+const PRICE := [0,0,24,36,48,72,60,42,45,65,30,28,24,24,15,20]
+# Shop indices 0 and 1 are reserved for the two original starter modules.
+const PRODUCTS := [-1,-1,2,-1,-1,4,13,6,8,17,0,1,3,9,5,7]
+const PAGES := 5
 const LINKS := ["Привод +25%","Находчивость +25%","Утилизация +1"]
 const TYPES := [
 	{kind="aux", title="Турбина", buy=0, mass=45, boost_speed=6, boost_accel=3, boost_heat=5, drain=8},
@@ -27,8 +30,8 @@ const MOUNTS := {
 	9:{key="battery",kind="cell",pos=Vector3(-.526,1.225,-1.672),yaw=0.,required=true,side="bay",title="Аккумулятор"},
 	10:{key="radiator",kind="cooler",pos=Vector3(.526,1.225,-1.672),yaw=0.,required=true,side="bay",title="Радиатор"},
 	11:{key="panel",kind="armor",pos=Vector3(0,.757,1.91),yaw=0.,required=false,side="back",title="Бронепанель"},
-	12:{key="fl",kind="wheel",pos=Vector3(-1.09,.565,-1.15),yaw=PI,required=true,side="wheel",title="Переднее левое колесо"},
-	13:{key="fr",kind="wheel",pos=Vector3(1.09,.565,-1.15),yaw=0.,required=true,side="wheel",title="Переднее правое колесо"},
+	12:{key="fl",kind="wheel",steer=true,pos=Vector3(-1.09,.565,-1.15),yaw=PI,required=true,side="wheel",title="Переднее левое колесо"},
+	13:{key="fr",kind="wheel",steer=true,pos=Vector3(1.09,.565,-1.15),yaw=0.,required=true,side="wheel",title="Переднее правое колесо"},
 	14:{key="rl",kind="wheel",pos=Vector3(-1.09,.565,1.1),yaw=PI,required=true,side="wheel",title="Заднее левое колесо"},
 	15:{key="rr",kind="wheel",pos=Vector3(1.09,.565,1.1),yaw=0.,required=true,side="wheel",title="Заднее правое колесо"}}
 const BASE := {aux_l=-1,aux_r=-1,engine=3,battery=5,radiator=7,panel=-1,fl=9,fr=10,rl=11,rr=12}

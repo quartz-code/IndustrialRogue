@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Parts = preload("res://parts.gd")
-const ZENIT := {mass=1200., reference_mass=1550., hull=100, radius=10, reach=19.}
+const ZENIT := preload("res://chassis.gd").ZENIT
 const FRAME_HP := 25
 const SCANNER_RANGE := 4.
 const COST := [35.,25.]
@@ -67,7 +67,7 @@ static func calculate(config:Dictionary, owned:Array, chassis:Dictionary=ZENIT) 
 	return {
 		mass=mass,power=power,specific=power*1000./mass,
 		speed=speed+(boost_speed*roll if boost else 0.),accel=accel+(boost_accel*k if boost else 0.),
-		cruise=speed,base_accel=accel,handling=sqrt(k),braking=roll,grip=grip,
+		cruise=speed,base_accel=accel,handling=sqrt(k)*chassis.get("handling",1.),braking=roll,grip=grip,
 		hull=hull,radius=radius,reach=chassis.reach+(SCANNER_RANGE if owned[4] else 0.),
 		capacity=battery.get("capacity",0),regen=battery.get("regen",0),
 		shield=COOLDOWN[0]*factor,wave=COOLDOWN[1]*factor,

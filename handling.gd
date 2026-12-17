@@ -3,6 +3,7 @@ extends RefCounted
 const EYE := Vector3(0, 1.65, -.48)
 const BRAKE := 38.0
 const SPIN_AT_REST := 1.52
+var eye:=EYE
 var speed := 0.0
 var steer := 0.0
 var bump := 0.0
@@ -68,6 +69,6 @@ func view(delta: float, camera: Camera3D, intensity: float) -> void:
 	_phase += delta * (32.0 + absf(speed) * 1.89)
 	_rumble = lerpf(_rumble, .00098 + absf(speed) * .00013, 1.0 - exp(-delta * 5.0))
 	var vibration := _rumble * sin(_phase) + .019 * _kick * sin(_phase * 1.32)
-	camera.position = EYE + Vector3(-_roll, vibration, _pitch) * intensity
+	camera.position = eye + Vector3(-_roll, vibration, _pitch) * intensity
 	camera.rotation = Vector3(_pitch + vibration * .7, _roll * .24, _roll + _kick * .009 * sin(_phase)) * intensity
 	_kick = move_toward(_kick, 0.0, delta * 4.8)

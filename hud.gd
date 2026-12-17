@@ -156,13 +156,14 @@ func store(profile: RefCounted,purchase: Callable,message:String,page:int,change
 			break
 		card.setup_product(profile,id)
 		present(card,i,purchase.bind(id))
-		if page==2: card.position.x+=189
+		if page==Parts.PAGES-1: card.position.x+=189
 	var line := label(panel,message if message else "Возврат списанной техники оплачивает сотрудник.",18,Ink.PAPER)
 	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	line.position.y -= 100
 	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button("Tab    Раздел  %d / 3    →"%(page+1),8,278,244,change_page)
-	button("Esc   Закрыть",-234,278,222,func(): get_parent().resume(0))
+	button("Tab   Раздел  %d / %d    →"%[page+1,Parts.PAGES],-118,278,236,change_page)
+	button("G    ГАРАЖ",136,278,216,get_parent().open_fleet)
+	button("Esc   Закрыть",-356,278,220,func(): get_parent().resume(0))
 
 const OPTIONS := [
 	["volume","Громкость",0,1,.05],["sensitivity","Мышь",.3,2,.1],

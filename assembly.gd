@@ -39,9 +39,9 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 	if busy():
 		return
 	pending={index=index,id=id,taking=taking}
-	var kind:String=Parts.spec(id).kind
+	var kind:String=Parts.spec(game.profile.catalog(id)).kind
 	weight=1. if kind in ["motor","wheel"] else (.6 if kind=="armor" else .18)
-	var mount := Parts.MOUNTS.has(index)
+	var mount:bool = game.profile.mounts.has(index)
 	if taking:
 		moving=game.objects[index]
 		if moving.get_parent()!=game.camera:
@@ -110,7 +110,7 @@ func confirm(game) -> void:
 	var index:int=pending.index
 	var serial:int=pending.id
 	var taking:bool=pending.taking
-	var mount := Parts.MOUNTS.has(index)
+	var mount:bool = game.profile.mounts.has(index)
 	var profile:RefCounted=game.profile
 	if mount:
 		if not profile.commit_mount(index,serial,taking):
@@ -118,13 +118,13 @@ func confirm(game) -> void:
 			game.hud.note("Запись недоступна. Сборка не изменена.")
 			return
 		game.lift.sync(profile,game.sound)
-		game.sound.at("seat" if Parts.spec(serial).kind=="wheel" else "latch",game.car.to_global(Parts.MOUNTS[index].pos))
-		game.hud.note(("Снято   /   " if taking else "Закреплено   /   ")+Parts.title(serial))
+		game.sound.at("seat" if Parts.spec(profile.catalog(serial)).kind=="wheel" else "latch",game.car.to_global(game.profile.mounts[index].pos))
+		game.hud.note(("Снято   /   " if taking else "Закреплено   /   ")+Parts.title(profile.catalog(serial)))
 		if not taking:
 			game.hud.workshop.flash()
 	elif not taking:
-		game.sound.at("pickup",Parts.shelf(serial))
-		game.hud.note("На стеллаже   /   "+Parts.title(serial))
+		game.sound.at("pickup",Parts.shelf(profile.catalog(serial)))
+		game.hud.note("На стеллаже   /   "+Parts.title(profile.catalog(serial)))
 	if taking:
 		carried=moving
 		game.held=serial
@@ -168,8 +168,8 @@ func aim(game) -> int:
 	candidates[6]=AABB(Vector3(3.77,.94,.27),Vector3(1.46,1,1.46))
 	if eye.z < -1.96 and absf(eye.x)<1.86:
 		candidates[7]=AABB(Vector3(-.77,1.42,-1.47),Vector3(1.54,.6,.16)) if game.profile.hood_open else AABB(Vector3(-.77,1.32,-2.03),Vector3(1.54,.2,.65))
-	for idx:int in Parts.MOUNTS:
-		var site:Dictionary=Parts.MOUNTS[idx]
+	for idx:int in game.profile.mounts:
+		var site:Dictionary=game.profile.mounts[idx]
 		var p:Vector3=site.pos
 		var size:Vector3
 		match site.side:
@@ -178,29 +178,29 @@ func aim(game) -> int:
 				size=Vector3(.63,1.1,1.1)
 			"back":
 				if eye.z<1.78: continue
-				size=Vector3(1.24,.45,.18) if idx==11 else Vector3(.86,.78,.85)
-				if idx!=11: p.y+=.16
+				size=Vector3(1.24,.45,.18) if site.kind=="armor" else Vector3(.86,.78,.85)
+				if site.kind!="armor": p.y+=.16
 			"bay":
 				if not game.profile.hood_open or eye.z>=-1.96 or absf(eye.x)>1.86: continue
 				size=Vector3(.63 if idx==8 else .392,.29,.42)
 			_: continue
-		if idx in [3,4] and game.profile.at(idx)<0 and game.held<0: continue
+		if site.kind=="aux" and game.profile.at(idx)<0 and game.held<0: continue
 		candidates[idx]=AABB(p-size*.5,size)
 	if game.held<0 and eye.z > -1.72:
 		candidates[5]=AABB(Vector3(-.96,1.035,-1.32),Vector3(1.92,1.17,1.76))
 	for idx:int in candidates:
 		var volume:AABB=candidates[idx]
-		if idx in [5,7] or Parts.MOUNTS.has(idx):
+		if idx in [5,7] or game.profile.mounts.has(idx):
 			volume.position+=game.car.position
 		var hit:Variant=volume.intersects_ray(eye,ray)
 		if hit==null: continue
 		var dist:=eye.distance_to(hit)
 		if dist>=best: continue
-		if Parts.MOUNTS.has(idx) and Parts.MOUNTS[idx].side=="bay":
+		if game.profile.mounts.has(idx) and game.profile.mounts[idx].side=="bay":
 			if obscured(eye-game.car.position,hit-game.car.position): continue
 		var query:=PhysicsRayQueryParameters3D.create(eye,hit-ray*.025)
 		var excluded:Array[RID]=[game.actor.get_rid()]
-		if idx in [5,7] or Parts.MOUNTS.has(idx):
+		if idx in [5,7] or game.profile.mounts.has(idx):
 			excluded.append(game.car.get_rid())
 		query.exclude=excluded
 		if game.world.get_world_3d().direct_space_state.intersect_ray(query).is_empty():

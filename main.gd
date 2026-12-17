@@ -11,7 +11,7 @@ const Art = preload("res://art.gd")
 const Parts = preload("res://parts.gd")
 const Profile = preload("res://profile.gd")
 const Hud = preload("res://hud.gd")
-enum Mode { SHOP, DRIVE, FIGHT, PAUSE, CARDS, STORE }
+enum Mode { SHOP, DRIVE, FIGHT, PAUSE, CARDS, STORE, FLEET }
 var mode := Mode.SHOP
 var previous := Mode.SHOP
 var prefs := Preferences.new()
@@ -29,7 +29,12 @@ var mounts_root:Node3D
 var rack: Node3D
 var car: StaticBody3D
 var assembly := preload("res://assembly.gd").new()
-var held := -1
+var held:int:
+	get: return profile.held
+	set(value): profile.held=value
+var distance:=0.
+var last_sale:=-1
+var last_frame:=-1
 var target := -1
 const Service=preload("res://models/service.gd")
 const OPEN_ANGLE:=1.32
@@ -106,15 +111,7 @@ func garage() -> void:
 	hud.hide_battle()
 	clear_world()
 	art.garage(world)
-	car = StaticBody3D.new()
-	world.add_child(car)
-	art.collider(car,Vector3(2.92,2,4.04)).position.y = 1
-	art.chassis(car)
-	lift=Lift.new()
-	world.add_child(lift)
-	lift.setup(art,car,profile)
-	hood=Service.bay(art,car)
-	hood.rotation.x=OPEN_ANGLE if profile.hood_open else 0.
+	build_vehicle()
 	Service.shelves(art,world)
 	actor = CharacterBody3D.new()
 	world.add_child(actor)
@@ -132,6 +129,46 @@ func garage() -> void:
 	resume(Mode.SHOP)
 	focus()
 
+func build_vehicle() -> void:
+	var model:=profile.chassis
+	car=StaticBody3D.new()
+	world.add_child(car)
+	car.position=model.service
+	art.collider(car,model.bounds).position.y=model.bounds.y*.5
+	model.generator.setup(art,car)
+	lift=Lift.new()
+	world.add_child(lift)
+	lift.position=model.service
+	lift.setup(art,car,profile)
+	hood=Service.bay(art,car,model.mounts,model.hinge)
+	hood.rotation.x=OPEN_ANGLE if profile.hood_open else 0.
+	Service.local_materials(car)
+
+func can_switch() -> bool:
+	return mode in [Mode.SHOP,Mode.STORE,Mode.FLEET] and not (profile.buying or assembly.busy() or hood_busy or lift.busy())
+
+func return_hand() -> void:
+	if is_instance_valid(assembly.carried):
+		assembly.carried.hide()
+		assembly.carried.queue_free()
+		assembly.carried=null
+	held=-1
+
+func switch_car(id:int) -> bool:
+	if not can_switch() or not profile.select_car(id): return false
+	if mode==Mode.FLEET: hud.menu("")
+	return_hand()
+	for old in [car,lift]:
+		world.remove_child(old)
+		old.queue_free()
+	mounts_root=null
+	build_vehicle()
+	refresh()
+	resume(Mode.SHOP)
+	hud.transition()
+	hud.note("На площадке   /   "+profile.current.title)
+	return true
+
 func refresh() -> void:
 	if is_instance_valid(rack):
 		rack.hide()
@@ -144,6 +181,7 @@ func refresh() -> void:
 		mounts_root.queue_free()
 	mounts_root=art.group(car)
 	Service.mounts(art,mounts_root,profile,held,objects)
+	Service.local_materials(mounts_root)
 	hud.workshop.update_car(profile,held)
 	target=-1
 	last_focus=-2
@@ -194,6 +232,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if held>=0:
 				put_back()
 				return
+		if mode==Mode.FLEET: return
+		if mode==Mode.STORE and key==KEY_G:
+			open_fleet()
+			return
 		if mode==Mode.STORE and key==KEY_TAB:
 			change_page()
 			return
@@ -252,7 +294,7 @@ func focus() -> void:
 	var ui:=hud.workshop
 	if assembly.busy() or hood_busy or lift.busy():
 		if last_focus!=-3:
-			if Parts.MOUNTS.has(last_focus) and profile.can_fit(last_focus,held):
+			if profile.mounts.has(last_focus) and profile.can_fit(last_focus,held):
 				objects[last_focus].hide()
 			ui.clear_detail()
 			if lift.busy():
@@ -264,7 +306,7 @@ func focus() -> void:
 		return
 	target=assembly.aim(self)
 	if target==last_focus: return
-	for idx:int in Parts.MOUNTS:
+	for idx:int in profile.mounts:
 		if profile.can_fit(idx,held) and objects.has(idx):
 			objects[idx].visible=target==idx
 	last_focus=target
@@ -274,17 +316,17 @@ func focus() -> void:
 	if held>=0:
 		key="Q"
 		msg="Вернуть деталь   /   Найдите крепление"
-		if Parts.spec(held).kind in ["motor","cell","cooler"] and not profile.hood_open:
+		if Parts.spec(profile.catalog(held)).kind in ["motor","cell","cooler"] and not profile.hood_open:
 			msg="Вернуть   /   E у капота — открыть"
 	if target==5:
 		msg="В кабину" if profile.missing().is_empty() else "Проверить готовность"
 	elif target==6:
-		msg="Терминал снабжения" if held<0 else "Сначала верните деталь"
+		msg="Терминал снабжения" if held<0 else "К терминалу   /   Вернуть на склад"
 	elif target==7:
 		key="E"
 		msg="Закрыть капот" if profile.hood_open else "Открыть капот"
-	elif Parts.MOUNTS.has(target):
-		var site:Dictionary=Parts.MOUNTS[target]
+	elif profile.mounts.has(target):
+		var site:Dictionary=profile.mounts[target]
 		var old:=profile.at(target)
 		if held>=0 and not profile.compatible(target,held):
 			ui.accent=ui.CORAL
@@ -307,17 +349,17 @@ func focus() -> void:
 		elif not profile.owns(id):
 			key="КР."
 			msg="%s   /   Терминал   •   %d кр."%[Parts.title(id),Parts.PRICE[Parts.spec(id).buy]]
-		elif id in profile.mounted.values():
+		elif not objects.has(target):
 			key="—"
 			msg=Parts.title(id)+"   /   На машине"
 		else:
-			ui.describe(profile,id,-1,false)
+			ui.describe(profile,objects[target].get_meta("serial"),-1,false)
 			msg="Взять со стеллажа"
 	ui.prompt(key,msg)
 
 func put_back() -> void:
 	if held>=0 and not assembly.busy() and not hood_busy:
-		assembly.begin(self,Parts.storage(held),held,false)
+		assembly.begin(self,Parts.storage(profile.catalog(held)),held,false)
 
 func interact(index:int) -> void:
 	if mode!=Mode.SHOP or assembly.busy() or hood_busy or index<0: return
@@ -326,23 +368,25 @@ func interact(index:int) -> void:
 	if index==7:
 		toggle_hood()
 	elif index==6:
-		if held<0:
-			page=0
-			terminal()
+		if held>=0:
+			return_hand()
+			refresh()
+		page=0
+		terminal()
 	elif index==5:
 		board()
-	elif Parts.MOUNTS.has(index):
+	elif profile.mounts.has(index):
 		if not profile.accessible(index): return
 		if held>=0 and profile.can_fit(index,held):
 			assembly.begin(self,index,held,false)
 		elif held<0 and profile.at(index)>=0:
 			assembly.begin(self,index,profile.at(index),true)
 	else:
-		var id:=index if index<3 else index-16
 		if held>=0:
 			put_back()
-		elif objects.has(index) and profile.owns(id) and id not in profile.mounted.values():
-			assembly.begin(self,index,id,true)
+		elif objects.has(index):
+			var id:int=objects[index].get_meta("serial")
+			if profile.owns(id) and profile.owner_of(id)<0: assembly.begin(self,index,id,true)
 
 const Run = preload("res://run.gd")
 var run: Run
@@ -367,13 +411,14 @@ func board() -> void:
 	actor.rotation = Vector3.ZERO
 	camera.fov = prefs.values.fov
 	camera.rotation = Vector3.ZERO
-	camera.position = Vector3(0,1.65,-.48)
+	handling.eye=profile.chassis.eye
+	camera.position = handling.eye
 	var hit: CollisionShape3D = actor.get_child(0)
 	var shape := CylinderShape3D.new()
-	shape.radius = 1.28
-	shape.height = 1.6
+	shape.radius = profile.chassis.body_radius
+	shape.height = profile.chassis.body_height
 	hit.shape = shape
-	Vehicle.setup(art,actor,true,profile.mounted)
+	profile.chassis.generator.setup(art,actor,true,profile.resolve(profile.mounted),profile.mounts,profile.chassis.hinge)
 	handling.reset(actor)
 	hud.transition()
 	art.cockpit(camera)
@@ -393,10 +438,12 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 		limit=run.systems.speed_limit()
 		accel=run.systems.acceleration()
 		grip=driving_stats.grip*.01
+	var start:=actor.position
 	speed = handling.step(delta,actor,throttle,turn,brake,limit,accel,grip,driving_stats.handling,driving_stats.braking)
+	if mode==Mode.FIGHT: distance+=actor.position.distance_to(start)
 	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
-	Vehicle.animate(actor,delta,speed,handling.steer)
+	profile.chassis.generator.animate(actor,delta,speed,handling.steer)
 	fx.tick(delta,actor,speed)
 	if mode == Mode.DRIVE:
 		Vehicle.instruments(camera,delta,speed,1,0)
@@ -410,6 +457,7 @@ func launch() -> void:
 	clear_world()
 	world.add_child(actor)
 	art.arena(world)
+	distance=0.
 	run = Run.new()
 	world.add_child(run)
 	run.setup(profile)
@@ -453,8 +501,7 @@ func finish(win: bool) -> void:
 	if mode != Mode.FIGHT:
 		return
 	var reward := run.kills*3
-	profile.credits += reward
-	profile.outings += 1
+	profile.record(win,run.kills,reward,Run.LENGTH-run.seconds,distance)
 	profile.blueprint = profile.blueprint or run.found
 	var saved := profile.save()
 	var title := "Смена завершена" if win else "Эвакуация"
@@ -501,11 +548,16 @@ func terminal(message := "") -> void:
 	hud.store(profile,purchase,message,page,change_page)
 
 func change_page() -> void:
-	page=(page+1)%3
+	page=(page+1)%Parts.PAGES
 	terminal()
 
 func purchase(id: int) -> void:
-	if mode!=Mode.STORE or profile.owned[id] or (id==4 and not profile.blueprint):
+	if mode!=Mode.STORE or id<2 or id>=Parts.PRICE.size(): return
+	if (id in [3,4] and profile.owned[id]) or (id==4 and not profile.blueprint): return
+	if last_sale==id and last_frame==Engine.get_process_frames(): return
+	last_sale=id
+	last_frame=Engine.get_process_frames()
+	if profile.buying:
 		return
 	if profile.credits<Parts.PRICE[id]:
 		terminal("Недостаточно кредитов")
@@ -529,3 +581,11 @@ func _notification(what: int) -> void:
 	await tree.process_frame
 	await tree.create_timer(.2,true,false,true).timeout
 	tree.quit()
+
+func open_fleet() -> void:
+	if mode!=Mode.STORE or not can_switch(): return
+	mode=Mode.FLEET
+	hud.menu("")
+	var view:=preload("res://ui/fleet.gd").new()
+	hud.place(view,-640,-360,1280,720)
+	view.open(self)

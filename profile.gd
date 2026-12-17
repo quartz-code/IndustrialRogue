@@ -1,77 +1,142 @@
 extends RefCounted
 
-const Parts = preload("res://parts.gd")
-const Engineering = preload("res://engineering.gd")
-var removed:Dictionary={}
-var mounted := Parts.BASE.duplicate()
-var slots: Array[int]:
+const Parts=preload("res://parts.gd")
+const Engineering=preload("res://engineering.gd")
+const Chassis=preload("res://chassis.gd")
+const Codec=preload("res://profile_codec.gd")
+const VERSION:=3
+var path:="user://profile.save"
+var blocked:=false
+var credits:=0
+var outings:=0
+var blueprint:=false
+var globals:=[false,false]
+var active:=1
+var cars:Dictionary={1:Chassis.create(1)}
+# Serial -> catalogue entry. Only the mount maps and hand determine location.
+var stock:Dictionary={}
+var held:=-1
+var buying:=false
+var current:Dictionary:
+	get: return cars[active]
+var chassis:Dictionary:
+	get: return Chassis.TYPES[current.model]
+var mounts:Dictionary:
+	get: return chassis.mounts
+var mounted:Dictionary:
+	get: return current.mounted
+var removed:Dictionary:
+	get: return current.removed
+var hood_open:bool:
+	get: return current.hood
+	set(value): current.hood=value
+var slots:Array[int]:
 	get:
-		return [mounted.aux_l,mounted.aux_r]
-var owned: Array[bool] = [true,true,false,false,false,false,false,false,false,false]
-var hood_open := false
-var blueprint := false
-var credits := 0
-var outings := 0
+		var ids:Array[int]=[]
+		for i in Chassis.sockets(chassis,"aux"):
+			ids.append(catalog(at(i)))
+		return ids
+
+# Compatibility view for the original ten product flags and combat upgrades.
+var owned:Array[bool]:
+	get:
+		var flags:Array[bool]=[true,true,false,globals[0],globals[1],false,false,false,false,false]
+		for code:int in stock.values():
+			var product:int=Parts.spec(code).buy
+			if product>=0: flags[product]=true
+		return flags
+
+func _init() -> void:
+	for code in Parts.INSTANCES.size():
+		if Parts.spec(code).buy<2: stock[code]=code
+
+func catalog(serial:int) -> int:
+	return stock.get(serial,serial)
 
 func owns(serial:int) -> bool:
-	if serial<0 or serial>=Parts.INSTANCES.size():
-		return false
-	var product:int = Parts.spec(serial).buy
-	return product<0 or owned[product]
+	return stock.has(serial)
 
 func inventory() -> Array[int]:
-	var ids:Array[int] = []
-	for id in Parts.INSTANCES.size():
-		if owns(id):
-			ids.append(id)
+	var ids:Array[int]=[]
+	ids.assign(stock.keys())
+	ids.sort()
 	return ids
 
 func at(index:int) -> int:
-	return mounted[Parts.MOUNTS[index].key]
+	return mounted[mounts[index].key]
+
+func owner_of(serial:int) -> int:
+	if serial<0: return -1
+	for car:Dictionary in cars.values():
+		if serial in car.mounted.values(): return car.id
+	return -1
+
+func shelves() -> Dictionary:
+	var used:={}
+	for car:Dictionary in cars.values():
+		for serial:int in car.mounted.values(): used[serial]=true
+	var result:={}
+	for serial:int in stock:
+		if used.has(serial) or serial==held: continue
+		var code:=catalog(serial)
+		if not result.has(code): result[code]=[]
+		result[code].append(serial)
+	return result
+
+func counts(code:int) -> Dictionary:
+	var total:=0
+	var installed:=0
+	var kind:int=Parts.INSTANCES[code]
+	for c:int in stock.values():
+		if Parts.INSTANCES[c]==kind: total+=1
+	for car:Dictionary in cars.values():
+		for serial:int in car.mounted.values():
+			if serial>=0 and Parts.INSTANCES[catalog(serial)]==kind: installed+=1
+	var hand:=int(held>=0 and Parts.INSTANCES[catalog(held)]==kind)
+	return {total=total,installed=installed,free=total-installed-hand}
 
 func accessible(index:int) -> bool:
-	return Parts.MOUNTS.has(index) and (Parts.MOUNTS[index].side!="bay" or hood_open)
+	return mounts.has(index) and (mounts[index].side!="bay" or hood_open)
 
 func compatible(index:int, serial:int) -> bool:
-	return accessible(index) and owns(serial) and Parts.spec(serial).kind==Parts.MOUNTS[index].kind
+	return accessible(index) and owns(serial) and Chassis.accepts(mounts[index],catalog(serial))
 
 func can_fit(index:int, serial:int) -> bool:
-	return compatible(index,serial) and at(index)<0 and serial not in mounted.values()
+	return compatible(index,serial) and at(index)<0 and owner_of(serial)<0
 
-# Only the final stage of an operation can change the persisted assignment.
 func commit_mount(index:int, serial:int, taking:bool) -> bool:
-	if not accessible(index) or not owns(serial):
-		return false
-	if taking and at(index)!=serial or not taking and not can_fit(index,serial):
-		return false
+	if not compatible(index,serial): return false
+	if taking:
+		if held!=-1 or at(index)!=serial: return false
+	elif held!=serial or not can_fit(index,serial): return false
+	var key:String=mounts[index].key
 	var previous:=at(index)
-	var key:String=Parts.MOUNTS[index].key
 	var old_removed:=removed.duplicate()
 	if taking: removed[key]=serial
 	mounted[key]=-1 if taking else serial
-	if save():
-		return true
-	removed=old_removed
+	held=serial if taking else -1
+	if save(): return true
+	held=-1 if taking else serial
+	current.removed=old_removed
 	mounted[key]=previous
 	return false
 
 func fit(index:int, serial:int) -> bool:
-	if index not in [0,1] or (serial!=-1 and not can_fit(index+3,serial)):
-		return false
-	mounted[Parts.MOUNTS[index+3].key]=serial
+	var aux:=Chassis.sockets(chassis,"aux")
+	if index<0 or index>=aux.size() or (serial!=-1 and not can_fit(aux[index],serial)): return false
+	mounted[mounts[aux[index]].key]=serial
 	return true
 
 func missing() -> PackedStringArray:
-	var result := PackedStringArray()
-	for mount:Dictionary in Parts.MOUNTS.values():
-		if mount.required and mounted[mount.key]<0:
-			result.append(mount.title)
-	if hood_open:
-		result.append("Закройте капот")
-	return result
+	return Chassis.missing(current)
 
-func stats(config:Dictionary) -> Dictionary:
-	return Engineering.calculate(config,owned)
+func resolve(config:Dictionary) -> Dictionary:
+	var codes:={}
+	for key in config: codes[key]=catalog(config[key])
+	return codes
+
+func stats(config:Dictionary, model:Dictionary={}) -> Dictionary:
+	return Engineering.calculate(resolve(config),owned,chassis if model.is_empty() else model)
 
 func speed() -> float:
 	return stats(mounted).speed
@@ -82,94 +147,99 @@ func radius() -> int:
 func hull() -> int:
 	return stats(mounted).hull
 
-const VERSION := 2
-var path := "user://profile.save"
-var blocked := false
-
 func save() -> bool:
-	if blocked:
-		return false
-	var temp := path+".tmp"
-	var file := FileAccess.open(temp,FileAccess.WRITE)
-	if not file:
-		return false
-	file.store_var({"v":VERSION,"mounted":mounted,"removed":removed,"inventory":inventory(),"hood":hood_open,"owned":owned,"credits":credits,"outings":outings,"blueprint":blueprint})
-	file.flush()
-	var ok := file.get_error()==OK
-	file.close()
-	return ok and DirAccess.rename_absolute(ProjectSettings.globalize_path(temp),ProjectSettings.globalize_path(path))==OK
+	return not blocked and Codec.write(self)
 
 func restore() -> bool:
-	if not FileAccess.file_exists(path):
-		return true
-	blocked = true
-	var file := FileAccess.open(path,FileAccess.READ)
-	if not file or file.get_length()<4 or file.get_length()>4096:
-		return false
-	var data: Variant = file.get_var(false)
-	if not data is Dictionary or data.get("v") not in [1,VERSION]:
-		return false
-	for key: String in ["credits","outings"]:
-		if not data.get(key) is int or data[key]<0:
-			return false
-	var legacy:bool = data.v==1
-	if not data.get("owned") is Array or data.owned.size() not in ([5] if legacy else [9, Parts.PRICE.size()]):
-		return false
-	for item: Variant in data.owned:
-		if not item is bool:
-			return false
-	if not data.get("blueprint") is bool or (data.owned[4] and not data.blueprint):
-		return false
-	if not data.owned[0] or not data.owned[1]:
-		return false
-	var candidate := new()
-	for i in data.owned.size():
-		candidate.owned[i] = data.owned[i]
-	if legacy:
-		if not data.get("slots") is Array or data.slots.size()!=2:
-			return false
-		for i in 2:
-			if not data.slots[i] is int or not candidate.fit(i,data.slots[i]):
-				return false
-	else:
-		if not data.get("mounted") is Dictionary or data.mounted.size()!=Parts.MOUNTS.size():
-			return false
-		if not data.get("hood") is bool or data.get("inventory")!=candidate.inventory():
-			return false
-		var seen := []
-		for site:Dictionary in Parts.MOUNTS.values():
-			var serial:Variant = data.mounted.get(site.key)
-			if not serial is int:
-				return false
-			if serial!=-1:
-				if not candidate.owns(serial) or serial in seen or Parts.spec(serial).kind!=site.kind:
-					return false
-				seen.append(serial)
-			candidate.mounted[site.key]=serial
-		candidate.hood_open=data.hood
-		# Optional comparison history. Old v2 profiles have no such field.
-		if data.get("removed") is Dictionary:
-			for site:Dictionary in Parts.MOUNTS.values():
-				var last:Variant=data.removed.get(site.key)
-				if last is int and candidate.owns(last) and Parts.spec(last).kind==site.kind:
-					candidate.removed[site.key]=last
-	removed=candidate.removed
-	owned=candidate.owned
-	mounted=candidate.mounted
-	hood_open=candidate.hood_open
-	blueprint = data.blueprint
-	credits = data.credits
-	outings = data.outings
-	blocked = false
+	if not FileAccess.file_exists(path): return not blocked
+	blocked=true
+	var candidate:=new()
+	candidate.path=path
+	if not Codec.load_profile(candidate): return false
+	for key in ["credits","outings","blueprint","globals","active","cars","stock"]:
+		set(key,candidate.get(key))
+	held=-1
+	blocked=false
 	return true
 
-func buy(id: int) -> bool:
-	if id<2 or id>=owned.size() or (id==4 and not blueprint) or owned[id] or credits<Parts.PRICE[id]:
-		return false
-	credits -= Parts.PRICE[id]
-	owned[id] = true
+func issue(code:int) -> int:
+	# Leave unclaimed v2 serials available for the first copy of each part.
+	var serial:=code if not stock.has(code) else Parts.INSTANCES.size()+stock.size()
+	while stock.has(serial): serial+=1
+	stock[serial]=code
+	return serial
+
+func _pay(price:int,grant:Callable) -> bool:
+	if blocked or buying or price<=0 or credits<price: return false
+	buying=true
+	var old_stock:=stock.duplicate()
+	var old_cars:=cars.duplicate()
+	var old_globals:=globals.duplicate()
+	credits-=price
+	grant.call()
+	var ok:=save()
+	if not ok:
+		credits+=price
+		stock=old_stock
+		cars=old_cars
+		globals=old_globals
+	buying=false
+	return ok
+
+func buy(id:int) -> bool:
+	if id<2 or id>=Parts.PRICE.size() or (id==4 and not blueprint): return false
+	if id in [3,4] and globals[id-3]: return false
+	return _pay(Parts.PRICE[id],func():
+		if id in [3,4]:
+			globals[id-3]=true
+			return
+		var code:int=Parts.PRODUCTS[id]
+		if Parts.spec(code).kind=="wheel":
+			var variants:=[]
+			for i in Parts.INSTANCES.size():
+				if Parts.INSTANCES[i]==Parts.INSTANCES[code]: variants.append(i)
+			for i in Chassis.sockets(chassis,"wheel").size(): issue(variants[i%variants.size()])
+		else: issue(code))
+
+func buy_car(model_id:="zenit") -> bool:
+	if not Chassis.TYPES.has(model_id): return false
+	var model:Dictionary=Chassis.TYPES[model_id]
+	return _pay(model.price,func():
+		var id:int=cars.keys().max()+1
+		var car:=Chassis.create(id,model)
+		for key in car.mounted:
+			if car.mounted[key]>=0: car.mounted[key]=issue(car.mounted[key])
+		cars[id]=car)
+
+func select_car(id:int) -> bool:
+	if buying or not cars.has(id): return false
+	var old:=active
+	active=id
 	if save():
+		held=-1
 		return true
-	credits += Parts.PRICE[id]
-	owned[id] = false
+	active=old
 	return false
+
+func rename_car(id:int, value:String) -> bool:
+	var title:=Chassis.clean_title(value)
+	if buying or title.is_empty() or not cars.has(id): return false
+	var old:String=cars[id].title
+	cars[id].title=title
+	if save(): return true
+	cars[id].title=old
+	return false
+
+func record(win:bool,kills:int,reward:int,duration:float,distance:float) -> void:
+	var h:Dictionary=current.history
+	h.outings+=1
+	h.wins+=int(win)
+	h.losses+=int(not win)
+	h.kills+=kills
+	h.best_kills=maxi(h.best_kills,kills)
+	h.seconds+=duration
+	h.best_time=maxf(h.best_time,duration)
+	h.earned+=reward
+	h.meters+=distance
+	outings+=1
+	credits+=reward

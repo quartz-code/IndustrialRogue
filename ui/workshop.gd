@@ -27,7 +27,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func update_car(profile,held:int) -> void:
-	hand=held
+	hand=profile.catalog(held)
 	missing=profile.missing().size()
 	credits=profile.credits
 	stats=profile.stats(profile.mounted)
@@ -42,25 +42,25 @@ func clear_detail() -> void:
 	queue_redraw()
 
 func describe(profile,id:int,index:int,taking:bool) -> void:
-	serial=id
-	var kind:String=Parts.spec(id).kind
+	serial=profile.catalog(id)
+	var kind:String=Parts.spec(serial).kind
 	if index<0:
-		for idx:int in Parts.MOUNTS:
-			if Parts.MOUNTS[idx].kind==kind:
+		for idx:int in profile.mounts:
+			if profile.mounts[idx].kind==kind:
 				index=idx
 				if profile.at(idx)<0: break
 	var config:Dictionary=profile.mounted.duplicate()
-	var key:String=Parts.MOUNTS[index].key
+	var key:String=profile.mounts[index].key
 	var previous:int=profile.removed.get(key,-1)
 	# Compare the two alternatives in the same car, never count a wheel twice.
 	var compare:bool=previous>=0 and previous!=id and (taking or config[key]<0) and previous not in config.values()
 	if compare:
-		reference="Было   /   "+Parts.title(previous)
+		reference="Было   /   "+Parts.title(profile.catalog(previous))
 		config[key]=previous
 	elif config[key]>=0 and not taking:
-		reference="Вместо   /   "+Parts.title(config[key])
-	elif id<3:
-		reference=Parts.LINKS[id]
+		reference="Вместо   /   "+Parts.title(profile.catalog(config[key]))
+	elif serial<3:
+		reference=Parts.LINKS[serial]
 	else:
 		reference="Снятие" if taking else "Установка"
 	var current:Dictionary=profile.stats(config)
