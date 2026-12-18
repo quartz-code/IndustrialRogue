@@ -1,0 +1,95 @@
+"""Independent Godot processes. Files are only barriers, logs and images."""
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+engine = sys.argv[1]
+capture = "--capture" in sys.argv
+out = Path(sys.argv[-1]).resolve() if capture else None
+work = Path(tempfile.mkdtemp(dir=".local-test", prefix="enet.")).resolve()
+print(work, flush=True)
+if out:
+    out.mkdir(parents=True, exist_ok=True)
+children = {}
+deadline = time.monotonic() + (650 if capture else 170)
+
+
+def wait(condition):
+    while not condition():
+        for label, proc in children.items():
+            if proc.poll() not in (None, 0):
+                raise RuntimeError(label)
+        if time.monotonic() > deadline:
+            raise TimeoutError("ENet tests")
+        time.sleep(.05)
+
+
+def start(i, scenario="play"):
+    label = f"{size}-{scenario}-{i}"
+    folder = work / label
+    folder.mkdir()
+    env = os.environ.copy()
+    for key in ["DATA", "CONFIG", "CACHE"]:
+        env[f"XDG_{key}_HOME"] = str(folder / key)
+    render = capture and i < 2
+    if render and i==1:
+        env["DISPLAY"]=os.environ["CLIENT_DISPLAY"]
+    mode = ["--windowed", "--audio-driver", "Dummy", "--disable-render-loop"] if render else ["--headless"]
+    cmd = [engine, *mode, "--max-fps", str([60, 35, 48, 25][i % 4]), "--script",
+           str(Path("tests/network.gd").resolve()), "--", str(sync), str(i), str(size), str(port), scenario]
+    if capture:
+        cmd.append(str(out))
+    with (folder / "test.log").open("w") as log:
+        children[label] = subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT)
+    return children[label]
+
+
+try:
+    sizes = [int(sys.argv[2])] if len(sys.argv)>2 and not capture else [2, 4]
+    if capture and os.getenv("IR_CAPTURE_SIZE"):
+        sizes=[int(os.environ["IR_CAPTURE_SIZE"])]
+    for size in sizes:
+        sync = work / str(size)
+        sync.mkdir()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        host = start(0)
+        wait(lambda: (sync / "joined0").exists())
+        if size == 2 and not capture:
+            for case in ["busy", "wrong"]:
+                test = start(4, case)
+                wait(lambda: test.poll() == 0)
+        for rank in range(1, size):
+            start(rank)
+            wait(lambda: (sync / f"joined{rank}").exists())
+        if not capture:
+            test = start(4,"full")
+            wait(lambda: test.poll() == 0)
+            if size == 2:
+                wait(lambda: (sync / "kill0").exists())
+                host.kill()
+                host.wait()
+                del children["2-play-0"]
+        wait(lambda: all(p.poll() == 0 for p in children.values()))
+        if size == 2 and not capture:
+            test = start(4,"absent")
+            wait(lambda: test.poll() == 0)
+        print(f"PASS {size} processes",flush=True)
+    for path in work.glob("*/test.log"):
+        data = path.read_text()
+        if "-busy-" in path.parent.name:
+            data = data.replace("ERROR: Couldn't create an ENet host.", "Expected occupied port", 1)
+        if "ERROR" in data or ("NETWORK PASS" not in data and path.parent.name!="2-play-0"):
+            raise RuntimeError(str(path))
+finally:
+    for proc in children.values():
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
+    for path in work.glob("*/test.log"):
+        print(path.parent.name, path.read_text()[-520:])
