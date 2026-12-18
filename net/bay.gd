@@ -6,6 +6,8 @@ const Lift=preload("res://models/lift.gd")
 var body:StaticBody3D
 var lift:Node3D
 var lid:Node3D
+var lid_motion:Tween
+var internals:Array[Node3D]=[]
 var avatar:Node3D
 var label:Label3D
 var config:Dictionary={}
@@ -22,18 +24,28 @@ func setup(factory,slot:int,local_slot:int) -> void:
 	remote=slot!=local_slot
 	position=Spec.BAYS[slot]-Spec.BAYS[local_slot]
 	var tint:Color=Spec.COLORS[slot]
+	var builder:=preload("res://models/mesh_builder.gd").new()
 	for s in [-1,1]:
-		art.box(self,Vector3(2*s,.015,0),Vector3(.085,.025,7),tint)
+		builder.plate(Vector3(2*s,.015,0),Vector3(.085,.025,7),tint,0.)
 		for j in 6:
-			art.box(self,Vector3(2.28*s,.023,-1.25+j*.5),Vector3(.38,.022,.16),tint).rotation.y=.5*s
-	art.box(self,Vector3(0,4.75,-3.6),Vector3(5,.72,.15),art.INK)
-	art.box(self,Vector3(0,4.36,-3.6),Vector3(5,.055,.15),tint)
+			builder.plate(Vector3(2.28*s,.023,-1.25+j*.5),Vector3(.38,.022,.16),tint,0.,Vector3(0,.5*s,0))
+		builder.plate(Vector3(4.5,1.421,1+.754*s),Vector3(1.21,.57,.021),tint,0.)
+		builder.plate(Vector3(-4.406,2.15,3.038*s),Vector3(.95,1.69,.048),tint)
+		var num:Label3D=art.sign3(self,Vector3(-4.406,2.27,3.076*s),"%02d"%(slot+1),art.INK,.011)
+		num.rotation.y=PI if s<0 else 0.
+	builder.plate(Vector3(0,4.75,-3.6),Vector3(5.56,.72,.15),art.INK)
+	builder.plate(Vector3(0,4.36,-3.6),Vector3(5.56,.055,.15),tint)
+	var stripes:=MeshInstance3D.new()
+	add_child(stripes)
+	stripes.mesh=builder.bake()
+	stripes.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	label=art.sign3(self,Vector3(0,4.75,-3.5),"",tint,.005)
 	reset(slot)
 
 func reset(slot:int) -> void:
 	for node in [body,lift,avatar]:
 		if is_instance_valid(node): node.free()
+	internals.clear()
 	config={}
 	label.text="ПОСТ  %02d    /    СВОБОДЕН"%(slot+1)
 
@@ -49,10 +61,12 @@ func sync(m:Dictionary) -> void:
 	var rebuild:bool=config.is_empty() or config.model!=c.model or config.mounted!=c.mounted
 	var model:Dictionary=Spec.Chassis.TYPES[c.model]
 	var rotated:bool=not config.is_empty() and config.hood!=c.hood
+	var paint_changed:bool=rebuild or config.style!=c.style
 	config=c
 	mounts=model.mounts
 	if rebuild:
 		if is_instance_valid(body): body.free()
+		internals.clear()
 		body=StaticBody3D.new()
 		add_child(body)
 		art.collider(body,model.bounds).position.y=model.bounds.y*.5
@@ -63,6 +77,9 @@ func sync(m:Dictionary) -> void:
 			var code:=at(index)
 			if code<0: continue
 			var part:=Service.component(art,body,code)
+			if mounts[index].side=="bay":
+				internals.append(part)
+				part.visible=c.hood
 			part.position=mounts[index].pos
 			part.rotation.y=mounts[index].yaw
 		Service.local_materials(body)
@@ -77,5 +94,11 @@ func sync(m:Dictionary) -> void:
 			lift.set_height(y)
 			lift.sync(self,null)
 	elif rotated:
-		lid.create_tween().tween_property(lid,"rotation:x",1.32 if c.hood else 0.,.38)
-	Spec.Coat.apply(body,model,c.style)
+		if lid_motion and lid_motion.is_valid(): lid_motion.kill()
+		lid_motion=lid.create_tween()
+		for part in internals: part.show()
+		lid_motion.tween_property(lid,"rotation:x",1.32 if c.hood else 0.,.38)
+		if not c.hood:
+			lid_motion.tween_callback(func():
+				for part in internals: part.hide())
+	if paint_changed: Spec.Coat.apply(body,model,c.style)

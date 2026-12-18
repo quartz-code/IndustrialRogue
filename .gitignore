@@ -2,3 +2,5 @@
 .local-test/
 
 docs/**/*.png.import
+
+__pycache__/

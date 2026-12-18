@@ -165,6 +165,7 @@ func garage(root: Node3D) -> void:
 	sign3(root,Vector3(3.75,1.5,1),"КРЕДИТЫ\n[ E ]",MINT,.0036).rotation.y = -PI/2
 
 	Depot.garage(self,root)
+	preload("res://models/complex.gd").equipment(self,root,7)
 
 func cockpit(camera: Camera3D) -> void:
 	Vehicle.cockpit(self,camera)

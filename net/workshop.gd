@@ -1,5 +1,6 @@
 extends Node
 const Spec=preload("res://net/spec.gd")
+const Facility=preload("res://models/complex.gd")
 const Depot=preload("res://models/depot.gd")
 var session
 var game
@@ -9,6 +10,11 @@ var cabin:=false
 var panel:=false
 var banner:Label
 var next_check:=0
+var endpoints:Array[Dictionary]=[]
+var address_index:=0
+var next_ready:=0
+var ready_button:Button
+var servicing:=false
 var inspect:=""
 var before:=Transform3D.IDENTITY
 
@@ -35,44 +41,32 @@ func setup(host,network) -> void:
 func hangar() -> void:
 	var a=game.art
 	var hall:Node3D=a.group(game.world,Vector3(7,0,7)-Spec.BAYS[slot])
-	var floor_body:Node3D=a.solid(hall,Vector3(0,-.2,0),Vector3(28,.4,28),a.STEEL)
-	a.surface(floor_body.get_child(0),Color("958775"),"concrete")
-	a.box(hall,Vector3(0,6.6,0),Vector3(28,.3,28),a.INK)
-	for s in [-1,1]:
-		a.solid(hall,Vector3(14*s,3,0),Vector3(.4,7,28),a.STEEL)
-		a.solid(hall,Vector3(0,3,14*s),Vector3(28,7,.4),a.INK)
-		var sign_node:Label3D=a.sign3(hall,Vector3(0,3.8,13.55*s),"ЗЕНИТ   /   СБОРОЧНЫЙ ЦЕХ    04",a.WHITE,.012)
-		if s==1: sign_node.rotation.y=PI
-		for i in [-10,-5,0,5,10]:
-			a.box(hall,Vector3(i,3,13.67*s),Vector3(.4,6,.29),a.STEEL)
-			a.box(hall,Vector3(13.68*s,3,i),Vector3(.25,6,.38),a.INK)
-			a.box(hall,Vector3(13.5*s,1.3,i),Vector3(.26,2.6,.48),a.GOLD)
-		for i in [-7,7]:
-			Depot.poster(hall,Vector3(i,3.4,13.58*s),PI if s==1 else 0.)
-			a.box(hall,Vector3(i,2.2,13.72*s),Vector3(7,4.4,.09),a.STEEL)
+	var floor_body:Node3D=a.solid(hall,Vector3(0,-.2,0),Vector3(30,.4,28),a.STEEL)
+	a.surface(floor_body.get_child(0),Color("858783"),"concrete_grid")
+	Facility.hall(a,hall)
 	for i in 4:
 		var b:=preload("res://net/bay.gd").new()
 		bays.append(b)
 		game.world.add_child(b)
 		b.setup(a,i,slot)
-		Depot.batch(a,b,&"station")
+		Depot.batch(a,b,&"station").cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		Facility.install(a,b,"station_trim")
+		Facility.equipment(a,b,i+1)
 		var lamp:=OmniLight3D.new()
 		b.add_child(lamp)
-		lamp.position=Vector3(-1,4,2)
-		lamp.omni_range=10
-		lamp.light_energy=2.
-		lamp.light_color=Color("ffe5c4")
-		for z in [-5,0,5]:
-			a.box(b,Vector3(0,6.13,z),Vector3(14,.46,.54),a.STEEL)
-			a.box(b,Vector3(0,5.87,z),Vector3(8,.08,.28),a.MINT)
+		lamp.position=Vector3(-1,4,0)
+		lamp.omni_range=9
+		lamp.light_energy=2.14
+		lamp.light_color=Color("ffdda5")
 		a.solid(b,Vector3(-4.4,.51,0),Vector3(1.4,1.02,6),a.INK)
 		a.solid(b,Vector3(-5.1,1.65,0),Vector3(.18,3.3,6),a.STEEL)
-		a.sign3(b,Vector3(-4.88,2.85,0),"ОСНАСТКА  /  %02d"%(i+1),a.WHITE,.005).rotation.y=PI/2
+		a.sign3(b,Vector3(-4.81,2.85,0),"ОСНАСТКА  /  %02d"%(i+1),a.WHITE,.005).rotation.y=PI/2
 		a.solid(b,Vector3(4.5,.9,1),Vector3(1.35,1.8,1.3),a.GOLD)
 		a.box(b,Vector3(4.5,1.42,1),Vector3(1.45,.94,1.45),a.INK)
 		a.sign3(b,Vector3(3.71,1.5,1),"СНАБЖЕНИЕ\n[ E ]" if slot==i else "ПОСТ  %02d"%(i+1),a.MINT,.003).rotation.y=-PI/2
-		a.sign3(b,Vector3(4.5,1.5,1.78),"ЗН  /  %02d"%(i+1),a.MINT,.0036)
+		a.sign3(b,Vector3(4.5,1.5,1.78),"ЗН  /  %02d"%(i+1),a.INK,.0036)
 		if i!=slot:
+			Facility.install(a,b,"supplies")
 			a.solid(b,Vector3(-4.3,.49,-5.64),Vector3(5.52,.98,1.06),a.INK)
 			a.solid(b,Vector3(5.99,1.438,-3.641),Vector3(.126,2.87,5.44),a.INK)
 			for y in [.082,1.432,2.781]: a.box(b,Vector3(5.52,y,-3.641),Vector3(.91,.102,5.44),a.STEEL)
@@ -85,7 +79,7 @@ func sync() -> void:
 	for i in 4:
 		if i not in taken: bays[i].reset(i)
 	banner.text="ПОСТ %02d    /    Tab   Комната    •    %d из %d"%[slot+1,taken.size(),session.capacity]
-	if all_ready(): banner.text="Экипаж готов к выезду     /     Tab   Комната"
+	if all_ready(): banner.text="Экипаж готов     /     Tab   Комната"
 	if panel: show_panel()
 
 func all_ready() -> bool:
@@ -98,6 +92,14 @@ func commit() -> void:
 func _process(_delta:float) -> void:
 	if not game.actor or session.stopping: return
 	var busy:bool=game.assembly.busy() or game.hood_busy or game.lift.busy()
+	if busy and not servicing and session.members.has(session.local_id):
+		var member:Dictionary=session.members[session.local_id]
+		if member.ready or member.rev<session.sequence:
+			session.submit(Spec.snapshot(game.profile,cabin),false)
+	servicing=busy
+	if panel and is_instance_valid(ready_button) and session.members.has(session.local_id):
+		var local:Dictionary=session.members[session.local_id]
+		ready_button.disabled=busy or local.rev<session.sequence or Time.get_ticks_msec()<next_ready or not Spec.available(local.car)
 	var walk:bool=game.mode==game.Mode.SHOP
 	session.motion(game.actor.position,Vector2(game.actor.rotation.y,game.camera.rotation.x),game.actor.velocity if walk else Vector3.ZERO,busy)
 	banner.visible=walk or (cabin and not panel)
@@ -128,7 +130,7 @@ func seat() -> void:
 		game.art.cockpit(game.camera)
 		Spec.Coat.apply(game.camera,game.profile.chassis,game.profile.current.style)
 		game.resume(game.Mode.SEATED)
-		game.hud.note("E   Выйти из кабины   /   Сетевой выезд в 0.4.1")
+		game.hud.note("E   Выйти из кабины   /   Совместная мастерская")
 	else:
 		game.camera.get_node("InstrumentBinnacle").free()
 		game.camera.transform=before
@@ -147,18 +149,20 @@ func toggle() -> void:
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 		show_panel()
 
-func addresses() -> PackedStringArray:
-	var list:=PackedStringArray()
-	for ip in IP.get_local_addresses():
-		if "." in ip and not ":" in ip and not ip.begins_with("127."): list.append(ip)
-	list.append("127.0.0.1")
-	return list
+func endpoint() -> String:
+	return "%s:%d"%[endpoints[address_index].ip,session.port]
+
+func cycle_address() -> void:
+	address_index=(address_index+1)%endpoints.size()
+	show_panel()
 
 func ready_click() -> void:
 	var local:Dictionary=session.members[session.local_id]
-	if not Spec.available(local.car):
+	if Time.get_ticks_msec()<next_ready or local.rev<session.sequence: return
+	if game.assembly.busy() or game.hood_busy or game.lift.busy() or not Spec.available(local.car):
 		game.hud.note("Проверьте сборку и освободите руки")
 		return
+	next_ready=Time.get_ticks_msec()+300
 	session.submit(Spec.snapshot(game.profile,cabin),not local.ready)
 
 func show_panel() -> void:
@@ -168,13 +172,21 @@ func show_panel() -> void:
 	var display:=preload("res://ui/room.gd").new()
 	h.place(display,-540,-318,1080,636)
 	display.workshop=self
-	if server: h.button("Копировать адрес",243,-225,254,copy_address)
+	if server:
+		var selected: String=endpoints[address_index].ip if endpoints else ""
+		endpoints=preload("res://net/endpoints.gd").list(IP.get_local_interfaces())
+		address_index=0
+		for i in endpoints.size():
+			if endpoints[i].ip==selected: address_index=i
+		var cycle:Button=h.button("Сеть   %d / %d   ›"%[address_index+1,endpoints.size()],34,-225,183,cycle_address)
+		cycle.disabled=endpoints.size()==1
+		h.button("Копировать адрес",243,-225,254,copy_address)
 	var local:Dictionary=session.members[session.local_id]
-	var button:Button=h.button("Отменить готовность" if local.ready else "Готов",-495,204,290,ready_click)
-	button.disabled=not Spec.available(local.car)
+	ready_button=h.button("Отменить готовность" if local.ready else "Готов",-495,204,290,ready_click)
+	ready_button.disabled=not Spec.available(local.car)
 	h.button("Tab   В мастерскую",-166,204,302,toggle)
 	h.button("Завершить сессию" if server else "Покинуть комнату",177,204,316,game.leave_session.emit)
 
 func copy_address() -> void:
-	DisplayServer.clipboard_set("%s:%d"%[addresses()[0],session.port])
-	game.hud.note("Адрес скопирован")
+	DisplayServer.clipboard_set(endpoint())
+	game.hud.note("Скопировано   /   "+endpoint())

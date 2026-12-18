@@ -116,6 +116,8 @@ func garage() -> void:
 	hud.hide_battle()
 	clear_world()
 	if session:
+		sun.light_color=Color("c0daff")
+		sun.light_energy=.61
 		cooperative=preload("res://net/workshop.gd").new()
 		add_child(cooperative)
 		cooperative.setup(self,session)

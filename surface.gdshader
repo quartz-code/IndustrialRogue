@@ -4,6 +4,8 @@ render_mode specular_disabled;
 uniform sampler2D grit : filter_linear_mipmap,repeat_enable;
 uniform vec4 paint : source_color = vec4(1.);
 uniform int finish = 0;
+uniform bool facility = false;
+uniform bool grid = false;
 uniform bool scenery = false;
 uniform int detail = 2;
 uniform float bands : hint_range(2.,6.,1.) = 3.;
@@ -48,11 +50,17 @@ void fragment(){
 	if(f==6 || f==7){
 		// Darken wheel runs and introduce long, wind-streaked dunes between them.
 		float soil = texture(grit,uv*vec2(.016,.039)).r;
-		float road = f==7 ? abs(length(uv)-25.) : abs(uv.x);
+		vec2 bay = grid ? mod(uv,14.)-7. : uv;
+		float road = f==7 ? abs(length(uv)-25.) : abs(bay.x);
 		float tire = min(abs(road-1.09),abs(road+1.09));
 		float marks = (1.-smoothstep(.2,.37,tire)) * smoothstep(.27,.65,cloud);
 		base *= (.63+.22*soil+.18*cloud+.13*grain)*(1.-marks*.43);
 		if (f==6){
+			float pit=1.-smoothstep(0.,.78,length(max(abs(bay)-vec2(1.22,1.96),0.)));
+			float spill=length((bay-vec2(-1.41,-2.36))*vec2(.84,1.4));
+			float oil=1.-smoothstep(.59,.66,spill+.43*grain+.2*cloud);
+			base*=1.-.41*pit-.32*oil;
+			base*=1.-.32*smoothstep(3.,7.4,length(bay));
 			vec2 joint = abs(fract(uv/3.+.5)-.5);
 			float seam = min(joint.x,joint.y);
 			base *= .57+.43*smoothstep(.001,.006,seam);
@@ -96,6 +104,12 @@ void fragment(){
 	}
 	float contact = smoothstep(.01,.37,height);
 	if(f<=5) base *= mix(vec3(.64,.66,.72),vec3(1.),contact);
+	if(facility){
+		float strip=step(.79,COLOR.r)*step(.94,COLOR.b);
+		float skylight=step(.59,COLOR.b)*step(.14,COLOR.b-COLOR.r);
+		emission+=strip*vec3(.69,.85,.96)+skylight*vec3(.055,.122,.18);
+		base*=.82+.18*smoothstep(.15,2.,height);
+	}
 	ALBEDO = base;
 	EMISSION = emission;
 	ROUGHNESS = 1.-spec;

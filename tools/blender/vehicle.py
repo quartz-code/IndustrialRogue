@@ -454,7 +454,8 @@ def armor():
             box((x+(j-1)*.063,0,.089),(.033,.185,.012),"ink",.003,-.44,(0,0,1))
 
 
-for component in [wheel,cab,trail,hood,engine,mk2,battery,cell,cooler,dual,armor,strut]:
-    start()
-    component()
-    export(component.__name__)
+if __name__ == "__main__":
+    for component in [wheel,cab,trail,hood,engine,mk2,battery,cell,cooler,dual,armor,strut]:
+        start()
+        component()
+        export(component.__name__)

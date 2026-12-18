@@ -109,7 +109,9 @@ static func shelves(art,world:Node3D) -> void:
 		b.plate(Vector3(5.045,y,-3.641),Vector3(.046,.169,5.44),b.DARK)
 	for j in 5:
 		b.plate(Vector3(5.27,1.421,-6.274+1.31*j),Vector3(.14,2.8,.075),b.IRON)
-	art.sign3(world,Vector3(5.025,2.967,-3.641),"КОЛЁСА   /   БАРХАН  +  ШТАТНЫЕ",art.WHITE,.004).rotation.y=-PI/2
+	var header:Label3D=art.sign3(world,Vector3(5.025,2.967,-3.641),"КОЛЁСА   /   БАРХАН  +  ШТАТНЫЕ",art.WHITE,.004)
+	header.rotation.y=-PI/2
+	header.double_sided=false
 	Vehicle.mesh_node(art,world,b.bake(),"workshop")
 
 static func shelf_yaw(id:int) -> float:
@@ -136,10 +138,11 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			text="В РУКАХ" if id==profile.catalog(held) else "НА МАШИНЕ"
 		var offset := Vector3(0,-.045,.435)
 		if id<3:
-			offset=Vector3(-.6,.945,0)
+			offset=Vector3(-.6,1.097,0)
 		if Parts.spec(id).kind=="wheel":
 			offset=Vector3(-.51,-.59,0)
-		var sign_node:Label3D = art.sign3(root,pos+offset,text,CYAN if present else art.WHITE,.0034 if id<3 else (.00109 if id in Parts.BENCH else .00125))
+		var sign_node:Label3D = art.sign3(root,pos+offset,text,CYAN if present else art.WHITE,.0034 if id<3 else (.00104 if id in Parts.BENCH else .0011))
+		sign_node.double_sided=false
 		sign_node.rotation.y=PI/2 if id<3 else (-PI/2 if Parts.spec(id).kind=="wheel" else 0.)
 
 static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:

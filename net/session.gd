@@ -19,6 +19,7 @@ var deadline:=0
 var resolver:=IP.RESOLVER_INVALID_ID
 var refused:Dictionary={}
 var pending:Dictionary={}
+var connected_at:Dictionary={}
 var limits:Dictionary={}
 var sequence:=0
 var stopping:=false
@@ -67,6 +68,7 @@ func _connected() -> void:
 	hello.rpc_id(1,version,nickname,initial)
 
 func _peer(id:int) -> void:
+	connected_at[id]=Time.get_ticks_msec()
 	if local_id==1:
 		pending[id]=Time.get_ticks_msec()+timeout_ms
 	var remote:=peer.get_peer(id)
@@ -113,6 +115,7 @@ func _exit_tree() -> void:
 func _left(id:int) -> void:
 	if stopping: return
 	pending.erase(id)
+	connected_at.erase(id)
 	refused.erase(id)
 	limits.erase(id)
 	if local_id!=1 or not members.erase(id): return
@@ -238,7 +241,9 @@ func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
 
 func motion(pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
 	var now:=Time.get_ticks_msec()
-	if stopping or now<next_pose or not members.has(local_id): return
+	if stopping or not members.has(local_id): return
+	# Send the end of service promptly even when stationary.
+	if now<next_pose and not last_pose.is_empty() and last_pose[3]==busy: return
 	next_pose=now+roundi(1000./clampi(hz,10,20))
 	var data:=[pos,look,velocity,busy]
 	if data==last_pose and now<heartbeat: return

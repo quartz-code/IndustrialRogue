@@ -42,7 +42,9 @@ func _initialize() -> void:
 
 func run() -> void:
 	var folder := OS.get_cmdline_user_args()[0]
-	for part: String in ["cab","wheel","trail","hood","engine","mk2","battery","cell","cooler","dual","armor","strut"]:
+	var parts:=OS.get_cmdline_user_args().slice(1)
+	if parts.is_empty(): parts=PackedStringArray(["cab","wheel","trail","hood","engine","mk2","battery","cell","cooler","dual","armor","strut"])
+	for part: String in parts:
 		var doc := GLTFDocument.new()
 		var state := GLTFState.new()
 		if doc.append_from_file(folder.path_join(part+".glb"),state)!=OK:
