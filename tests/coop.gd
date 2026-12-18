@@ -74,6 +74,12 @@ func run() -> void:
 	await create_timer(.8).timeout
 	check(battle.own.distance>1,"moved")
 	await barrier("drive")
+	battle.override_keys=16
+	battle.key_pressed(KEY_Q)
+	battle.key_pressed(KEY_F)
+	await wait_for(func(): return battle.own.run.reloads[1]>0 and battle.own.run.safe_drive>0,"abilities")
+	await wait_for(func(): return battle.field.spawned>0 if rank==0 else battle.replicas.bots.size()>0,"enemy replicated")
+	await barrier("bots")
 	for d:Match.Driver in battle.crew.values():
 		check(d.body.position.z<19 and d.run.systems.spec.hull==battle.crew[1].run.max_hp+(25 if d.slot%2 else 0),"remote pose and engineering")
 	check(rank==0 or battle.ack>0,"input ack")

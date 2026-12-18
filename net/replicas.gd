@@ -1,0 +1,113 @@
+extends RefCounted
+# Reliable membership changes, separate replaceable position batches.
+const Run=preload("res://run.gd")
+var bots:Dictionary={}
+var loot:Dictionary={}
+var flags:=-1
+var field:Run
+var peak_bytes:=0
+
+func _init(world:Run) -> void:
+	field=world
+
+func sync(link) -> void:
+	var state:=int(field.plan!=null)<<3
+	for i in 3:
+		if field.cases[i]: state|=1<<i
+	var wave:=PackedInt32Array()
+	var changes:=PackedInt32Array()
+	var seen:={}
+	for b in field.bots:
+		var id:int=b.get_meta("serial")
+		seen[id]=true
+		if not bots.has(id):
+			bots[id]=b
+			changes.append_array([id,int(b.heavy),point(b.position)])
+		wave.append_array([id,point(b.position),roundi((b.rotation.y+PI)*1000.)|(b.hp<<16)|(int(b.stun>0)<<24)])
+	for id in bots.keys():
+		if not seen.has(id):
+			changes.append_array([-id,0,0])
+			bots.erase(id)
+	seen.clear()
+	var gears:=PackedInt32Array()
+	for obj in field.drops:
+		var id:int=obj.get_meta("serial")
+		seen[id]=true
+		if not loot.has(id):
+			loot[id]=obj
+			changes.append_array([10000+id,0,point(obj.position)])
+		gears.append_array([id,point(obj.position)])
+	for id in loot.keys():
+		if not seen.has(id):
+			changes.append_array([-10000-id,0,0])
+			loot.erase(id)
+	if not changes.is_empty() or state!=flags:
+		flags=state
+		link.send("inventory",[link.uid,state,changes])
+	if wave.size() or gears.size():
+		peak_bytes=maxi(peak_bytes,(wave.size()+gears.size())*4)
+		link.send("positions",[link.uid,wave,gears])
+
+static func point(p:Vector3) -> int:
+	return (roundi((p.x+50.)*100)<<16)|roundi((p.z+50.)*100)
+static func unpack(v:int) -> Vector3:
+	return Vector3(clampf((v>>16)*.01-50.,-45.,45.),0,clampf((v&65535)*.01-50.,-45.,45.))
+
+func change(state:int,changes:PackedInt32Array) -> void:
+	if state<0 or state>15 or changes.size()%3 or changes.size()>312: return
+	if not state&8 and field.plan:
+		field.plan.queue_free()
+		field.plan=null
+	for i in 3:
+		if not state&(1<<i) and field.cases[i]:
+			field.cases[i].queue_free()
+			field.cases[i]=null
+	for i in range(0,changes.size(),3):
+		var code:=changes[i]
+		var item:=absi(code)>10000
+		var id:=absi(code)-(10000 if item else 0)
+		var store:=loot if item else bots
+		if id<1 or id>9999: continue
+		if code<0:
+			if store.has(id):
+				store[id].queue_free()
+				store.erase(id)
+			continue
+		if store.has(id) or store.size()>=(Run.MAX_DROPS if item else Run.LIMIT): continue
+		var p:=unpack(changes[i+2])
+		if item:
+			var gear:=field.art.model(field,"cog",p+Vector3.UP*.58)
+			gear.rotation.z=PI/4
+			loot[id]=gear
+		else:
+			var b:=Run.Bot.new()
+			field.add_child(b)
+			b.setup(field.art,changes[i+1]==1,20,id-1)
+			b.position=p
+			bots[id]=b
+
+func update(wave:PackedInt32Array,gears:PackedInt32Array) -> void:
+	if wave.size()>3*Run.LIMIT or wave.size()%3 or gears.size()>2*Run.MAX_DROPS or gears.size()%2: return
+	for i in range(0,wave.size(),3):
+		var b:Run.Bot=bots.get(wave[i])
+		if not b: continue
+		var data:=wave[i+2]
+		b.set_meta("dest",unpack(wave[i+1]))
+		b.set_meta("yaw",(data&65535)*.001-PI)
+		b.stun=float((data>>24)&1)
+		var hp:=(data>>16)&255
+		if b.hp>hp: b.impact()
+		b.hp=hp
+	for i in range(0,gears.size(),2):
+		if loot.has(gears[i]): loot[gears[i]].set_meta("dest",unpack(gears[i+1])+Vector3.UP*.58)
+
+func animate(dt:float,eye:Vector3) -> void:
+	var w:=1.-exp(-dt*20.)
+	for b:Run.Bot in bots.values():
+		var before:=b.position
+		b.position=before.lerp(b.get_meta("dest",before),w)
+		b.rotation.y=lerp_angle(b.rotation.y,b.get_meta("yaw",b.rotation.y),w)
+		b.replica(dt,b.position.distance_to(before),eye.distance_to(b.position))
+	for g:Node3D in loot.values():
+		g.rotate_y(dt*3)
+		g.position=g.position.lerp(g.get_meta("dest",g.position),w)

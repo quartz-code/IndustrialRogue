@@ -259,6 +259,7 @@ func steer(key:String,seq:int,keys:int) -> void:
 	d.stale=0.
 
 func visuals(dt:float) -> void:
+	if not host: replicas.animate(dt,own.body.position)
 	for d:Driver in crew.values():
 		if d.left: continue
 		if not host and d!=own: d.interpolate(dt)
@@ -268,20 +269,13 @@ func visuals(dt:float) -> void:
 	game.hud.battle(r,own.body)
 	game.sound.drive(dt,own.drive.speed,own.command&16!=0,own.drive.bump)
 	game.fx.tick(dt,own.body,own.drive.speed)
-	own.drive.view(dt,game.camera,game.prefs.values.shake)
+	if watching:
+		if not crew[watching].active(): watch_next()
+		var target:Node3D=crew[watching].body
+		game.camera.position=(target.position+target.basis.z*6.).clampf(-43.,43.)+Vector3.UP*4.
+		game.camera.look_at(target.position+Vector3.UP*.9-target.basis.z*3.)
+	else: own.drive.view(dt,game.camera,game.prefs.values.shake)
 	game.Vehicle.instruments(game.camera,dt,own.drive.speed,float(r.hp)/r.max_hp,float(r.xp)/r.need,r.safe_drive>0,r.reloads[1]>r.durations[1]-.5,r.safe>r.immunity-.24)
-
-func init_battle() -> void:
-	last_frame=-1
-	snapshot_count=0
-func reset_battle() -> void: pass
-func key_pressed(key:int) -> void: pass
-func simulate(dt:float) -> void:
-	tick+=1
-	for d:Driver in crew.values():
-		d.move(dt)
-		d.run.field_tick(dt,d.body)
-	if tick%3==0: broadcast()
 
 var snapshot_count:=0
 var max_payload:=0
@@ -315,3 +309,211 @@ func frame(key:String,f:PackedFloat32Array) -> void:
 			d.run.need=int(f[3])
 			d.run.level=int(f[4])
 			d.run.team_credits=int(f[5])
+
+const Battle=preload("res://net/battle.gd")
+const Replicas=preload("res://net/replicas.gd")
+var sim:Battle
+var replicas:Replicas
+var field:Run
+var displayed:=0
+var paused:=false
+var next_pick:=0
+
+func init_battle() -> void:
+	last_frame=-1
+	snapshot_count=0
+	displayed=0
+	paused=false
+	field=Run.new()
+	arena.add_child(field)
+	field.supplies(false,0)
+	replicas=Replicas.new(field)
+	if host:
+		sim=Battle.new()
+		arena.add_child(sim)
+		sim.setup(self)
+
+func reset_battle() -> void:
+	sim=null
+	field=null
+	replicas=null
+	override_keys=-1
+
+func simulate(dt:float) -> void:
+	tick+=1
+	sim.step(dt)
+	if phase==Phase.COMBAT and tick%3==0:
+		broadcast()
+		replicas.sync(self)
+
+@rpc("authority","reliable")
+func inventory(key:String,state:int,changes:PackedInt32Array) -> void:
+	if key==uid and phase==Phase.COMBAT: replicas.change(state,changes)
+
+@rpc("authority","call_remote","unreliable_ordered",4)
+func positions(key:String,bots:PackedInt32Array,gears:PackedInt32Array) -> void:
+	if key==uid and phase==Phase.COMBAT: replicas.update(bots,gears)
+
+func effect(kind:int,id:int,a:Vector3,b:Vector3) -> void:
+	send("show_effect",[uid,kind,id,a,b])
+	show_effect(uid,kind,id,a,b)
+
+@rpc("authority","reliable")
+func show_effect(key:String,kind:int,id:int,a:Vector3,b:Vector3) -> void:
+	if key!=uid or phase!=Phase.COMBAT or not crew.has(id) or not a.is_finite() or not b.is_finite(): return
+	match kind:
+		0:
+			game.fx.strike(a,b)
+			game.sound.at("pulse",b,-20)
+		1:
+			game.fx.blast(a)
+			game.sound.at("burst",a)
+		2,3:
+			game.fx.ability(kind-2,a)
+			game.sound.at("shield" if kind==2 else "wave",a,-13)
+		4:
+			if id==me:
+				game.sound.cue("damage",-12,"SFX")
+				own.drive.shock()
+		5: game.sound.cue("xp",-22)
+
+func notice(id:int,text:String) -> void:
+	if id==0: send("note",[uid,text])
+	elif id!=1: note.rpc_id(id,uid,text)
+	if id in [0,1]: game.hud.note(text)
+
+@rpc("authority","reliable")
+func note(key:String,text:String) -> void:
+	if key==uid and phase==Phase.COMBAT and text.length()<=80: game.hud.note(text)
+
+func key_pressed(key:int) -> void:
+	if phase!=Phase.COMBAT: return
+	if key==KEY_ESCAPE:
+		paused=not paused
+		if paused:
+			game.mode=game.Mode.PAUSE
+			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+			game.hud.menu("ПАУЗА   /   СЕТЕВОЙ БОЙ ПРОДОЛЖАЕТСЯ")
+			game.hud.button("Продолжить",-166,-55,332,key_pressed.bind(KEY_ESCAPE))
+			game.hud.button("Завершить сессию" if host else "Покинуть комнату",-166,15,332,game.leave_session.emit)
+		else:
+			displayed=0
+			game.resume(game.Mode.FIGHT)
+			present()
+		return
+	if paused: return
+	if not own.active():
+		if key in [KEY_TAB,KEY_SPACE]: watch_next()
+		return
+	if own.picking>0:
+		if key==KEY_R: pick(-1,own.run.generation)
+		elif key>=KEY_1 and key<=KEY_3: pick(key-KEY_1,own.run.generation)
+	elif key in [KEY_Q,KEY_F]:
+		request(3 if key==KEY_Q else 4,0)
+
+func pick(index:int,token:int) -> void:
+	if index in [-1,0,1,2] and Time.get_ticks_msec()>=next_pick and own.picking>0:
+		next_pick=Time.get_ticks_msec()+180
+		request(index,token)
+
+func request(index:int,token:int) -> void:
+	if host: act(1,index,token)
+	else: action.rpc_id(1,uid,index,token)
+
+@rpc("any_peer","reliable")
+func action(key:String,index:int,token:int) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if host and uid==key and s.allowed(id,"action",12): act(id,index,token)
+
+func act(id:int,index:int,token:int) -> void:
+	if phase!=Phase.COMBAT or not crew.has(id): return
+	var d:Driver=crew[id]
+	if not d.active(): return
+	if index in [3,4]:
+		if d.picking<=0 and d.run.use_ability(index-3,d.body.position):
+			effect(index-1,id,d.body.position,d.body.position)
+	elif index in [-1,0,1,2]: sim.choose(d,index,token)
+
+func cards_changed(d:Driver) -> void:
+	var r:=d.run
+	if d==own:
+		present()
+		return
+	deal.rpc_id(d.id,uid,r.generation,r.pending,r.level,r.rerolls,d.picking,r.offers,r.rarities,r.ranks,[r.power,r.cooldown,r.radius,r.max_hp,r.reach,r.immunity,r.salvage,r.recovery,r.bonus_xp])
+
+@rpc("authority","reliable")
+func deal(key:String,token:int,pending:int,level:int,rerolls:int,time:float,offers:Array,tiers:Array,ranks:Array,stats:Array) -> void:
+	if key!=uid or phase!=Phase.COMBAT or not own or token<own.run.generation or pending<0 or level<1 or time<0 or time>10 or not is_finite(time): return
+	if offers.size() not in [0,3] or tiers.size()!=3 or ranks.size()!=own.run.ranks.size() or stats.size()!=9: return
+	for v in offers:
+		if not v is int or v<0 or v>=ranks.size(): return
+	for v in tiers:
+		if not v is int or v<0 or v>=Run.RARITY.size(): return
+	for v in ranks:
+		if not v is int or v<0 or v>1000: return
+	for v in stats:
+		if typeof(v) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(v) or v<0 or v>10000: return
+	if stats[1]<=0 or stats[3]<=0: return
+	var r:=own.run
+	r.generation=token
+	r.pending=pending
+	r.level=level
+	r.rerolls=rerolls
+	own.picking=time
+	r.offers.assign(offers)
+	r.rarities.assign(tiers)
+	r.ranks.assign(ranks)
+	var names:=["power","cooldown","radius","max_hp","reach","immunity","salvage","recovery","bonus_xp"]
+	for i in names.size(): r.set(names[i],stats[i])
+	present()
+
+func present() -> void:
+	if paused: return
+	if own.run.offers.is_empty():
+		displayed=0
+		game.resume(game.Mode.FIGHT)
+	elif displayed!=own.run.generation:
+		displayed=own.run.generation
+		next_pick=Time.get_ticks_msec()+180
+		game.mode=game.Mode.CARDS
+		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+		game.sound.cue("level")
+		game.hud.cards(own.run,pick,pick.bind(-1,displayed))
+
+func condition(d:Driver) -> void:
+	send("health",[uid,d.id,d.run.hp,d.down])
+	health(uid,d.id,d.run.hp,d.down)
+
+@rpc("authority","reliable")
+func health(key:String,id:int,hp:int,time:float) -> void:
+	if key!=uid or phase!=Phase.COMBAT or not crew.has(id) or hp<0 or hp>10000 or not is_finite(time) or time<0 or time>35: return
+	var d:Driver=crew[id]
+	d.run.hp=hp
+	d.down=time
+	if hp==0: game.fx.blast(d.body.position)
+	if id==me:
+		own.picking=0.
+		own.run.offers.clear()
+		if not paused: present()
+		if hp<=0: watch_next()
+		else: watch(0)
+
+func watch_next() -> void:
+	var ids:=[]
+	for d:Driver in crew.values():
+		if d.active() and d!=own: ids.append(d.id)
+	if not ids.is_empty(): watch(ids[(ids.find(watching)+1)%ids.size()])
+
+func watch(id:int) -> void:
+	watching=id
+	var cockpit=game.camera.get_node("InstrumentBinnacle")
+	cockpit.visible=id==0
+	if id==0:
+		game.camera.reparent(own.body,false)
+		game.camera.position=own.drive.eye
+		game.camera.rotation=Vector3.ZERO
+	else:
+		if game.camera.get_parent()!=arena: game.camera.reparent(arena)
+
+func finish(win:bool) -> void:
+	phase=Phase.RESULTS
