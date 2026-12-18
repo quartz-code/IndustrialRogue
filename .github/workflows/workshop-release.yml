@@ -1,0 +1,55 @@
+name: Package verified cooperative combat for the 0.4.1 draft
+on:
+  push:
+    branches: [release/v0.4.1]
+    paths: [.github/workflows/workshop-release.yml]
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch the public SHA-256 tag and verify the build commit
+        run: |
+          git clone --depth 1 --branch v0.4.1 https://github.com/quartz-code/IndustrialRogue.git .
+          test "$(git rev-parse HEAD)" = 207b57889c979b4df5b8858ccf5a4c6080bd7fd78a41b71eb68ef16380fa5494
+      - name: Install official Godot and templates with project SHA-512 checks
+        run: |
+          set -eu
+          base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
+          for suffix in linux.x86_64.zip export_templates.tpz; do
+            file="Godot_v4.7.2-stable_$suffix"
+            digest=$(awk -v key="$suffix" '$2=="fetch" && $3==key {print substr($4,1,128)}' tools/setup_environment.sh)
+            curl --retry 3 -fLsS "$base/$file" -o "$RUNNER_TEMP/$file"
+            echo "$digest  $RUNNER_TEMP/$file" | sha512sum -c -
+          done
+          unzip -p "$RUNNER_TEMP/"*linux.x86_64.zip Godot_v4.7.2-stable_linux.x86_64 > "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
+          templates="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$templates"
+          unzip -jq "$RUNNER_TEMP/"*.tpz 'templates/linux_*x86_64' 'templates/windows_*x86_64*.exe' templates/version.txt -d "$templates"
+      - name: Export and check both packages
+        run: |
+          "$GODOT" --headless --import
+          tools/build_desktop.sh
+          cd .local-test/desktop.*
+          sha256sum -c SHA256SUMS.txt
+          unzip -q *-Linux-*.zip -d unpacked
+          cd unpacked
+          test -x *-Linux-*/IndustrialRogue.x86_64
+          executable=$(realpath *-Linux-*/IndustrialRogue.x86_64)
+          cd "$GITHUB_WORKSPACE"
+          if ! command -v Xvfb || ! ldconfig -p | grep -q libXtst.so.6; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb libxtst6 libgl1-mesa-dri
+          fi
+          timeout 300 python3 tools/test_linux_export.py "$executable"
+      - name: Upload to the existing draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/v0.4.1 --jq .object.sha)" = "$(git rev-parse HEAD)"
+          test "$(gh release view v0.4.1 --json isDraft --jq .isDraft)" = true
+          gh release upload v0.4.1 .local-test/desktop.*/*.zip .local-test/desktop.*/SHA256SUMS.txt
