@@ -193,22 +193,22 @@ func run() -> void:
 		Engine.time_scale=4.
 		Engine.physics_ticks_per_second=240
 		Engine.max_physics_steps_per_frame=32
-	# Drive the surviving car around the perimeter and choose offensive upgrades.
+	# Drive the surviving car around the perimeter and choose repair or offensive upgrades.
 	var next_corner:=0
-	var corners:=[Vector3(-30,0,-30),Vector3(30,0,-30),Vector3(30,0,30),Vector3(-30,0,30)]
+	var corners:=[Vector3(-25,0,24),Vector3(-25,0,-24),Vector3(25,0,-24),Vector3(25,0,24)]
 	var limit:=Time.get_ticks_msec()+120000
 	while battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
 		if rank==0:
 			var body:=battle.own.body
 			var v:Vector3=corners[next_corner]-body.position
-			if v.length()<7: next_corner=(next_corner+1)%4
+			if v.length()<9: next_corner=(next_corner+1)%4
 			var a:=angle_difference(body.rotation.y,atan2(-v.x,-v.z))
-			battle.override_keys=(1 if absf(a)<.75 else 16)|(4 if a>.08 else (8 if a<-.08 else 0))
-			if r.hp<50 and r.reloads[0]<=0: battle.key_pressed(KEY_Q)
-			if r.threat_range<4 and r.reloads[1]<=0: battle.key_pressed(KEY_F)
+			battle.override_keys=1|(4 if a>.08 else (8 if a<-.08 else 0))
+			if (r.hp<50 or r.threat_range<3.) and r.reloads[0]<=0: battle.key_pressed(KEY_Q)
+			if (r.threat_range<4 or battle.field.bots.size()>4) and r.reloads[1]<=0: battle.key_pressed(KEY_F)
 			if r.offers.size()==3:
 				var chosen:=0
-				for option in [0,1,4,3]:
+				for option in [6,0,1,3,7,5,4]:
 					if r.offers.has(option):
 						chosen=r.offers.find(option)
 						break
