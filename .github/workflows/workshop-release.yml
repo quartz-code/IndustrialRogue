@@ -10,17 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: 2a489c51c2d03b8401dd180504e481beafbeac0e6e5f43219f6565c9b3ba31c6
-          persist-credentials: false
+      - name: Fetch the public SHA-256 tag and verify the build commit
+        run: |
+          git clone --depth 1 --branch v0.4.0.1 https://github.com/quartz-code/IndustrialRogue.git .
+          test "$(git rev-parse HEAD)" = 2a489c51c2d03b8401dd180504e481beafbeac0e6e5f43219f6565c9b3ba31c6
       - name: Install official Godot and templates with project SHA-512 checks
         run: |
           set -eu
           base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
           for suffix in linux.x86_64.zip export_templates.tpz; do
             file="Godot_v4.7.2-stable_$suffix"
-            digest=$(awk -v key="$suffix" '$2=="fetch" && $3==key {print $4}' tools/setup_environment.sh)
+            digest=$(awk -v key="$suffix" '$2=="fetch" && $3==key {print substr($4,1,128)}' tools/setup_environment.sh)
             curl --retry 3 -fLsS "$base/$file" -o "$RUNNER_TEMP/$file"
             echo "$digest  $RUNNER_TEMP/$file" | sha512sum -c -
           done
