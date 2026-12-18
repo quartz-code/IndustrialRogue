@@ -23,6 +23,7 @@ var connected_at:Dictionary={}
 var limits:Dictionary={}
 var sequence:=0
 var stopping:=false
+var closing_peers:Dictionary={}
 var timeout_ms:=9000
 
 func _ready() -> void:
@@ -93,6 +94,9 @@ func _process(_delta:float) -> void:
 
 func _lost() -> void:
 	fail(0 if deadline else 4)
+	# SceneMultiplayer clears the path cache immediately after this signal.
+	# Let its one-shot tree_exited handlers run before clear() tries to disconnect them.
+	if is_inside_tree(): get_parent().remove_child(self)
 
 func fail(code:int) -> void:
 	if stopping: return
@@ -104,15 +108,18 @@ func close() -> void:
 	if peer and peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
 		if local_id==1:
 			for id in members:
-				if id!=1: denied.rpc_id(id,5)
+				if id!=1:
+					closing_peers[id]=true
+					denied.rpc_id(id,5)
 		elif members.has(local_id): goodbye.rpc_id(1)
 		if peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED: peer.host.flush()
 
 func _exit_tree() -> void:
 	if resolver!=IP.RESOLVER_INVALID_ID: IP.erase_resolve_item(resolver)
-	if peer: peer.close()
+	if peer and peer.get_connection_status()!=MultiplayerPeer.CONNECTION_DISCONNECTED: peer.close()
 
 func _left(id:int) -> void:
+	closing_peers.erase(id)
 	if stopping: return
 	pending.erase(id)
 	connected_at.erase(id)

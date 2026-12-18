@@ -86,6 +86,10 @@ func apply_settings() -> void:
 		world.get_node("BayLight").shadow_enabled = options.quality>0
 	get_viewport().msaa_3d = Viewport.MSAA_2X if options.quality==2 else Viewport.MSAA_DISABLED
 	if DisplayServer.get_name()!="headless":
+		# Keep UI resolution, reduce software rasterization stalls between ENet polls.
+		if session and RenderingServer.get_video_adapter_type()==RenderingDevice.DEVICE_TYPE_CPU:
+			get_viewport().scaling_3d_scale=.6
+			get_viewport().msaa_3d=Viewport.MSAA_DISABLED
 		var full := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 		if full!=options.fullscreen:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if options.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)

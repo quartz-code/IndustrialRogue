@@ -114,7 +114,10 @@ func leave(note:="") -> void:
 	exiting=true
 	if net:
 		net.close()
-		if net.local_id==1: await get_tree().create_timer(.25).timeout
+		# Wait for clients to acknowledge the shutdown via goodbye, bounded even on loss.
+		var until:=Time.get_ticks_msec()+2500
+		while not net.closing_peers.is_empty() and Time.get_ticks_msec()<until:
+			await get_tree().process_frame
 	if game:
 		if game.assembly.busy(): game.assembly.cancel(game)
 		game.return_hand()
@@ -122,7 +125,7 @@ func leave(note:="") -> void:
 		game=null
 	if net:
 		# Let Godot evict the RPC path on tree_exited before clearing its cache.
-		remove_child(net)
+		if net.is_inside_tree(): remove_child(net)
 		multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
 		net.queue_free()
 		net=null
