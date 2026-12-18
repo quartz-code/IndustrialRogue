@@ -22,7 +22,6 @@ var ack:=0
 var last_keys:=-1
 var sent_at:=0.
 var override_keys:=-1
-var error:=""
 var saved:=false
 var summary:Dictionary={}
 var confirmed:Dictionary={}
@@ -67,7 +66,7 @@ func departed(key:String,id:int) -> void:
 
 var expected:=0
 func start() -> void:
-	if not host or phase!=Phase.WORKSHOP or not game.cooperative.all_ready(): return
+	if not host or phase!=Phase.WORKSHOP or not game.cooperative.all_ready() or s.stopping: return
 	for member:Dictionary in s.members.values():
 		if member.busy or not Spec.available(member.car): return
 	expected=s.members.size()
@@ -81,11 +80,11 @@ func prepare(key:String) -> void:
 	var w=game.cooperative
 	var m:Dictionary=s.members[me]
 	var allowed:bool=m.ready and m.rev==s.sequence and m.car==Spec.snapshot(game.profile,w.cabin) and not game.assembly.busy() and not game.hood_busy and not game.lift.busy() and game.mode in [game.Mode.LOBBY,game.Mode.SHOP,game.Mode.SEATED]
+	uid=key
 	if not allowed:
 		if host: return_home(true)
 		else: loaded_peer.rpc_id(1,key,false)
 		return
-	uid=key
 	phase=Phase.PREPARING
 	deadline=Time.get_ticks_msec()+15000
 	loaded.clear()
@@ -173,12 +172,14 @@ func return_home(failed:=false) -> void:
 
 @rpc("authority","reliable")
 func home(key:String,failed:bool) -> void:
-	if not failed and (uid!=key or phase!=Phase.RESULTS): return
+	if uid!=key or (not failed and phase!=Phase.RESULTS): return
+	var untouched:=phase==Phase.WORKSHOP
 	phase=Phase.RETURNING
 	if is_instance_valid(overlay): overlay.free()
 	overlay=null
-	game.hud.menu("")
-	game.hud.hide_battle()
+	if not untouched:
+		game.hud.menu("")
+		game.hud.hide_battle()
 	game.run=null
 	crew.clear()
 	own=null
@@ -188,7 +189,7 @@ func home(key:String,failed:bool) -> void:
 	for m:Dictionary in s.members.values():
 		m.ready=false
 		m.busy=false
-		m.car.cabin=false
+		if not failed: m.car.cabin=false
 		m.pos=Vector3(2.44,0,4.35)
 		m.velocity=Vector3.ZERO
 		m.look=Vector2(.568,-.113)
@@ -199,10 +200,10 @@ func home(key:String,failed:bool) -> void:
 		game.cooperative.toggle()
 	else:
 		game.cooperative.set_process(true)
+		if not untouched:
+			game.cooperative.panel=false
+			game.resume(game.Mode.SEATED if game.cooperative.cabin else game.Mode.SHOP)
 		game.cooperative.sync()
-		game.cooperative.cabin=false
-		game.resume(game.Mode.SHOP)
-		game.cooperative.panel=false
 	if failed: game.hud.note("Выезд отменён   /   Проверьте готовность и соединение")
 	print("COOP workshop ",me)
 
@@ -376,7 +377,7 @@ func show_effect(key:String,kind:int,id:int,a:Vector3,b:Vector3) -> void:
 			game.fx.blast(a)
 			game.sound.at("burst",a)
 		2,3:
-			game.fx.ability(kind-2,a)
+			game.fx.ability(kind-2,a,id==me)
 			game.sound.at("shield" if kind==2 else "wave",a,-13)
 		4:
 			if id==me:

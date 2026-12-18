@@ -48,7 +48,7 @@ func run() -> void:
 	rank=int(args[1])
 	count=int(args[2])
 	shots=args[5] if args.size()>5 else ""
-	if not OS.get_environment("XDG_DATA_HOME").begins_with(shared.get_base_dir()+"/") or FileAccess.file_exists("user://profile.save"):
+	if not shared.begins_with(ProjectSettings.globalize_path("res://.local-test/enet.")) or not OS.get_environment("XDG_DATA_HOME").begins_with(shared.get_base_dir()+"/") or FileAccess.file_exists("user://profile.save"):
 		check(false,"requires fresh isolated XDG")
 		return
 	if shots and rank<2:
@@ -80,6 +80,17 @@ func run() -> void:
 	if shots:
 		await visuals()
 		return
+	if count==4:
+		if rank==1: app.game.mode=app.game.Mode.PAUSE
+		await barrier("not_loading")
+		if rank==0: battle.start()
+		await wait_for(func(): return battle.phase==P.WORKSHOP and not net.members[net.local_id].ready,"load refused")
+		if rank==1: app.game.mode=app.game.Mode.LOBBY
+		await create_timer(.4).timeout
+		await barrier("recovered")
+		app.game.cooperative.ready_click()
+		await wait_for(app.game.cooperative.all_ready,"ready again")
+		await barrier("retry")
 	if rank==0: battle.start()
 	await wait_for(func(): return battle.phase==P.COUNTDOWN,"countdown")
 	check(battle.own.run.seconds==180 and battle.crew.size()==count,"loaded")
@@ -229,8 +240,15 @@ func run() -> void:
 	elif rank==0:
 		await wait_for(func(): return net.members.size()==count-1 and battle.sim.connected==count-1,"rescale")
 		check(battle.phase==P.COMBAT and driver(count-1).left,"continue")
+		if count==4:
+			flag("stop")
+			await create_timer(30).timeout
+			check(false,"expected host termination")
+			return
 		await app.leave()
-	else: await wait_for(func(): return app.page=="home","host exit in combat")
+	else:
+		await wait_for(func(): return app.page=="home","host exit in combat")
+		check(app.message==App.Session.ERRORS[4],"abrupt host lost")
 	check(restored.restore() and restored.outings==2,"no partial result")
 	await finish()
 

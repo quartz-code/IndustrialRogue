@@ -91,6 +91,11 @@ try:
             wait(lambda: (sync / "combat0").exists())
             probe = start(4, "locked")
             wait(lambda: probe.poll() == 0)
+            if size == 4:
+                wait(lambda: (sync / "stop0").exists())
+                host.kill()
+                host.wait()
+                del children["4-play-0"]
         if not capture and not coop:
             test = start(4,"full")
             wait(lambda: test.poll() == 0)
@@ -119,7 +124,8 @@ try:
         data = path.read_text()
         if "-busy-" in path.parent.name:
             data = data.replace("ERROR: Couldn't create an ENet host.", "Expected occupied port", 1)
-        if "ERROR" in data or ("NETWORK PASS" not in data and (coop or path.parent.name not in ("2-play-0", "2-abrupt-4"))):
+        killed = ({"4-play-0"} if coop else {"2-play-0", "2-abrupt-4"}) if not capture else set()
+        if "ERROR" in data or ("NETWORK PASS" not in data and path.parent.name not in killed):
             raise RuntimeError(str(path))
 finally:
     for hop in hops:

@@ -242,7 +242,10 @@ func propose(seq:int,car:Dictionary,want:bool) -> void:
 
 func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
 	if not members.has(id) or stopping: return
-	if sortie.phase!=0: return
+	# A final workshop edit may cross the host's preparation request.
+	if sortie.phase in [sortie.Phase.PREPARING,sortie.Phase.LOADING]:
+		sortie.return_home(true)
+	if sortie.phase!=sortie.Phase.WORKSHOP: return
 	var m:Dictionary=members[id]
 	if not allowed(id,"event",24) or seq!=m.rev+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
 		rejected+=1

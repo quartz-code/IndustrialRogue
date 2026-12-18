@@ -1,5 +1,8 @@
 extends SceneTree
 func _initialize() -> void:
+	if not OS.get_environment("XDG_DATA_HOME").begins_with(ProjectSettings.globalize_path("res://.local-test/enet.")):
+		quit(1)
+		return
 	var p:=preload("res://profile.gd").new()
 	if not p.restore() or p.receipts.size()!=2 or p.outings!=2 or not p.blueprint:
 		quit(1)
