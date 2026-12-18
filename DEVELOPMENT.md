@@ -1,6 +1,6 @@
 # Разработка IndustrialRogue
 
-Рабочая база — work/v0.4.0, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. В README ссылки ведут на более ранний выпуск.
+Версия v0.4.0.1, основная ветка main, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
 
 ## Codex Cloud
 
@@ -55,6 +55,31 @@ tools/run_tests.sh
 ```
 
 Сверьте AABB, треугольники и 12 файлов .res. Draco не используется. Для намеренной замены всех моделей предусмотрен tools/generate_assets.sh.
+
+### Оборудование мастерской v0.4.0.1
+
+Запускайте из корня после импорта. Генератор переиспользует операции vehicle.py, не пересобирая автомобили.
+
+```bash
+(
+  set -eu
+  source tools/environment.sh
+  d=$(mktemp -d "$PWD/.local-test/shop.XXXXXX")
+  export XDG_DATA_HOME="$d/data" XDG_CONFIG_HOME="$d/config" XDG_CACHE_HOME="$d/cache"
+  "$BLENDER" -b --factory-startup --python-exit-code 1 --python tools/blender/shop.py -- "$d"
+  "$GODOT" --headless --path . --script res://tools/blender/cook.gd -- "$d" trolley compressor
+)
+```
+
+Сверьте AABB и число треугольников, затем перенесите проверенные .res в assets/models. Статические части ангара собраны в models/complex.gd. Съёмка и замеры используют разные каталоги. Для сетевого замера полный журнал хоста лежит в 4-play-0/test.log по пути из первой строки вывода.
+
+```bash
+tools/capture_screenshots.sh --multiplayer --out .local-test/workshop
+IR_BENCH=1 IR_CAPTURE_SIZE=4 tools/capture_screenshots.sh --multiplayer --out .local-test/measure
+IR_BENCH=1 tools/capture_screenshots.sh --resolution 1280x720 --shots 01,02 --out .local-test/solo
+```
+
+IR_BENCH включает блокирующие замеры отрисовки. Для обычного RTT используйте tools/run_multiplayer_tests.sh без съёмки. Не включайте рабочие каталоги в Git. Запускайте tools/build_desktop.sh из чистой версии с официальными шаблонами. После экспорта проверьте ZIP, SHA256SUMS.txt и запуск распакованной игры.
 
 ## Звук и зависимости
 
