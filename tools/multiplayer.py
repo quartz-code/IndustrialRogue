@@ -61,9 +61,15 @@ try:
         host = start(0)
         wait(lambda: (sync / "joined0").exists())
         if size == 2 and not capture:
-            for case in ["busy", "wrong"]:
+            for case in ["busy", "wrong", "invalid"]:
                 test = start(4, case)
                 wait(lambda: test.poll() == 0)
+            abrupt = start(4, "abrupt")
+            wait(lambda: (sync / "abrupt4").exists())
+            abrupt.kill()
+            abrupt.wait()
+            del children["2-abrupt-4"]
+            wait(lambda: (sync / "clear0").exists())
         for rank in range(1, size):
             start(rank)
             wait(lambda: (sync / f"joined{rank}").exists())
@@ -84,7 +90,7 @@ try:
         data = path.read_text()
         if "-busy-" in path.parent.name:
             data = data.replace("ERROR: Couldn't create an ENet host.", "Expected occupied port", 1)
-        if "ERROR" in data or ("NETWORK PASS" not in data and path.parent.name!="2-play-0"):
+        if "ERROR" in data or ("NETWORK PASS" not in data and path.parent.name not in ("2-play-0", "2-abrupt-4")):
             raise RuntimeError(str(path))
 finally:
     for proc in children.values():

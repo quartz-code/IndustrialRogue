@@ -12,6 +12,7 @@ var shared:String
 var shots:String
 var scenario:String
 var failed:=false
+var started:=0
 var game
 var w
 var n
@@ -84,7 +85,21 @@ func run() -> void:
 	app.nickname=NAMES[rank%4]
 	app.capacity=count
 	if shots: app.timeout_ms=100000
-	app.address="127.0.0.1"
+	app.address="localhost" if rank==1 else "127.0.0.1"
+	if scenario in ["invalid","abrupt"]:
+		app.begin(false)
+		await wait_for(func(): return app.game!=null,"probe joined")
+		if scenario=="invalid":
+			var forged:Dictionary=app.net.sent.duplicate(true)
+			forged.owner=1
+			app.net.submit(forged)
+			await wait_for(func(): return app.message==App.Session.ERRORS[6],"reject owner field")
+			await finish()
+		else:
+			flag("abrupt")
+			await create_timer(30).timeout
+			check(false,"abrupt client must be stopped")
+		return
 	if scenario!="play":
 		if scenario=="wrong": app.protocol=399
 		if scenario=="absent": app.timeout_ms=850
@@ -116,6 +131,16 @@ func run() -> void:
 	check(w.slot==rank and game.profile.credits==700+rank,"bay and private credits")
 	if rank==0: use(7)
 	flag("joined")
+	if rank==0 and count==2 and not shots:
+		await wait_for(func(): return n.rejected==1,"foreign request refused")
+		await wait_for(func(): return marked("abrupt",4),"temporary client")
+		await wait_for(func(): return n.members.size()==1,"abrupt client removed")
+		check(game.profile.credits==700 and game.profile.current.style==Game.Livery.preset(5),"host profile intact")
+		flag("clear")
+	started=Time.get_ticks_msec()
+	if rank==0:
+		n.peer.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)
+		n.peer.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA)
 	await wait_for(func(): return n.members.size()==count,"complete roster",100)
 	await wait_for(func(): return n.members[1].car.hood,"late join open hood")
 	for m in n.members.values():
@@ -200,7 +225,8 @@ func exercise() -> void:
 		check(not is_instance_valid(w.bays[count-1].avatar),"no stale marker")
 		await barrier_without_last()
 	await wait_for(func(): return each(func(m): return m.car.hood and (m.slot!=count-1 or m.car.mounted.fl<0)),"late lift and hood")
-	print("TRAFFIC pose submissions=",n.pose_packets," raw fields bytes=",n.pose_bytes)
+	if rank==0:
+		print("TRAFFIC players=",count," ms=",Time.get_ticks_msec()-started," tx=",n.peer.host.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)," rx=",n.peer.host.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA)," poses=",n.pose_packets)
 	await barrier("shutdown")
 	if rank==0:
 		if count==2:

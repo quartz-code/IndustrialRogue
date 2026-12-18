@@ -7,7 +7,7 @@ const BAYS:=[Vector3.ZERO,Vector3(14,0,0),Vector3(0,0,14),Vector3(14,0,14)]
 const COLORS:=[Color("ffb838"),Color("45eee0"),Color("ff7982"),Color("b597ff")]
 
 static func title(value:Variant,limit:int=24) -> bool:
-	return value is String and value.length() in range(1,limit+1) and Chassis.clean_title(value)==value
+	return value is String and value.length()>=1 and value.length()<=limit and Chassis.clean_title(value)==value
 
 static func snapshot(p,cabin:=false) -> Dictionary:
 	var car:Dictionary=p.current
@@ -39,10 +39,12 @@ static func available(c:Dictionary) -> bool:
 	return c.held<0 and Chassis.missing(c).is_empty()
 
 static func transition(old:Dictionary,c:Dictionary,pos:Vector3) -> bool:
-	if old.cabin: return not c.cabin and old.mounted==c.mounted and old.id==c.id and old.hood==c.hood and c.held<0
+	if old.cabin: return c==old or c==old.merged({cabin=false},true)
 	if c!=old and (absf(pos.x)>7 or absf(pos.z)>7) and not (old.held>=0 and c.held<0 and old.mounted==c.mounted): return false
 	if c.id!=old.id: return old.held<0 and c.held<0 and not c.cabin
 	if c.model!=old.model: return false
+	if c.cabin: return c==old.merged({cabin=true},true)
+	if c.hood!=old.hood and (c.held!=old.held or c.mounted!=old.mounted): return false
 	var changes:=0
 	for site:Dictionary in Chassis.TYPES[c.model].mounts.values():
 		var a:int=old.mounted[site.key]

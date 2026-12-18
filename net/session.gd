@@ -16,6 +16,8 @@ var nickname:=""
 var initial:Dictionary
 var version:=VERSION
 var deadline:=0
+var resolver:=IP.RESOLVER_INVALID_ID
+var refused:Dictionary={}
 var pending:Dictionary={}
 var limits:Dictionary={}
 var sequence:=0
@@ -50,8 +52,14 @@ func start(nick:String,car:Dictionary,udp:int,address:="",title:="",slots:=4) ->
 		joined.emit()
 	else:
 		deadline=Time.get_ticks_msec()+timeout_ms
-		if peer.create_client(address,port)!=OK: fail(0); return
-		multiplayer.multiplayer_peer=peer
+		if address.is_valid_ip_address(): dial(address)
+		else:
+			resolver=IP.resolve_hostname_queue_item(address,IP.TYPE_IPV4)
+			if resolver==IP.RESOLVER_INVALID_ID: fail(0)
+
+func dial(address:String) -> void:
+	if peer.create_client(address,port)!=OK: fail(0); return
+	multiplayer.multiplayer_peer=peer
 
 func _connected() -> void:
 	_peer(1)
@@ -66,7 +74,16 @@ func _peer(id:int) -> void:
 
 func _process(_delta:float) -> void:
 	var now:=Time.get_ticks_msec()
-	if deadline and now>=deadline: fail(0)
+	if stopping: return
+	if deadline and now>=deadline: fail(0); return
+	if resolver!=IP.RESOLVER_INVALID_ID:
+		var status:=IP.get_resolve_item_status(resolver)
+		if status==IP.RESOLVER_STATUS_DONE:
+			var address:=IP.get_resolve_item_address(resolver)
+			IP.erase_resolve_item(resolver)
+			resolver=IP.RESOLVER_INVALID_ID
+			dial(address)
+		elif status!=IP.RESOLVER_STATUS_WAITING: fail(0)
 	for id in pending.keys():
 		if now>pending[id]:
 			pending.erase(id)
@@ -90,6 +107,7 @@ func close() -> void:
 		if peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED: peer.host.flush()
 
 func _exit_tree() -> void:
+	if resolver!=IP.RESOLVER_INVALID_ID: IP.erase_resolve_item(resolver)
 	if peer:
 		peer.close()
 		multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
@@ -97,6 +115,7 @@ func _exit_tree() -> void:
 func _left(id:int) -> void:
 	if stopping: return
 	pending.erase(id)
+	refused.erase(id)
 	limits.erase(id)
 	if local_id!=1 or not members.erase(id): return
 	for other in members:
@@ -121,12 +140,13 @@ func denied(reason:int) -> void:
 @rpc("any_peer","reliable")
 func hello(protocol:int,nick:String,car:Dictionary) -> void:
 	var id:=multiplayer.get_remote_sender_id()
-	if local_id!=1 or not pending.has(id): return
+	if local_id!=1 or refused.has(id) or not pending.has(id): return
 	var reason:=-1
 	if protocol!=VERSION: reason=2
 	elif members.size()>=capacity: reason=1
 	elif not Spec.title(nick,16) or not Spec.valid(car) or car.cabin or car.held!=-1: reason=6
 	if reason>=0:
+		refused[id]=true
 		denied.rpc_id(id,reason)
 		pending[id]=Time.get_ticks_msec()+1500
 		return
@@ -179,7 +199,6 @@ var last_pose:=[]
 var heartbeat:=0
 var rejected:=0
 var pose_packets:=0
-var pose_bytes:=0
 
 func allowed(id:int,key:String,maximum:int) -> bool:
 	if not members.has(id): return false
@@ -203,13 +222,14 @@ func propose(seq:int,car:Dictionary,want:bool) -> void:
 	if local_id==1: accept(multiplayer.get_remote_sender_id(),seq,car,want)
 
 func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
-	if not allowed(id,"event",24): return
+	if not members.has(id) or stopping: return
 	var m:Dictionary=members[id]
-	if seq!=m.rev+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
+	if not allowed(id,"event",24) or seq!=m.rev+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
 		rejected+=1
 		if id!=1:
 			denied.rpc_id(id,6)
 			_left(id)
+			refused[id]=true
 			pending[id]=Time.get_ticks_msec()+500
 		else: fail(6)
 		return
@@ -231,7 +251,6 @@ func motion(pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
 		store_pose(local_id,pos,look,velocity,busy)
 		move.rpc_id(1,pos,look,velocity,busy)
 		pose_packets+=1
-		pose_bytes+=33
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
 func move(pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
@@ -244,7 +263,6 @@ func relay(id:int,pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
 		if target!=id and target!=1:
 			pose.rpc_id(target,id,pos,look,velocity,busy)
 			pose_packets+=1
-			pose_bytes+=37
 
 func store_pose(id:int,pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> bool:
 	if not members.has(id): return false
