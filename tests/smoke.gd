@@ -163,10 +163,11 @@ func complete_shift() -> void:
 			break
 		if game.mode==Game.Mode.CARDS:
 			game.unlock_at=0
-			var idx := current.offers.find(0)
+			var idx := current.offers.find(6)
+			if idx<0: idx = current.offers.find(0)
 			if idx<0: idx = current.offers.find(1)
 			game.pick(maxi(idx,0),current.generation)
-		if game.actor.position.distance_to(corners[waypoint])<9:
+		if game.actor.position.distance_to(corners[waypoint])<15:
 			waypoint=(waypoint+1)%corners.size()
 		var local:=game.actor.to_local(corners[waypoint])
 		var steer:=clampf(atan2(-local.x,-local.z)*2.,-1.,1.)

@@ -13,6 +13,7 @@ while (($#)); do
       --engineering) scene=engineering_capture; out=.local-test/shots-v032; shift ;;
       --fleet) scene=fleet_capture; out=.local-test/shots-v033; shift ;;
       --customization) scene=customization_capture; out=.local-test/shots-v034; shift ;;
+      --driving) scene=driving_capture; out=.local-test/driving; shift ;;
       --arsenal) scene=arsenal_capture; out=.local-test/shots-v042; shift ;;
       --coop) scene=coop; out=.local-test/shots-v041; shift ;;
       --multiplayer) scene=network; out=.local-test/shots-v040; shift ;;
@@ -62,8 +63,11 @@ if [[ $scene == network || $scene == coop ]]; then
     exit
 fi
 # Изолированный профиль для каждого запуска. Ничего в user:// игрока не меняется.
-timeout 600 "$godot" --path . --windowed --audio-driver Dummy --fixed-fps 4 \
+fps=4
+if [[ $scene == driving_capture ]]; then fps=60; fi
+timeout 600 "$godot" --path . --windowed --audio-driver Dummy --fixed-fps "$fps" \
     --script "res://tests/$scene.gd" -- "$out" "$resolution" "$shots" 2>&1 | tee "$out/capture.log"
 if grep -Ei 'ERROR|Invalid (access|assignment)|Resource not found|shader compilation failed' "$out/capture.log"; then exit 1; fi
 grep -q '^CAPTURE OK' "$out/capture.log"
 if [[ $scene == arsenal_capture && -z ${IR_SOLO_ONLY:-} ]]; then IR_ARSENAL=1 "$0" --coop --out "$out"; fi
+if [[ $scene == driving_capture ]]; then IR_DRIVING=1 IR_CAPTURE_SIZE=2 IR_ARSENAL=1 "$0" --coop --out "$out"; fi

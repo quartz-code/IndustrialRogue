@@ -21,6 +21,7 @@ var protocol:=Session.VERSION
 var timeout_ms:=9000
 
 func _ready() -> void:
+	get_window().title="IndustrialRogue"
 	get_tree().auto_accept_quit=false
 	add_child(hud)
 	hud.workshop.hide()

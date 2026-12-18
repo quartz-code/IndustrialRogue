@@ -102,10 +102,17 @@ func run() -> void:
 		for d:Match.Driver in battle.crew.values(): d.run.attack_delay=2.
 	await wait_for(func(): return battle.phase==P.COMBAT,"combat")
 	flag("combat")
+	if rank==1:
+		battle.key_pressed(KEY_V)
+		check(not app.game.view.outside,"independent cockpit")
 	battle.override_keys=1
 	await create_timer(.8).timeout
 	check(battle.own.distance>1,"moved")
 	await barrier("drive")
+	if rank==1:
+		check(not app.game.camera.get_cull_mask_value(2),"cockpit layer")
+		battle.key_pressed(KEY_V)
+		check(app.game.view.outside,"chase restored")
 	battle.override_keys=16 | (192 if count==4 else 0)
 	battle.key_pressed(KEY_Q)
 	battle.key_pressed(KEY_F)
@@ -201,7 +208,7 @@ func run() -> void:
 		if rank==0:
 			var body:=battle.own.body
 			var v:Vector3=corners[next_corner]-body.position
-			if v.length()<9: next_corner=(next_corner+1)%4
+			if v.length()<15: next_corner=(next_corner+1)%4
 			var a:=angle_difference(body.rotation.y,atan2(-v.x,-v.z))
 			battle.override_keys=1|(4 if a>.08 else (8 if a<-.08 else 0))
 			if (r.hp<50 or r.threat_range<3.) and r.reloads[0]<=0: battle.key_pressed(KEY_Q)
@@ -332,6 +339,15 @@ func visuals() -> void:
 		battle.broadcast()
 	await barrier("formation")
 	if arsenal:
+		if OS.get_environment("IR_DRIVING")=="1":
+			if rank==0:
+				battle.own.run.guns.look=Vector2(-.37,-.2)
+				app.game.view.update(.016,battle.own.body,app.game.camera,battle.own.run.guns)
+			await snap("07_coop")
+			if rank==0: await app.leave()
+			else: await wait_for(func(): return app.page=="home","shoot closed")
+			await finish()
+			return
 		if rank==0: camera(Vector3(-6,4,11) if count==2 else Vector3(-8,6,6),Vector3(0,1,18))
 		await snap("23_pair" if count==2 else "24_four")
 		if rank==1:

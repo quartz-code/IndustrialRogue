@@ -19,7 +19,7 @@ func exercise() -> void:
 	if OS.get_environment("IR_PACK_TEST")!="1" or FileAccess.file_exists("user://profile.save"):
 		quit(1)
 		return
-	check(ProjectSettings.get_setting("application/config/version")=="0.4.2","version")
+	check(ProjectSettings.get_setting("application/config/version")=="0.4.2.1","version")
 	for model in ["hornet","hammer","blizzard","hail","mk1","ring","dock"]:
 		check(load("res://assets/models/"+model+".res") is ArrayMesh,model)
 	for path in ["surface","sky","assets/shaders/fit","assets/shaders/cabin","assets/shaders/ink"]:
@@ -40,6 +40,12 @@ func exercise() -> void:
 	check(p.at(40)==19 and p.at(41)==20 and p.at(43)==22,"mounted")
 	game.board()
 	game.launch()
+	game.drive(.016,0,0,false)
+	check(game.camera.get_cull_mask_value(2),"chase")
+	game.weapon_key(KEY_V)
+	game.drive(.016,0,0,false)
+	check(not game.camera.get_cull_mask_value(2),"cockpit")
+	game.weapon_key(KEY_V)
 	var r:=game.run
 	game.weapon_key(KEY_R)
 	for tick in 240:

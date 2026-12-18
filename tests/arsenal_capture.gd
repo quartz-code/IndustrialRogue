@@ -106,7 +106,8 @@ func capture() -> void:
 	game.camera.rotation=Vector3.ZERO
 	game.hud.fade=0
 	r.guns.look=Vector2(0,-.06)
-	game.look_weapon()
+	game.view.outside=false
+	game.view.update(.016,game.actor,game.camera,r.guns)
 	for j in 30: r.guns.step(.016,r,game.actor)
 	game.hud.battle(r,game.actor)
 	await shot("18_aim")
@@ -145,7 +146,8 @@ func capture() -> void:
 	r.bots[0]._animate(.016,5.)
 	r.guns.look.y=-.065
 	game.camera.rotation=Vector3.ZERO
-	game.look_weapon()
+	game.view.outside=false
+	game.view.update(.016,game.actor,game.camera,r.guns)
 	for j in 30: r.guns.step(.016,r,game.actor)
 	r.guns.trigger=1
 	r.guns.step(.016,r,game.actor)

@@ -91,7 +91,7 @@ func handling(game: Game) -> void:
 	var yaw := body.rotation.y
 	for i in 40:
 		controller.step(DT,body,0,1,false,16)
-	expect(absf(body.rotation.y-yaw)>.5,"turn in place")
+	expect(is_equal_approx(body.rotation.y,yaw) and controller.steer>0,"steer wheels at rest")
 	controller.shock()
 	controller.view(DT,game.camera,0)
 	expect(game.camera.rotation.is_zero_approx() and game.camera.position.is_equal_approx(Handling.EYE),"camera shake can be disabled")

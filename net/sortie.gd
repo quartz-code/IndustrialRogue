@@ -229,6 +229,8 @@ func go(key:String) -> void:
 	if key!=uid or phase!=Phase.COUNTDOWN: return
 	phase=Phase.COMBAT
 	countdown=0.
+	game.view.center(own.run.guns)
+	game.hud.note("V   Вид камеры    •    C   Вперёд")
 	print("COOP combat ",me)
 
 func controls(dt:float) -> void:
@@ -249,22 +251,27 @@ func controls(dt:float) -> void:
 		input_seq+=1
 		last_keys=keys
 		sent_at=.05
-		steer.rpc_id(1,uid,input_seq,keys,own.run.guns.look)
+		steer.rpc_id(1,uid,input_seq,keys,own.run.guns.look,own.run.guns.boom)
 	own.move(dt,true)
 
 @rpc("any_peer","call_remote","unreliable_ordered",2)
-func steer(key:String,seq:int,keys:int,aim:Vector2) -> void:
+func steer(key:String,seq:int,keys:int,aim:Vector2,boom:float) -> void:
 	var id:=multiplayer.get_remote_sender_id()
 	if not host or phase!=Phase.COMBAT or key!=uid or not crew.has(id) or not s.allowed(id,"drive",60): return
 	var d:Driver=crew[id]
-	if seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>255 or not aim.is_finite() or absf(aim.x)>1.51 or absf(aim.y)>.71: return
+	if seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>255 or not aim.is_finite() or absf(aim.x)>PI+.001 or absf(aim.y)>.93 or not is_finite(boom) or boom<0 or boom>12.01: return
 	d.run.guns.look=aim
+	d.run.guns.boom=boom
 	d.seq=seq
 	d.command=keys
 	d.stale=0.
 
 func visuals(dt:float) -> void:
-	if not host: replicas.animate(dt,own.body.position)
+	if not host:
+		replicas.animate(dt,own.body.position)
+		for bot in replicas.bots.values():
+			for vehicle:Driver in crew.values():
+				if not vehicle.left: bot.separate(vehicle.body)
 	for d:Driver in crew.values():
 		if d.left: continue
 		if not host and d!=own: d.interpolate(dt)
@@ -283,7 +290,7 @@ func visuals(dt:float) -> void:
 		game.camera.look_at(target.position+Vector3.UP*.9-target.basis.z*3.)
 	else:
 		own.drive.view(dt,game.camera,game.prefs.values.shake)
-		game.look_weapon()
+		game.view.update(dt,own.body,game.camera,r.guns)
 	game.Vehicle.instruments(game.camera,dt,own.drive.speed,float(r.hp)/r.max_hp,float(r.xp)/r.need,r.safe_drive>0,r.reloads[1]>r.durations[1]-.5,r.safe>r.immunity-.24)
 
 var snapshot_count:=0

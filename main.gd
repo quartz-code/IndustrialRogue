@@ -22,6 +22,7 @@ var profile := Profile.new()
 var hud := Hud.new()
 var world: Node3D
 var actor: CharacterBody3D
+var view:=preload("res://driving_view.gd").new()
 var camera: Camera3D
 const Lift = preload("res://models/lift.gd")
 var lift:Lift
@@ -236,7 +237,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if mode==Mode.FIGHT and run and run.hp>0 and (not session or session.sortie.own.picking<=0):
 		if event is InputEventMouseMotion:
 			var v:Vector2=run.guns.look-event.relative*.0025*prefs.values.sensitivity
-			run.guns.look=v.clamp(Vector2(-1.5,-.7),Vector2(1.5,.7))
+			run.guns.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
+		if event is InputEventMouseButton and event.pressed and view.outside and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			view.distance=clampf(view.distance+(-.75 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .75),5.,12.)
+			view.save()
 		if not session and event is InputEventKey and event.pressed and not event.echo:
 			if weapon_key(event.physical_keycode if event.physical_keycode else event.keycode): return
 	if session and session.sortie.phase!=0:
@@ -468,13 +472,20 @@ func board() -> void:
 	shape.radius = profile.chassis.body_radius
 	shape.height = profile.chassis.body_height
 	hit.shape = shape
-	profile.chassis.generator.setup(art,actor,true,profile.resolve(profile.mounted),profile.mounts,profile.chassis.hinge)
+	profile.chassis.generator.setup(art,actor,true,profile.resolve(profile.mounted),profile.mounts,profile.chassis.hinge,true)
 	for site:Dictionary in profile.mounts.values():
 		var code:=profile.catalog(profile.mounted[site.key])
-		if site.kind in ["gun","control"] and code>=0:
+		if site.side in ["back","roof","flank"] and code>=0:
 			var part:=Service.component(art,actor.get_node("Suspension"),code)
 			part.name=site.key
 			part.position=site.pos
+			part.rotation.y=site.yaw
+	Service.local_materials(actor)
+	Livery.markings(art,actor.get_node("Suspension"),profile.chassis)
+	Livery.apply(actor,profile.chassis,profile.current.style)
+	for mesh:GeometryInstance3D in actor.find_children("*","GeometryInstance3D",true,false):
+		mesh.layers=2
+	camera.set_cull_mask_value(2,false)
 	handling.reset(actor)
 	hud.transition()
 	art.cockpit(camera)
@@ -500,7 +511,7 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	if mode==Mode.FIGHT: distance+=actor.position.distance_to(start)
 	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
-	if mode==Mode.FIGHT: look_weapon()
+	if mode==Mode.FIGHT: view.update(delta,actor,camera,run.guns)
 	profile.chassis.generator.animate(actor,delta,speed,handling.steer)
 	fx.tick(delta,actor,speed)
 	if mode == Mode.DRIVE:
@@ -540,7 +551,8 @@ func launch() -> void:
 	hud.transition()
 	resume(Mode.FIGHT)
 	hud.hint.text = ""
-	hud.note("Собирайте шестерёнки и ящики с флажками")
+	view.center(run.guns)
+	hud.note("V   Вид камеры    •    C   Вперёд    •    Колесо   Дистанция")
 
 func combat(delta: float) -> void:
 	if mode != Mode.FIGHT:
@@ -670,16 +682,11 @@ func weapon_audio(dt:float) -> void:
 	if not powered and guns.prior_power: sound.cue("cutoff",-19)
 	guns.prior_power=powered
 
-func look_weapon() -> void:
-	var rest:=camera.basis
-	camera.rotation.y+=run.guns.look.x
-	camera.rotation.x+=run.guns.look.y
-	camera.get_node("InstrumentBinnacle").basis=camera.basis.inverse()*rest
-
 func weapon_key(key:int) -> bool:
 	var a:=run.guns
 	if key>=KEY_1 and key<=KEY_3: a.selected=key-KEY_1
-	elif key==KEY_C: a.look=Vector2.ZERO
+	elif key==KEY_C: view.center(a)
+	elif key==KEY_V: view.toggle(a)
 	elif key==KEY_R:
 		var g:=a.stations[a.selected]
 		if not g.chip:

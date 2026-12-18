@@ -5,6 +5,7 @@ const MUZZLE:=[.68,1.11,.474,.413]
 const STATUS:=["ГОТОВ","СЕКТОР","НАВОДКА","ПИТАНИЕ","ПРЕГРАДА","ПОИСК","НАГРЕВ"]
 var stations:Array[Dictionary]=[]
 var rockets:Array[Dictionary]=[]
+var boom:=0.
 var look:=Vector2.ZERO
 var trigger:=0
 var selected:=0
@@ -75,11 +76,15 @@ static func contacts(bots:Array,a:Vector3,b:Vector3) -> Array:
 func lock_on(r,body:Node3D,i:int,p:Vector3,reach:float):
 	var closest=null
 	var best:=reach*reach
+	stations[i].blocked=5
 	for bot in r.bots:
 		var goal:=center(bot)
 		var gap:=p.distance_squared_to(goal)
-		if gap>=best or not sector(i,body.basis.inverse()*(goal-p)): continue
+		if gap>=best: continue
+		stations[i].blocked=1
+		if not sector(i,body.basis.inverse()*(goal-p)): continue
 		if not clear_path(i,body.basis.inverse()*(goal-p)): continue
+		stations[i].blocked=4
 		if not wall(body,p,goal).is_equal_approx(goal): continue
 		best=gap
 		closest=bot
@@ -115,6 +120,9 @@ func step(dt:float,r,body:Node3D) -> void:
 	missiles(dt,r,body)
 	var eye:=body.to_global(preload("res://chassis.gd").ZENIT.eye)
 	var axis:=body.basis*Basis.from_euler(Vector3(look.y,look.x,0))*Vector3.FORWARD
+	if boom>2.9:
+		var pivot_eye:=body.to_global(preload("res://driving_view.gd").PIVOT)
+		eye=wall(body,pivot_eye,pivot_eye-axis*boom)
 	var aim:=eye+axis*100.
 	var manual:=false
 	for i in stations.size():
@@ -135,7 +143,7 @@ func step(dt:float,r,body:Node3D) -> void:
 				g.target=lock_on(r,body,i,pivot,reach)
 				g.scan=.12
 			if not is_instance_valid(g.target) or g.target.hp<=0:
-				g.status=5
+				g.status=g.get("blocked",5)
 				continue
 			goal=center(g.target)
 			if pivot.distance_to(goal)>reach:

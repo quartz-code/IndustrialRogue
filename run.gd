@@ -257,7 +257,7 @@ func tick(delta: float, player: Node3D) -> void:
 	var velocity: Vector3 = player.velocity if player is CharacterBody3D else Vector3.ZERO
 	var pressure := 1.0 - seconds / LENGTH
 	for bot in bots:
-		if bot.advance(delta,player.position,velocity,pressure):
+		if bot.advance(delta,player.position,velocity,pressure,player):
 			damage(18 if bot.heavy else 10,bot.position)
 		var distance := player.position.distance_to(bot.position)
 		if distance < threat_range:

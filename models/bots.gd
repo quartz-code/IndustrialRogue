@@ -82,13 +82,32 @@ func push_away(from: Vector3) -> void:
 	position = (position + away.normalized()*8.0).clampf(-EDGE,EDGE)
 	stun = 2.0
 
-func advance(delta: float, target: Vector3, velocity: Vector3, pressure: float) -> bool:
+# Project a circular footprint out of the oriented chassis, including corners.
+func separate(car:Node3D) -> bool:
+	var p:=car.basis.inverse()*(position-car.position)
+	var q:=Vector2(p.x,p.z)
+	var edge:=q.clamp(Vector2(-1.32,-2.02),Vector2(1.32,2.02))
+	var radius:=.82 if heavy else .61
+	var offset:=q-edge
+	if offset.length_squared()>radius*radius: return false
+	if offset.is_zero_approx():
+		if 1.32-absf(q.x)<2.02-absf(q.y):
+			offset=Vector2.RIGHT if q.x>=0 else Vector2.LEFT
+			edge.x=1.32*offset.x
+		else:
+			offset=Vector2.DOWN if q.y>=0 else Vector2.UP
+			edge.y=2.02*offset.y
+	q=edge+offset.normalized()*radius
+	position=car.position+car.basis*Vector3(q.x,p.y,q.y)
+	return true
+
+func advance(delta: float, target: Vector3, velocity: Vector3, pressure: float, car:Node3D=null) -> bool:
 	var to_target := target-position
 	var d := to_target.length()
 	stun = maxf(0,stun-delta)
 	_phase += delta * (3.3 if heavy else 5.2)
 	_born = minf(1.0,_born + delta * 4)
-	var contact := d < (2.18 if heavy else 1.75)
+	var contact := separate(car) if car else d < (2.18 if heavy else 1.75)
 	var aim := to_target
 	if stun <= 0.0:
 		# Tracked units intercept. Drones break sideways at range and close in head on.
@@ -106,6 +125,11 @@ func advance(delta: float, target: Vector3, velocity: Vector3, pressure: float) 
 	position = (position + travel*delta).clampf(-EDGE,EDGE)
 	_distance += _speed * delta
 	_animate(delta,d)
+	if car: contact=separate(car) or contact
+	if contact and car and velocity.length_squared()>16.:
+		var side:=car.basis.x
+		position+=side*signf((position-car.position).dot(side)+.0001)*delta*velocity.length()*.75
+		separate(car)
 	return contact and stun<=0
 
 func _animate(delta: float, d: float) -> void:

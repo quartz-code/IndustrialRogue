@@ -1,7 +1,7 @@
 extends Node
 
 const Spec=preload("res://net/spec.gd")
-const VERSION:=402
+const VERSION:=421
 const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии","Экипаж на вылазке. Дождитесь возвращения."]
 signal joined
 signal changed

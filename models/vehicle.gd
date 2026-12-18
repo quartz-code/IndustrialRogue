@@ -85,6 +85,11 @@ static func cockpit(art, camera: Camera3D) -> void:
 	var builder := EngineParts.new()
 	builder.dash()
 	mesh_node(art,panel,builder.bake(),"dash")
+	# Existing trim primitives close the rear bulkhead and window frames.
+	art.box(panel,Vector3(0,-.23,.74),Vector3(1.94,1.58,.08),Color("26303b"))
+	for side in [-1,1]:
+		art.box(panel,Vector3(.91*side,-.55,0),Vector3(.1,.8,1.55),Color("364351"))
+		art.box(panel,Vector3(.91*side,.02,.43),Vector3(.12,1.,.14),Color("202534"))
 	for i in 3:
 		var pivot: Node3D = art.group(panel,GAUGE[i])
 		pivot.name = "Needle%d"%i

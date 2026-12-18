@@ -204,7 +204,10 @@ func step(dt:float) -> void:
 	for bot in field.bots:
 		if drivers.is_empty(): break
 		var d:=nearest(bot,drivers)
-		if bot.advance(dt,d.body.position,d.body.velocity,1.-field.seconds/Run.LENGTH) and d.picking<=0:
+		var contact:=bot.advance(dt,d.body.position,d.body.velocity,1.-field.seconds/Run.LENGTH,d.body)
+		for ally:Driver in drivers:
+			if ally!=d: bot.separate(ally.body)
+		if contact and d.picking<=0:
 			var was:=d.run.hp
 			d.run.damage(18 if bot.heavy else 10,bot.position)
 			d.received+=was-d.run.hp

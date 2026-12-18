@@ -2,7 +2,8 @@ extends RefCounted
 
 const EYE := Vector3(0, 1.65, -.48)
 const BRAKE := 38.0
-const SPIN_AT_REST := 1.52
+const BASE := 2.25 # distance between Zenit axles
+var slide:=0.
 var eye:=EYE
 var speed := 0.0
 var steer := 0.0
@@ -16,6 +17,7 @@ var _phase := 0.0
 func reset(actor: CharacterBody3D) -> void:
 	actor.velocity = Vector3.ZERO
 	speed = 0.0
+	slide=0.
 	steer = 0.0
 	bump = 0.0
 	_pitch = 0.0
@@ -31,22 +33,23 @@ func step(delta: float, actor: CharacterBody3D, throttle: float, turn: float, br
 	if brake:
 		rate = BRAKE*braking
 	elif is_zero_approx(target):
-		rate = 6.5
+		rate = 2.2 + absf(speed)*.09
 	elif target * speed < 0:
-		rate = 26.0*braking
+		target=0.
+		rate = 22.0*braking
 	elif target < 0:
 		rate = acceleration*(2./3.)
 	speed = move_toward(speed, maxf(target, -.56 * top_speed), rate * delta)
-	steer = move_toward(steer, clampf(turn, -1.0, 1.0), delta * (9.0 if turn else 12.0))
-
-	# Pivot even when pinned against a wall. Grip tightens under braking.
-	var yaw := lerpf(SPIN_AT_REST, 2.64, smoothstep(0, 6, absf(speed)))
-	yaw -= .049 * maxf(0.0, absf(speed) - 6.0)
-	actor.rotate_y(steer * yaw * delta * sqrt(grip) * handling)
+	var v:=absf(speed)
+	var limit:=.61/(1.+.006*v*v)
+	steer=move_toward(steer,clampf(turn,-1.,1.)*limit/.4,delta*(5.2 if turn else 7.))
+	slide=move_toward(slide,1. if brake and v>3. else 0.,delta*(8. if brake else 3.))
+	var yaw:=speed*tan(clampf(steer*.4,-limit,limit))/BASE
+	actor.rotate_y(clampf(yaw*sqrt(grip)*handling*(1.+slide*.28),-2.15,2.15)*delta)
 	var right := actor.basis.x
 	var forward := -actor.basis.z
-	var side_speed := actor.velocity.dot(right) * exp(-delta * (17.0 if brake else 9.0*grip))
-	actor.velocity = (forward * speed + right * side_speed).limit_length(absf(speed))
+	var side_speed:=actor.velocity.dot(right)*exp(-delta*grip*lerpf(11.,1.4,slide))
+	actor.velocity = (forward * speed + right * side_speed).limit_length(v)
 	var incoming := actor.velocity
 	actor.move_and_slide()
 	bump = 0.0
