@@ -24,7 +24,7 @@ for platform in Windows Linux; do
     if grep -Ei 'ERROR|Invalid (access|assignment)|Resource not found|shader compilation failed' "$out/$platform.log"; then exit 1; fi
     test -s "$bin" && test -s "$out/$package/IndustrialRogue.pck" || exit 1
     cp licenses/Godot-*.txt "$out/$package/"
-    cp PLAY.txt "$out/$package/"
+    cp PLAY.txt MULTIPLAYER.md "$out/$package/"
     (cd "$out"; zip -q -r "$package.zip" "$package"; unzip -tq "$package.zip")
 done
 (cd "$out"; sha256sum *.zip | tee SHA256SUMS.txt)
