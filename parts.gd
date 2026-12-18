@@ -21,7 +21,7 @@ const TYPES := [
 	{kind="wheel", title="Штатное колесо", buy=-1, mesh="wheel", mass=25, grip=25},
 	{kind="wheel", title="Колесо «Бархан»", buy=6, mesh="trail", mass=38, grip=33},
 	{kind="cooler", title="Радиатор Р-8", buy=9, mesh="dual", mass=70, cooling=8, interval=.64},
-	{kind="gun",title=NAMES[16],buy=16,mesh="hornet",mass=55,damage=5,period=.125,reach=32.,spread=.012,slew=5.,energy=.22,thermal=.2,auto=true,pellets=1,pierce=1,velocity=0.,blast=0.,description="Автотурель непрерывной поддержки"},
+	{kind="gun",title=NAMES[16],buy=16,mesh="hornet",mass=55,damage=5,period=.125,reach=32.,spread=.012,slew=7.5,energy=.22,thermal=.2,auto=true,pellets=1,pierce=1,velocity=0.,blast=0.,description="Автотурель непрерывной поддержки"},
 	{kind="gun",title=NAMES[17],buy=17,mesh="hammer",mass=145,damage=38,period=1./1.8,reach=55.,spread=.004,slew=2.2,energy=0.,thermal=4.,auto=false,pellets=1,pierce=3,velocity=0.,blast=0.,description="Тяжёлая пушка • пробитие до трёх целей"},
 	{kind="gun",title=NAMES[18],buy=18,mesh="blizzard",mass=70,damage=9,period=1.1,reach=14.,spread=.21,slew=3.7,energy=0.,thermal=3.,auto=false,pellets=8,pierce=1,velocity=0.,blast=0.,description="Дробовик • урон падает с расстоянием"},
 	{kind="gun",title=NAMES[19],buy=19,mesh="hail",mass=180,damage=95,period=2.6,reach=60.,spread=.002,slew=1.6,energy=8.,thermal=12.,auto=false,pellets=1,pierce=1,velocity=34.,blast=5.,description="Четыре контейнера • взрыв в радиусе 5 м"},

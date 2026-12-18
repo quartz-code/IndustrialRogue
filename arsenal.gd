@@ -131,7 +131,7 @@ func step(dt:float,r,body:Node3D) -> void:
 				g.status=3
 				continue
 			g.scan-=dt
-			if g.scan<=0:
+			if g.scan<=0 or (g.target!=null and (not is_instance_valid(g.target) or g.target.hp<=0)):
 				g.target=lock_on(r,body,i,pivot,reach)
 				g.scan=.12
 			if not is_instance_valid(g.target) or g.target.hp<=0:

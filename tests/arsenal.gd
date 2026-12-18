@@ -159,8 +159,11 @@ func battle() -> void:
 	a.configure({roof=20,port=20,starboard=20})
 	a.trigger=3
 	before=a.shots
+	var volley_start:=a.damage
 	for i in 20: a.step(.016,r,body)
 	check(a.shots==before+3,"simultaneous volley")
+	# At ten metres all three guns point at a single line of targets. Only some pellets should land.
+	check(a.damage-volley_start>0 and a.damage-volley_start<24*4,"independent spread and falloff")
 	check(a.stations.all(func(g): return g.cycle==1),"both flanks and roof")
 	a.configure({roof=19})
 	r.cooldown=.32
