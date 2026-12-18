@@ -101,10 +101,7 @@ static func validate(p) -> bool:
 			if typeof(value)!=typeof(Chassis.LOG[key]) or value<0 or not is_finite(float(value)): return false
 		if car.history.wins+car.history.losses>car.history.outings: return false
 		total+=car.history.outings
-		for key in Chassis.STYLE:
-			if typeof(car.style.get(key))!=typeof(Chassis.STYLE[key]): return false
-		for decal in car.style.decals:
-			if not decal is String: return false
+		if not preload("res://livery.gd").valid(car.style): return false
 		var model:Dictionary=Chassis.TYPES[car.model]
 		if car.mounted.size()!=model.mounts.size(): return false
 		for key in car.removed:

@@ -36,6 +36,7 @@ var distance:=0.
 var last_sale:=-1
 var last_frame:=-1
 var target := -1
+const Livery=preload("res://livery.gd")
 const Service=preload("res://models/service.gd")
 const OPEN_ANGLE:=1.32
 var objects:Dictionary={}
@@ -143,6 +144,8 @@ func build_vehicle() -> void:
 	hood=Service.bay(art,car,model.mounts,model.hinge)
 	hood.rotation.x=OPEN_ANGLE if profile.hood_open else 0.
 	Service.local_materials(car)
+	Livery.markings(art,car,model)
+	Livery.apply(car,model,profile.current.style)
 
 func can_switch() -> bool:
 	return mode in [Mode.SHOP,Mode.STORE,Mode.FLEET] and not (profile.buying or assembly.busy() or hood_busy or lift.busy())
@@ -182,6 +185,7 @@ func refresh() -> void:
 	mounts_root=art.group(car)
 	Service.mounts(art,mounts_root,profile,held,objects)
 	Service.local_materials(mounts_root)
+	Livery.apply(mounts_root,profile.chassis,profile.current.style)
 	hud.workshop.update_car(profile,held)
 	target=-1
 	last_focus=-2
@@ -422,6 +426,7 @@ func board() -> void:
 	handling.reset(actor)
 	hud.transition()
 	art.cockpit(camera)
+	Livery.apply(camera,profile.chassis,profile.current.style)
 	fx = Fx.new()
 	world.add_child(fx)
 	speed = 0

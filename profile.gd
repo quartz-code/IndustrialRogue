@@ -221,6 +221,14 @@ func select_car(id:int) -> bool:
 	active=old
 	return false
 
+func set_style(id:int, style:Dictionary) -> bool:
+	if not cars.has(id) or not preload("res://livery.gd").valid(style): return false
+	var previous:Dictionary=cars[id].style
+	cars[id].style=style.duplicate(true)
+	if save(): return true
+	cars[id].style=previous
+	return false
+
 func rename_car(id:int, value:String) -> bool:
 	var title:=Chassis.clean_title(value)
 	if buying or title.is_empty() or not cars.has(id): return false

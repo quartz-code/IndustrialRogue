@@ -13,10 +13,9 @@ static func mesh_node(art, parent: Node3D, model: Mesh, kind: String, mobile := 
 	if mobile:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	elif kind == "dash":
-		var enamel := StandardMaterial3D.new()
-		enamel.vertex_color_use_as_albedo = true
-		enamel.vertex_color_is_srgb = true
-		enamel.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var enamel := ShaderMaterial.new()
+		enamel.shader=preload("res://assets/shaders/cabin.gdshader")
+		enamel.set_meta("local_coat",true)
 		node.material_override = enamel
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	else:

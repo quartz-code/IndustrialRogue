@@ -12,12 +12,17 @@ const VERMILION := Color("c64326")
 const GLASS := Color("244348")
 const COPPER := Color("af6339")
 
+# Same opaque panel codes as tools/blender/cook.gd.
+const BODY := Color(PAINT,.875)
+const WING := Color(PAINT,.75)
+const ACCENT := Color(TRIM,.625)
+
 func rover() -> void:
 	for s in [-1,1]:
 		for i in 3:
 			plate(Vector3((.41+i*.071)*s,.425,-1.993),Vector3(.039,.118,.025),TRIM,.004,Vector3(0,0,s*.32))
 	plate(Vector3(0,.61,0),Vector3(1.82,.53,3.54),DARK,.11)
-	plate(Vector3(0,.93,0),Vector3(1.96,.28,3.42),PAINT,.09)
+	plate(Vector3(0,.93,0),Vector3(1.96,.28,3.42),BODY,.09)
 	plate(Vector3(0,1.06,1.02),Vector3(1.86,.13,1.38),IRON)
 	for z in [-1.15,1.1]:
 		rod(Vector3(-1.04,.565,z),Vector3(1.04,.565,z),.085,IRON,14)
@@ -26,15 +31,15 @@ func rover() -> void:
 	for n in 4:
 		plate(Vector3((n-1.5)*.212,.296,.26),Vector3(.065,.049,1.61),DARK)
 	plate(Vector3(0,.48,1.806),Vector3(1.95,.21,.19),IRON,.045)
-	plate(Vector3(0,.72,1.78),Vector3(1.45,.34,.1),PAINT)
+	plate(Vector3(0,.72,1.78),Vector3(1.45,.34,.1),BODY)
 	plate(Vector3(0,.72,1.842),Vector3(.62,.235,.04),DARK)
 	for j in 9:
 		plate(Vector3(0,1.308+j*.027,.34),Vector3(1.36,.018,.062),DARK,.006)
 	for s: float in [-1.0,1.0]:
 		for z in [-1.15,1.1]:
-			plate(Vector3(1.11*s,1.214,z),Vector3(.66,.119,1.025),PAINT)
+			plate(Vector3(1.11*s,1.214,z),Vector3(.66,.119,1.025),WING)
 			for t in [-1,1]:
-				plate(Vector3(1.11*s,1.106,z+.648*t),Vector3(.653,.12,.38),PAINT,.025,Vector3(.615*t,0,0))
+				plate(Vector3(1.11*s,1.106,z+.648*t),Vector3(.653,.12,.38),WING,.025,Vector3(.615*t,0,0))
 				var p := Vector3(1.44*s,1.204,z+.397*t)
 				rod(p,p+Vector3.RIGHT*.016*s,.026,DARK,6)
 				plate(Vector3(1.45*s,1.106,z+.648*t),Vector3(.019,.069,.165),VERMILION if t>0 else TRIM,.009,Vector3(.615*t,0,0))
@@ -42,12 +47,12 @@ func rover() -> void:
 			plate(Vector3(1.11*s,.792,z+.823),Vector3(.562,.092,.032),IRON,.012,Vector3(-.127,0,0))
 			for j in 3:
 				plate(Vector3(1.441*s,1.214,z-.127+.131*j),Vector3(.012,.065,.078),RUST,.003,Vector3(.4,0,0))
-			plate(Vector3(1.13*s,1.292,z),Vector3(.33,.04,.7),TRIM)
-		plate(Vector3(1.06*s,.8,-.04),Vector3(.44,.55,.86),IRON,.06)
+			plate(Vector3(1.13*s,1.292,z),Vector3(.33,.04,.7),ACCENT)
+		plate(Vector3(1.06*s,.8,-.04),Vector3(.44,.55,.86),WING,.06)
 		for j in 4:
 			plate(Vector3(1.293*s,.8,-.35+j*.21),Vector3(.044,.43,.09),DARK)
 		for z in [-1.22,.19]:
-			rod(Vector3(.93*s,1.27,z+.055),Vector3(.85*s,2.08,z),.063,PAINT)
+			rod(Vector3(.93*s,1.27,z+.055),Vector3(.85*s,2.08,z),.063,BODY)
 		rod(Vector3(1.02*s,.92,.44),Vector3(1.02*s,2.24,.44),.085,DARK)
 		rod(Vector3(1.02*s,1.41,.44),Vector3(1.02*s,2.04,.44),.114,IRON)
 		for j in 7:
@@ -63,7 +68,7 @@ func rover() -> void:
 		for j in 4:
 			plate(Vector3((.39+j*.144)*s,.48,1.91),Vector3(.07,.165,.014),TRIM,.004,Vector3(0,0,-.43*s))
 		plate(Vector3(.5*s,1.143,1.1),Vector3(.858,.113,.84),DARK)
-		plate(Vector3(.5*s,1.21,1.1),Vector3(.647,.04,.64),EDGE)
+		plate(Vector3(.5*s,1.21,1.1),Vector3(.647,.04,.64),WING)
 		for x in [-1,1]:
 			for z in [-1,1]:
 				var bolt := Vector3(.5*s+x*.346,1.197,1.1+z*.324)
@@ -182,18 +187,18 @@ func dash() -> void:
 		plate(Vector3(.311*side,-.309,-.707),Vector3(.283,.014,.026),RUBBER,.005,Vector3(0,0,.13*side))
 
 	plate(Vector3(0,-.55,-.77),Vector3(2,.42,.35),DARK,.057)
-	plate(Vector3(0,-.411,-.737),Vector3(1.95,.104,.163),PAINT,.019)
-	plate(Vector3(0,-.32,-1),Vector3(1.41,.044,.481),PAINT,.02)
+	plate(Vector3(0,-.411,-.737),Vector3(1.95,.104,.163),ACCENT,.019)
+	plate(Vector3(0,-.32,-1),Vector3(1.41,.044,.481),BODY,.02)
 	for s: float in [-1,1]:
-		plate(Vector3(.225*s,-.297,-1),Vector3(.1,.004,.427),BONE,.001)
+		plate(Vector3(.225*s,-.297,-1),Vector3(.1,.004,.427),ACCENT,.001)
 		for j in 5:
 			plate(Vector3(.462*s,-.293,-.913-j*.047),Vector3(.167,.024,.021),DARK,.005)
 		for j in 3:
 			var cap := Vector3((.619+j*.081)*s,-.341,-.638)
 			rod(cap,cap+Vector3.BACK*.027,.014,EDGE,6)
-		plate(Vector3(.641*s,-.282,-.996),Vector3(.099,.106,.424),RUST,.032)
+		plate(Vector3(.641*s,-.282,-.996),Vector3(.099,.106,.424),WING,.032)
 		plate(Vector3(.866*s,.036,-.696),Vector3(.118,1.58,.114),DARK,.032,Vector3(0,0,.19*s))
-		plate(Vector3(.822*s,.036,-.717),Vector3(.065,1.57,.097),PAINT,.02,Vector3(0,0,.19*s))
+		plate(Vector3(.822*s,.036,-.717),Vector3(.065,1.57,.097),WING,.02,Vector3(0,0,.19*s))
 		for j in 6:
 			var p := Vector3((.804+.021*j)*s,.341-.111*j,-.627)
 			rod(p,p+Vector3.BACK*.015,.016,IRON,6)

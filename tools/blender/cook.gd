@@ -11,11 +11,15 @@ func cook(source: MeshInstance3D, path: String) -> bool:
 		var material := mesh.surface_get_material(i) as StandardMaterial3D
 		if not material:
 			return false
+		# Alpha stores the panel ID. Keep RGB for unmounted parts.
+		var tint := material.albedo_color
+		var zone:int = {"body":1,"wing":2,"trim":3,"rim":4}.get(material.resource_name,0)
+		tint.a = 1.0-zone*.125
 		var surface := mesh.surface_get_arrays(i)
 		var offset := vertices.size()
 		for position: Vector3 in surface[Mesh.ARRAY_VERTEX]:
 			vertices.append(source.global_transform * position)
-			colors.append(material.albedo_color)
+			colors.append(tint)
 		for normal: Vector3 in surface[Mesh.ARRAY_NORMAL]:
 			normals.append((source.global_basis * normal).normalized())
 		for index: int in surface[Mesh.ARRAY_INDEX]:

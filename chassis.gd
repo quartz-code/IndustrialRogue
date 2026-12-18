@@ -2,6 +2,9 @@ extends RefCounted
 
 const Parts=preload("res://parts.gd")
 const ZENIT := {
+	finish={factory=0,zones=["primary","secondary","accent","rims"],marks=[
+		[Vector3(-.945,1.135,-.526),-PI/2,.00212],[Vector3(.945,1.135,-.526),PI/2,.00212],
+		[Vector3(0,.40,-1.998),PI,.0021]]},
 	id="zenit", title="Зенит", maker="Концерн Зенит", price=250,
 	description="Универсальная платформа для карьера. Штатный комплект уже установлен.",
 	mass=1200., reference_mass=1550., hull=100, radius=10, reach=19., handling=1.,

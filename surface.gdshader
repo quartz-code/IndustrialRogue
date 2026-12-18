@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_disabled;
+#include "res://assets/shaders/coat.gdshaderinc"
 uniform sampler2D grit : filter_linear_mipmap,repeat_enable;
 uniform vec4 paint : source_color = vec4(1.);
 uniform int finish = 0;
@@ -31,6 +32,11 @@ int family(vec3 c){
 void fragment(){
 	vec3 base = finish==0 ? COLOR.rgb : paint.rgb;
 	int f = family(base);
+	int zone = int(round((1.-COLOR.a)*8.));
+	if(design>=0 && zone>0){
+		base = enamel(zone,local,axis);
+		f = zone==4 ? 2 : 1;
+	}
 	vec2 uv = abs(axis.y) > .65 ? local.xz : (abs(axis.x)>.7 ? local.zy : local.xy);
 	float cloud = texture(grit,uv*.056).r;
 	float grain = detail>0 ? texture(grit,uv*.74).r : .5;

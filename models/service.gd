@@ -158,8 +158,10 @@ static func local_materials(root:Node3D) -> void:
 	var local:={}
 	for node:Node in root.find_children("*","MeshInstance3D",true,false):
 		var mat:Material=node.material_override
-		if not mat: continue
-		if not local.has(mat): local[mat]=mat.duplicate()
+		if not mat is ShaderMaterial or mat.shader!=preload("res://surface.gdshader"): continue
+		if not local.has(mat):
+			local[mat]=mat.duplicate()
+			local[mat].set_meta("local_coat",true)
 		node.material_override=local[mat]
 
 static func preview(art,root,profile,car:Dictionary) -> void:
@@ -174,3 +176,5 @@ static func preview(art,root,profile,car:Dictionary) -> void:
 		part.position=site.pos
 		part.rotation.y=site.yaw
 	local_materials(root)
+	preload("res://livery.gd").markings(art,root,model)
+	preload("res://livery.gd").apply(root,model,car.style)
