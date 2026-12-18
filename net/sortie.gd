@@ -271,8 +271,47 @@ func visuals(dt:float) -> void:
 	own.drive.view(dt,game.camera,game.prefs.values.shake)
 	game.Vehicle.instruments(game.camera,dt,own.drive.speed,float(r.hp)/r.max_hp,float(r.xp)/r.need,r.safe_drive>0,r.reloads[1]>r.durations[1]-.5,r.safe>r.immunity-.24)
 
-func init_battle() -> void: pass
+func init_battle() -> void:
+	last_frame=-1
+	snapshot_count=0
 func reset_battle() -> void: pass
 func key_pressed(key:int) -> void: pass
 func simulate(dt:float) -> void:
-	for d:Driver in crew.values(): d.move(dt)
+	tick+=1
+	for d:Driver in crew.values():
+		d.move(dt)
+		d.run.field_tick(dt,d.body)
+	if tick%3==0: broadcast()
+
+var snapshot_count:=0
+var max_payload:=0
+var last_frame:=-1
+func broadcast() -> void:
+	var r:=own.run
+	var f:=PackedFloat32Array([tick,r.seconds,r.xp,r.need,r.level,r.team_credits])
+	for d:Driver in crew.values(): f.append_array(d.pack())
+	snapshot_count+=1
+	max_payload=maxi(max_payload,f.size()*4)
+	send("frame",[uid,f])
+
+@rpc("authority","call_remote","unreliable_ordered",3)
+func frame(key:String,f:PackedFloat32Array) -> void:
+	if phase!=Phase.COMBAT or key!=uid or f.size()!=6+crew.size()*Driver.STRIDE or f[0]<=last_frame: return
+	for v in f:
+		if not is_finite(v) or absf(v)>1000000.: return
+	if f[1]<0 or f[1]>180 or f[3]<1 or f[4]<1: return
+	for i in range(6,f.size(),Driver.STRIDE):
+		if f[i+11]<0 or f[i+11]>4 or f[i+8]<1 or absf(f[i+2])>48 or absf(f[i+3])>48: return
+	last_frame=int(f[0])
+	snapshot_count+=1
+	var lag:=clampf(s.peer.get_peer(1).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)*.0005,0,.12)
+	for i in range(6,f.size(),Driver.STRIDE):
+		for d:Driver in crew.values():
+			if d.slot!=int(f[i]): continue
+			d.unpack(f,i,d==own,lag)
+			if d==own: ack=d.seq
+			d.run.seconds=f[1]
+			d.run.xp=int(f[2])
+			d.run.need=int(f[3])
+			d.run.level=int(f[4])
+			d.run.team_credits=int(f[5])

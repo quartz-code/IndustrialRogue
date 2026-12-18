@@ -125,3 +125,49 @@ func show_damage() -> void:
 	mat.albedo_color=Color("34333e")
 	mesh.material=mat
 	smoke.mesh=mesh
+
+const STRIDE:=28
+func pack() -> PackedFloat32Array:
+	var sys=run.systems
+	return PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,picking,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
+
+func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
+	seq=int(a[i+1])
+	destination=Vector3(a[i+2],0,a[i+3])
+	yaw=a[i+4]
+	gap=0.
+	if local:
+		# Compare at estimated delivery time. Preserve unacknowledged steering.
+		var ahead:=Vector3.FORWARD.rotated(Vector3.UP,yaw)*a[i+5]*lag
+		correction=destination+ahead-body.position
+		angle_error=angle_difference(body.rotation.y,yaw)
+		if correction.length()>4.:
+			body.position=destination
+			correction=Vector3.ZERO
+		drive.speed=lerpf(drive.speed,a[i+5],.32)
+	else:
+		drive.speed=a[i+5]
+		drive.steer=a[i+6]
+	run.hp=int(a[i+7])
+	run.max_hp=int(a[i+8])
+	var sys=run.systems
+	sys.energy=a[i+9]
+	sys.temperature=a[i+10]
+	sys.phase=int(a[i+11])
+	sys.field=a[i+12]>0
+	sys.turbo=a[i+13]>0
+	run.safe_drive=a[i+14]
+	run.reloads[0]=a[i+15]
+	run.reloads[1]=a[i+16]
+	run.surge=a[i+17]
+	run.suction=a[i+18]
+	run.safe=a[i+19]
+	if not run.offers.is_empty(): picking=a[i+20]
+	down=a[i+21]
+	progress=a[i+22]
+	run.kills=int(a[i+23])
+	run.threat=Vector3(a[i+24],0,a[i+25])
+	run.threat_range=a[i+26]
+	if a[i+27]>0:
+		left=true
+		body.hide()

@@ -74,6 +74,9 @@ func run() -> void:
 	await create_timer(.8).timeout
 	check(battle.own.distance>1,"moved")
 	await barrier("drive")
+	for d:Match.Driver in battle.crew.values():
+		check(d.body.position.z<19 and d.run.systems.spec.hull==battle.crew[1].run.max_hp+(25 if d.slot%2 else 0),"remote pose and engineering")
+	check(rank==0 or battle.ack>0,"input ack")
 	if rank==0: battle.return_home(true)
 	await wait_for(func(): return battle.phase==P.WORKSHOP,"home")
 	await barrier("back")
