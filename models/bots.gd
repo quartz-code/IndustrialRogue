@@ -127,3 +127,10 @@ func _animate(delta: float, d: float) -> void:
 		var angle := _phase * (1.0 if stun>0 else 5.0)
 		_rotors[0].rotation.y = angle
 		_rotors[1].rotation.y = -angle
+
+# Visual clock only. The client never advances AI or deals contact damage.
+func replica(delta:float, travel:float, distance:float) -> void:
+	_phase+=delta*(3.3 if heavy else 5.2)
+	_distance+=travel
+	_born=minf(1.,_born+delta*4)
+	_animate(delta,distance)

@@ -13,14 +13,15 @@ static func snapshot(p,cabin:=false) -> Dictionary:
 	var car:Dictionary=p.current
 	var style:=Coat.resolved(car.style,p.chassis)
 	style.decals=[]
-	return {id=car.id,model=car.model,title=car.title,style=style,hood=car.hood,
+	return {perks=p.globals.duplicate(),id=car.id,model=car.model,title=car.title,style=style,hood=car.hood,
 		mounted=p.resolve(car.mounted),held=p.catalog(p.held) if p.held>=0 else -1,cabin=cabin}
 
 static func code(v:Variant) -> bool:
 	return v is int and v>=-1 and v<Parts.INSTANCES.size()
 
 static func valid(c:Variant) -> bool:
-	if not c is Dictionary or c.size()!=8 or not c.get("id") is int or c.id<=0 or c.id>2147483647: return false
+	if not c is Dictionary or c.size()!=9 or not c.get("id") is int or c.id<=0 or c.id>2147483647: return false
+	if not c.get("perks") is Array or c.perks.size()!=2 or not c.perks[0] is bool or not c.perks[1] is bool: return false
 	if not c.get("model") is String or not Chassis.TYPES.has(c.model) or not title(c.get("title")): return false
 	if not c.get("hood") is bool or not c.get("cabin") is bool or not code(c.get("held")): return false
 	if not c.get("style") is Dictionary or c.style.size()!=7 or not c.style.get("decals") is Array or not c.style.decals.is_empty(): return false

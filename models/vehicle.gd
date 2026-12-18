@@ -22,28 +22,28 @@ static func mesh_node(art, parent: Node3D, model: Mesh, kind: String, mobile := 
 		art.surface(node, Color.WHITE, kind)
 	return node
 
-static func setup(art, root: Node3D, mobile := false, mounted:=Parts.BASE, layout:=Parts.MOUNTS, hinge:=Parts.HINGE) -> void:
+static func setup(art, root: Node3D, mobile := false, mounted:=Parts.BASE, layout:=Parts.MOUNTS, hinge:=Parts.HINGE, exterior:=false) -> void:
 	var pose: Node3D = art.group(root)
 	pose.name = "Suspension"
 	var chassis = art.model(pose,"rover")
-	mesh_node(art,pose,preload("res://assets/models/cab.res"),"rover",mobile)
+	mesh_node(art,pose,preload("res://assets/models/cab.res"),"rover",mobile and not exterior)
 	if mobile:
-		var lid := mesh_node(art,pose,preload("res://assets/models/hood.res"),"rover",true)
+		var lid := mesh_node(art,pose,preload("res://assets/models/hood.res"),"rover",not exterior)
 		lid.position=hinge
 	var wheels:=[]
 	for site:Dictionary in layout.values():
 		if not mobile or site.kind!="wheel" or mounted[site.key]<0: continue
 		var trail:bool=Parts.spec(mounted[site.key]).mesh=="trail"
 		var rim := preload("res://assets/models/trail.res") if trail else preload("res://assets/models/wheel.res")
-		var wheel := mesh_node(art,root,rim,"rover",mobile)
+		var wheel := mesh_node(art,root,rim,"rover",mobile and not exterior)
 		wheel.name = "Wheel%d"%wheels.size()
 		wheel.position = site.pos
 		wheel.rotation.y = site.yaw
 		wheels.append(site)
 	root.set_meta("axles",wheels)
-	if mobile:
+	if mobile and not exterior:
 		chassis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	if not mobile:
+	if not mobile or exterior:
 		art.sign3(pose,Vector3(0,.72,1.87),"ЗЕНИТ",IVORY,.0021)
 	root.set_meta("motion",Vector3.ZERO)
 
