@@ -238,6 +238,7 @@ func controls(dt:float) -> void:
 		for key in [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_E]:
 			if Input.is_physical_key_pressed(key): keys|=bit
 			bit<<=1
+		keys|=game.buttons()<<6
 		if override_keys>=0: keys=override_keys
 	else: keys=16
 	own.command=keys
@@ -248,15 +249,16 @@ func controls(dt:float) -> void:
 		input_seq+=1
 		last_keys=keys
 		sent_at=.05
-		steer.rpc_id(1,uid,input_seq,keys)
+		steer.rpc_id(1,uid,input_seq,keys,own.run.guns.look)
 	own.move(dt,true)
 
 @rpc("any_peer","call_remote","unreliable_ordered",2)
-func steer(key:String,seq:int,keys:int) -> void:
+func steer(key:String,seq:int,keys:int,aim:Vector2) -> void:
 	var id:=multiplayer.get_remote_sender_id()
 	if not host or phase!=Phase.COMBAT or key!=uid or not crew.has(id) or not s.allowed(id,"drive",60): return
 	var d:Driver=crew[id]
-	if seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>63: return
+	if seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>255 or not aim.is_finite() or absf(aim.x)>1.51 or absf(aim.y)>.71: return
+	d.run.guns.look=aim
 	d.seq=seq
 	d.command=keys
 	d.stale=0.
@@ -267,6 +269,7 @@ func visuals(dt:float) -> void:
 		if d.left: continue
 		if not host and d!=own: d.interpolate(dt)
 		d.model.generator.animate(d.body,dt,d.drive.speed,d.drive.steer)
+		d.run.guns.pose(d.body,dt)
 		d.show_damage()
 	var r:=own.run
 	game.hud.battle(r,own.body)
@@ -277,7 +280,9 @@ func visuals(dt:float) -> void:
 		var target:Node3D=crew[watching].body
 		game.camera.position=(target.position+target.basis.z*6.).clampf(-43.,43.)+Vector3.UP*4.
 		game.camera.look_at(target.position+Vector3.UP*.9-target.basis.z*3.)
-	else: own.drive.view(dt,game.camera,game.prefs.values.shake)
+	else:
+		own.drive.view(dt,game.camera,game.prefs.values.shake)
+		game.look_weapon()
 	game.Vehicle.instruments(game.camera,dt,own.drive.speed,float(r.hp)/r.max_hp,float(r.xp)/r.need,r.safe_drive>0,r.reloads[1]>r.durations[1]-.5,r.safe>r.immunity-.24)
 
 var snapshot_count:=0
@@ -323,6 +328,7 @@ var paused:=false
 var next_pick:=0
 
 func init_battle() -> void:
+	bursts.clear()
 	last_frame=-1
 	snapshot_count=0
 	displayed=0
@@ -352,6 +358,9 @@ func simulate(dt:float) -> void:
 	sim.step(dt)
 	if phase==Phase.COMBAT and tick%3==0:
 		broadcast()
+		if not bursts.is_empty():
+			send("salvo",[uid,bursts])
+			bursts=PackedFloat32Array()
 		replicas.sync(self)
 
 @rpc("authority","reliable")
@@ -384,6 +393,7 @@ func show_effect(key:String,kind:int,id:int,a:Vector3,b:Vector3) -> void:
 				game.sound.cue("damage",-12,"SFX")
 				own.drive.shock()
 		5: game.sound.cue("xp",-22)
+		6: game.detonate(a)
 
 func notice(id:int,text:String) -> void:
 	if id==0: send("note",[uid,text])
@@ -413,6 +423,7 @@ func key_pressed(key:int) -> void:
 	if not own.active():
 		if key in [KEY_TAB,KEY_SPACE]: watch_next()
 		return
+	if own.picking<=0 and game.weapon_key(key): return
 	if own.picking>0:
 		if key==KEY_R: pick(-1,own.run.generation)
 		elif key>=KEY_1 and key<=KEY_3: pick(key-KEY_1,own.run.generation)
@@ -572,7 +583,10 @@ func save_result() -> void:
 	if phase!=Phase.RESULTS: return
 	for row in summary.rows:
 		if row[0]!=me or not row[7]: continue
+		var previous:Dictionary=game.profile.automatic.duplicate()
+		game.profile.remember_modes(own.run.guns)
 		saved=game.profile.settle(uid,summary.win,row[1],row[6],summary.time,row[5],summary.plan)
+		if not saved: game.profile.automatic=previous
 		if saved:
 			if host: confirmed[1]=true
 			else: receipt.rpc_id(1,uid)
@@ -602,3 +616,29 @@ func show_results() -> void:
 	elif can_return(): h.button("В мастерскую",-351,206,337,leave_results)
 	else: h.button("Ждём экипаж" if host else "Ждём хоста",-351,206,337,func(): pass).disabled=true
 	h.button("Завершить сессию" if host else "Покинуть комнату",12,206,337,game.leave_session.emit)
+
+var bursts:=PackedFloat32Array()
+
+func fire_event(slot:int,a:Vector3,b:Vector3,id:int) -> void:
+	var d:Driver=crew[id]
+	game.fire_visual(slot,a,b,d.run,id==me)
+	bursts.append_array(PackedFloat32Array([d.slot,slot,a.x,a.y,a.z,b.x,b.y,b.z]))
+
+@rpc("authority","call_remote","unreliable_ordered",6)
+func salvo(key:String,data:PackedFloat32Array) -> void:
+	if key!=uid or phase!=Phase.COMBAT or data.size()>96 or data.size()%8: return
+	for val in data:
+		if not is_finite(val) or absf(val)>180: return
+	for i in range(0,data.size(),8):
+		var slot:=int(data[i+1])
+		if slot<0 or slot>2: return
+		for d:Driver in crew.values():
+			if d.slot==int(data[i]) and not d.left:
+				game.fire_visual(slot,Vector3(data[i+2],data[i+3],data[i+4]),Vector3(data[i+5],data[i+6],data[i+7]),d.run,d==own)
+
+@rpc("any_peer","reliable")
+func switch_mode(key:String,slot:int) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if not host or key!=uid or phase!=Phase.COMBAT or not crew.has(id) or not s.allowed(id,"switch",5): return
+	var d:Driver=crew[id]
+	if d.active() and d.picking<=0: d.run.guns.toggle(slot)

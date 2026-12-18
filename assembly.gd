@@ -123,7 +123,7 @@ func confirm(game) -> void:
 			game.hud.note("Запись недоступна. Сборка не изменена.")
 			return
 		game.lift.sync(profile,game.sound)
-		game.sound.at("seat" if Parts.spec(profile.catalog(serial)).kind=="wheel" else "latch",game.car.to_global(game.profile.mounts[index].pos))
+		game.sound.at({"gun":"mount","control":"chip","wheel":"seat"}.get(Parts.spec(profile.catalog(serial)).kind,"latch"),game.car.to_global(game.profile.mounts[index].pos))
 		game.hud.note(("Снято   /   " if taking else "Закреплено   /   ")+Parts.title(profile.catalog(serial)))
 		if not taking:
 			game.hud.workshop.flash()

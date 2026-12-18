@@ -13,14 +13,14 @@ static func snapshot(p,cabin:=false) -> Dictionary:
 	var car:Dictionary=p.current
 	var style:=Coat.resolved(car.style,p.chassis)
 	style.decals=[]
-	return {perks=p.globals.duplicate(),id=car.id,model=car.model,title=car.title,style=style,hood=car.hood,
+	return {modes=p.fire_modes(),perks=p.globals.duplicate(),id=car.id,model=car.model,title=car.title,style=style,hood=car.hood,
 		mounted=p.resolve(car.mounted),held=p.catalog(p.held) if p.held>=0 else -1,cabin=cabin}
 
 static func code(v:Variant) -> bool:
 	return v is int and v>=-1 and v<Parts.INSTANCES.size()
 
 static func valid(c:Variant) -> bool:
-	if not c is Dictionary or c.size()!=9 or not c.get("id") is int or c.id<=0 or c.id>2147483647: return false
+	if not c is Dictionary or c.size()!=10 or not c.get("modes") is int or c.modes<0 or c.modes>7 or not c.get("id") is int or c.id<=0 or c.id>2147483647: return false
 	if not c.get("perks") is Array or c.perks.size()!=2 or not c.perks[0] is bool or not c.perks[1] is bool: return false
 	if not c.get("model") is String or not Chassis.TYPES.has(c.model) or not title(c.get("title")): return false
 	if not c.get("hood") is bool or not c.get("cabin") is bool or not code(c.get("held")): return false
@@ -35,6 +35,7 @@ static func valid(c:Variant) -> bool:
 		var part:Variant=c.mounted.get(site.key)
 		if not code(part) or (part>=0 and not Chassis.accepts(site,part)): return false
 	for i in 3:
+		if c.modes&(1<<i) and c.mounted[Parts.CONTROLS[i]]<0: return false
 		if c.mounted[Parts.CONTROLS[i]]>=0 and c.mounted[Parts.GUNS[i]] not in [19,20,21]: return false
 	return not c.cabin or available(c)
 

@@ -62,7 +62,7 @@ static func storage(serial:int) -> int:
 static func shelf(serial:int) -> Vector3:
 	if serial<3:
 		return Vector3(-4.3,1.185,2-2*serial)
-	if serial>=18: return Vector3(-1.05+(serial-18)*1.04,1.14,-5.58)
+	if serial>=18: return Vector3(2.08-(serial-18)*1.04,1.14,5.58)
 	if serial in BENCH:
 		return Vector3(-4.3+(BENCH.find(serial)-3)*.77,1.185,-5.58)
 	return Vector3(5.52,.72+1.35*int(serial>=13),-5.62+1.31*((serial-9)%4))

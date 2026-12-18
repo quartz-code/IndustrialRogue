@@ -62,6 +62,7 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 		if site.kind=="aux": slots.append(code)
 		if code>=0 and site.side in ["back","roof","flank"]:
 			var part:=Service.component(art,body.get_node("Suspension"),code)
+			part.name=site.key
 			part.position=site.pos
 			part.rotation.y=site.yaw
 	Service.local_materials(body)
@@ -72,6 +73,7 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 		for mesh:GeometryInstance3D in body.find_children("*","GeometryInstance3D",true,false):
 			mesh.layers=2
 	drive.eye=model.eye
+	run.guns.configure(car.mounted,car.modes)
 	run.configure(Run.Engineering.calculate(car.mounted,[true,true,false,car.perks[0],car.perks[1]],model),slots)
 
 func active() -> bool:
@@ -129,12 +131,24 @@ func show_damage() -> void:
 	mesh.material=mat
 	smoke.mesh=mesh
 
-const STRIDE:=28
+const STRIDE:=41
 func pack() -> PackedFloat32Array:
 	var sys=run.systems
-	return PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,picking,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
+	var data:=PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,picking,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
+	for g in run.guns.stations: data.append_array(PackedFloat32Array([g.yaw,g.pitch,g.delay,g.status+8*int(g.auto)]))
+	data.append(run.guns.hit_time)
+	return data
 
 func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
+	for n in 3:
+		var g:=run.guns.stations[n]
+		var j:=i+28+4*n
+		g.yaw=a[j]
+		g.pitch=a[j+1]
+		g.delay=a[j+2]
+		g.status=int(a[j+3])&7
+		g.auto=a[j+3]>=8
+	run.guns.hit_time=a[i+40]
 	seq=int(a[i+1])
 	destination=Vector3(a[i+2],0,a[i+3])
 	yaw=a[i+4]

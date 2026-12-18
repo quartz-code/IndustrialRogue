@@ -1,7 +1,7 @@
 extends Node
 
 const CUES := ["shop","wind","engine","step","pickup","lock","ignition","throttle","brake",
-	"crash","damage","burst","pulse","xp","level","choose","menu","buy","success","evac","shield","wave","seat","lift_up","lift_down","hinge","latch"]
+	"crash","damage","burst","pulse","xp","level","choose","menu","buy","success","evac","shield","wave","seat","lift_up","lift_down","hinge","latch","hornet","hammer","blizzard","hail","detonate","selector","servo","mount","chip","cutoff"]
 var clips := {}
 var engine := AudioStreamPlayer.new()
 var room := AudioStreamPlayer.new()
@@ -54,7 +54,7 @@ func cue(id: String, db := -15.0, bus := "UI") -> void:
 		if not voice.playing:
 			voice.bus = bus
 			voice.stream = clips[id]
-			voice.volume_db = db
+			voice.volume_db = db+random.randf_range(-1.,.5)
 			voice.play()
 			return
 
@@ -64,7 +64,7 @@ func at(id: String, pos: Vector3, db := -13.0) -> void:
 			voice.global_position = pos+Vector3.UP*.8
 			voice.stream = clips[id]
 			voice.pitch_scale = random.randf_range(.91,1.08)
-			voice.volume_db = db
+			voice.volume_db = db+random.randf_range(-1.,.5)
 			voice.play()
 			return
 

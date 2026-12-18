@@ -287,3 +287,14 @@ func settle(key:String,win:bool,kills:int,amount:int,duration:float,meters:float
 	outings-=1
 	credits-=amount
 	return false
+
+func fire_modes() -> int:
+	var bits:=0
+	for i in 3:
+		if automatic.get(mounted[Parts.GUNS[i]],false): bits|=1<<i
+	return bits
+
+func remember_modes(guns) -> void:
+	for i in guns.stations.size():
+		var gun:int=mounted[Parts.GUNS[i]]
+		if controls.has(gun): automatic[gun]=guns.stations[i].auto

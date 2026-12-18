@@ -31,6 +31,7 @@ func _draw() -> void:
 		return
 	var g := Ink.new(self)
 	var mid := size.x*.5
+	if run.hp>0: weapons(g)
 	var hp := float(run.hp)/run.max_hp
 	var danger := hp<.3
 	var color := g.RED if danger else g.GOLD
@@ -98,3 +99,31 @@ func ability(g:Ink,x:float,y:float,id:int,buff:float,name_line:String) -> void:
 		var info := "%s  %d с"%[name_line,ceili(buff)] if buff>0 else "Защита включена"
 		g.text(12,-5,info,15,g.INK,194,g.LEFT,g.heavy)
 	draw_set_transform(Vector2.ZERO)
+
+func weapons(g:Ink) -> void:
+	var a:=run.guns
+	for i in a.stations.size():
+		var gun:=a.stations[i]
+		if gun.code<0: continue
+		var spec:=a.Parts.spec(gun.code)
+		var x:=size.x-281
+		var y:=83+i*32
+		var tint:=g.GOLD if a.selected==i else g.PALE
+		var state:String=a.STATUS[clampi(gun.status,0,6)]
+		if gun.delay>.01: state="%.1f с"%gun.delay
+		g.box(x,y,260,30,g.INK)
+		g.box(x,y,4,30,tint)
+		g.text(x+11,y+20,"%d  %s"%[i+1,spec.title.split(" ")[0]],16,tint,91,g.LEFT,g.heavy)
+		g.text(x+101,y+20,"АВТО" if gun.auto else "РУЧ",14,g.CYAN,48,g.LEFT,g.heavy)
+		g.text(x+147,y+20,state,14,g.MILK,105,g.RIGHT)
+		g.box(x+5,y+27,254*clampf(1.-gun.delay/spec.period,0,1),2,tint)
+		if a.selected!=i: continue
+		var c:=size*.5
+		var col:=g.RED if gun.status in [1,3,4,6] else (g.GOLD if gun.status==2 or gun.delay>0 else g.CYAN)
+		draw_circle(c,2.4,g.MILK)
+		var r:float=9.+spec.spread*108.
+		for j in 4:
+			draw_arc(c,r,j*PI*.5-.28,j*PI*.5+.28,7,col,2,true)
+			if a.hit_time>0:
+				var axis:=Vector2.ONE.rotated(j*PI*.5)
+				draw_line(c+axis*4,c+axis*9,g.MILK,2)

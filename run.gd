@@ -38,6 +38,7 @@ var xp := 0
 var need := 9
 var pending := 0
 var spawn_delay := 0.0
+var guns:=preload("res://arsenal.gd").new()
 var attack_delay := 0.0
 var spawned := 0
 var plan: Node3D
@@ -115,6 +116,7 @@ func configure(stats:Dictionary, slots:Array) -> void:
 	reach = stats.reach
 
 func setup(profile: Profile) -> void:
+	guns.configure(profile.resolve(profile.mounted),profile.fire_modes())
 	configure(profile.stats(profile.mounted),profile.slots)
 	supplies(profile.blueprint,profile.outings)
 
@@ -179,11 +181,12 @@ func gain(amount: int) -> void:
 		pending += 1
 		need += 2
 
-func strike(bot: Bot, origin: Vector3) -> void:
-	attack_delay = cooldown*(.5 if surge>0 else 1.0)
-	bot.hp -= power
+func strike(bot: Bot, origin: Vector3,amount:=-1) -> void:
+	if bot.hp<=0: return
+	if amount<0: attack_delay = cooldown*(.5 if surge>0 else 1.0)
+	bot.hp -= power if amount<0 else amount
 	bot.impact()
-	struck.emit(origin,bot.position)
+	if amount<0: struck.emit(origin,bot.position)
 	if bot.hp<=0:
 		kills += 1
 		if hp>0 and kills%5==0:
@@ -261,10 +264,8 @@ func tick(delta: float, player: Node3D) -> void:
 			threat_range = distance
 			nearest = bot
 			threat = bot.position
-	if nearest and attack_delay<=0 and threat_range <= reach:
-		strike(nearest,player.position)
-		if nearest.hp <= 0:
-			threat_range = INF
+	guns.step(delta,self,player)
+	if nearest and nearest.hp<=0: threat_range=INF
 	for i in range(drops.size()-1,-1,-1):
 		var drop := drops[i]
 		drop.rotate_y(delta*3)

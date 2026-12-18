@@ -97,14 +97,14 @@ static func bay(art,car:Node3D,layout:Dictionary=Parts.MOUNTS,hinge:=Parts.HINGE
 
 static func shelves(art,world:Node3D) -> void:
 	var b := MeshBuilder.new()
-	art.solid(world,Vector3(1,.54,-5.62),Vector3(5.12,1.08,1.06),art.INK)
-	b.plate(Vector3(1,1.1,-5.62),Vector3(5.12,.08,1.1),b.IRON)
-	b.plate(Vector3(1,1.57,-6.094),Vector3(5.12,1.21,.07),b.DARK)
-	art.sign3(world,Vector3(1,1.97,-6.04),"ВООРУЖЕНИЕ    /    СУО",art.WHITE,.004)
+	art.solid(world,Vector3(0,.54,5.62),Vector3(5.12,1.08,1.06),art.INK)
+	b.plate(Vector3(0,1.1,5.62),Vector3(5.12,.08,1.1),b.IRON)
+	b.plate(Vector3(0,1.57,6.094),Vector3(5.12,1.21,.07),b.DARK)
+	art.sign3(world,Vector3(0,1.97,6.04),"ВООРУЖЕНИЕ    /    СУО",art.WHITE,.004).rotation.y=PI
 	for code in range(18,23):
 		var x:=Parts.shelf(code).x
-		b.plate(Vector3(x,1.01,-5.06),Vector3(.994,.163,.055),b.TRIM)
-		b.plate(Vector3(x,.66,-5.08),Vector3(.93,.46,.046),b.RUST)
+		b.plate(Vector3(x,1.01,5.06),Vector3(.994,.163,.055),b.TRIM)
+		b.plate(Vector3(x,.66,5.08),Vector3(.93,.46,.046),b.RUST)
 	art.solid(world,Vector3(-4.3,.49,-5.64),Vector3(5.52,.98,1.06),art.INK)
 	b.plate(Vector3(-4.3,1,-5.62),Vector3(5.53,.1,1.1),b.IRON)
 	b.plate(Vector3(-4.3,1.57,-6.094),Vector3(5.53,1.21,.07),b.DARK)
@@ -129,7 +129,7 @@ static func shelves(art,world:Node3D) -> void:
 	Vehicle.mesh_node(art,world,b.bake(),"workshop")
 
 static func shelf_yaw(id:int) -> float:
-	if id>=18: return PI
+	if id>=18: return 0.
 	return PI/2 if id<3 else (PI if Parts.spec(id).kind=="wheel" else 0.)
 
 static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
@@ -152,14 +152,14 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			text+="  %d кр."%Parts.PRICE[Parts.spec(id).buy]
 		else:
 			text="В РУКАХ" if id==profile.catalog(held) else "НА МАШИНЕ"
-		var offset := Vector3(0,-.13,.565) if id>=18 else Vector3(0,-.045,.435)
+		var offset := Vector3(0,-.13,-.565) if id>=18 else Vector3(0,-.045,.435)
 		if id<3:
 			offset=Vector3(-.6,1.097,0)
 		if Parts.spec(id).kind=="wheel":
 			offset=Vector3(-.51,-.59,0)
 		var sign_node:Label3D = art.sign3(root,pos+offset,text,CYAN if present else art.WHITE,.0034 if id<3 else (.00104 if id in Parts.BENCH else .0011))
 		sign_node.double_sided=false
-		sign_node.rotation.y=PI/2 if id<3 else (-PI/2 if Parts.spec(id).kind=="wheel" else 0.)
+		sign_node.rotation.y=PI if id>=18 else PI/2 if id<3 else (-PI/2 if Parts.spec(id).kind=="wheel" else 0.)
 
 static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 	for index:int in profile.mounts:

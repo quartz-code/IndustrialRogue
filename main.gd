@@ -233,6 +233,12 @@ func resume(next: Mode) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
+	if mode==Mode.FIGHT and run and run.hp>0 and (not session or session.sortie.own.picking<=0):
+		if event is InputEventMouseMotion:
+			var v:Vector2=run.guns.look-event.relative*.0025*prefs.values.sensitivity
+			run.guns.look=v.clamp(Vector2(-1.5,-.7),Vector2(1.5,.7))
+		if not session and event is InputEventKey and event.pressed and not event.echo:
+			if weapon_key(event.physical_keycode if event.physical_keycode else event.keycode): return
 	if session and session.sortie.phase!=0:
 		if event is InputEventKey and event.pressed and not event.echo:
 			session.sortie.key_pressed(event.physical_keycode if event.physical_keycode else event.keycode)
@@ -457,6 +463,12 @@ func board() -> void:
 	shape.height = profile.chassis.body_height
 	hit.shape = shape
 	profile.chassis.generator.setup(art,actor,true,profile.resolve(profile.mounted),profile.mounts,profile.chassis.hinge)
+	for site:Dictionary in profile.mounts.values():
+		var code:=profile.catalog(profile.mounted[site.key])
+		if site.kind in ["gun","control"] and code>=0:
+			var part:=Service.component(art,actor.get_node("Suspension"),code)
+			part.name=site.key
+			part.position=site.pos
 	handling.reset(actor)
 	hud.transition()
 	art.cockpit(camera)
@@ -482,6 +494,7 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	if mode==Mode.FIGHT: distance+=actor.position.distance_to(start)
 	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
+	if mode==Mode.FIGHT: look_weapon()
 	profile.chassis.generator.animate(actor,delta,speed,handling.steer)
 	fx.tick(delta,actor,speed)
 	if mode == Mode.DRIVE:
@@ -500,6 +513,8 @@ func launch() -> void:
 	run = Run.new()
 	world.add_child(run)
 	run.setup(profile)
+	run.guns.shot.connect(fire_visual.bind(run,true))
+	run.guns.explosion.connect(detonate)
 	driving_stats=run.systems.spec
 	run.systems.notice.connect(hud.note)
 	fx = Fx.new()
@@ -525,7 +540,9 @@ func combat(delta: float) -> void:
 	if mode != Mode.FIGHT:
 		return
 	var searching := not run.found
+	run.guns.trigger=buttons()
 	run.tick(delta,actor)
+	run.guns.pose(actor,delta)
 	if searching and run.found:
 		hud.note("Чертёж получен    /    Сканер доступен после вылазки")
 	hud.battle(run,actor)
@@ -540,6 +557,7 @@ func finish(win: bool) -> void:
 	if mode != Mode.FIGHT:
 		return
 	var reward := run.kills*3
+	profile.remember_modes(run.guns)
 	profile.record(win,run.kills,reward,Run.LENGTH-run.seconds,distance)
 	profile.blueprint = profile.blueprint or run.found
 	var saved := profile.save()
@@ -629,3 +647,47 @@ func open_fleet() -> void:
 	var view:=preload("res://ui/fleet.gd").new()
 	hud.place(view,-640,-360,1280,720)
 	view.open(self)
+
+func buttons() -> int:
+	return int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))+2*int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+
+func look_weapon() -> void:
+	camera.rotation.y+=run.guns.look.x
+	camera.rotation.x+=run.guns.look.y
+
+func weapon_key(key:int) -> bool:
+	var a:=run.guns
+	if key>=KEY_1 and key<=KEY_3: a.selected=key-KEY_1
+	elif key==KEY_C: a.look=Vector2.ZERO
+	elif key==KEY_R:
+		var g:=a.stations[a.selected]
+		if not g.chip:
+			hud.note("Встроенная автоматика" if g.code==18 else "Требуется СУО МК-I")
+			return true
+		if session and not session.sortie.host: session.sortie.switch_mode.rpc_id(1,session.sortie.uid,a.selected)
+		else: a.toggle(a.selected)
+		sound.cue("selector")
+	else: return false
+	return true
+
+func fire_visual(i:int,a:Vector3,b:Vector3,r:Run,local:bool) -> void:
+	var g:=r.guns.stations[i]
+	if g.code<0: return
+	g.flash=.145 if g.code==19 else .053
+	sound.at(Parts.spec(g.code).mesh,a,-18)
+	if local and g.code in [19,21]:
+		if session: session.sortie.own.drive.shock()
+		else: handling.shock()
+	fx._burst(a,4,2.)
+	if g.code==21: fx.launch_rocket(a,b)
+	else:
+		fx.strike(a-Vector3.UP,b-Vector3.UP)
+		if g.code==20:
+			for n in 4: fx.strike(a-Vector3.UP,b-Vector3.UP+Vector3(randf_range(-1,1),randf_range(-1,1),0))
+
+func detonate(p:Vector3) -> void:
+	for m in fx.flames.duplicate():
+		if m.pos.distance_to(p)<5.: fx.flames.erase(m)
+	fx.blast(p-Vector3.UP)
+	fx._burst(p,18,8.)
+	sound.at("detonate",p)

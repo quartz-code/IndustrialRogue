@@ -162,3 +162,10 @@ func advance(delta:float, nearby:bool, protected_by_q:bool) -> void:
 		if phase==Phase.EMERGENCY:
 			net=minf(-EMERGENCY_COOLING,spec.heat*load*EMERGENCY_HEAT-spec.cooling)
 		_thermal_step(net*dt)
+
+func weapon_load(draw:float,heat:float) -> bool:
+	if draw>0 and (depleted or energy<draw): return false
+	energy=maxf(0.,energy-draw)
+	_thermal_step(heat)
+	_update_modules()
+	return true
