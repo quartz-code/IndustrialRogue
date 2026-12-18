@@ -69,4 +69,4 @@ func _draw() -> void:
 	for i in fields.size(): g.text(94,258+i*57,fields[i],19,g.MILK,218)
 	if app.message!="": g.text(92,611,app.message,20,g.CYAN,477,g.LEFT,g.heavy)
 	g.zenit(90,647,33,g.GOLD)
-	g.text(143,674,"ЗЕНИТ   /   СОВМЕСТНАЯ МАСТЕРСКАЯ     "+str(ProjectSettings.get_setting("application/config/version")),15,g.PALE,427,g.LEFT,g.heavy)
+	g.text(143,674,"ЗЕНИТ   /   СОВМЕСТНАЯ ВЫЛАЗКА     "+str(ProjectSettings.get_setting("application/config/version")),15,g.PALE,427,g.LEFT,g.heavy)

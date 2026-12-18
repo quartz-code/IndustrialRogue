@@ -113,9 +113,9 @@ func strike(origin: Vector3, end: Vector3) -> void:
 	_add(Kind.TRACE,center,Vector3.ZERO,Vector3(.096,.096,delta.length()),Color(1,.46,.12,.42),.095,frame)
 	_burst(end+Vector3.UP,4+Rendering.level,4.7)
 
-func ability(id: int, pos: Vector3) -> void:
+func ability(id: int, pos: Vector3, local:=true) -> void:
 	if id==0:
-		_shield = 3.0
+		if local: _shield = 3.0
 		_add(Kind.RING,pos+Vector3.UP*.22,Vector3.UP*.58,Vector3(3.2,2,3.2),SHIELD,.36)
 	else:
 		for i in 2:

@@ -9,6 +9,7 @@ var path:="user://profile.save"
 var blocked:=false
 var credits:=0
 var outings:=0
+var receipts:Dictionary={}
 var blueprint:=false
 var globals:=[false,false]
 var active:=1
@@ -156,7 +157,7 @@ func restore() -> bool:
 	var candidate:=new()
 	candidate.path=path
 	if not Codec.load_profile(candidate): return false
-	for key in ["credits","outings","blueprint","globals","active","cars","stock"]:
+	for key in ["credits","outings","blueprint","globals","active","cars","stock","receipts"]:
 		set(key,candidate.get(key))
 	held=-1
 	blocked=false
@@ -251,3 +252,20 @@ func record(win:bool,kills:int,reward:int,duration:float,distance:float) -> void
 	h.meters+=distance
 	outings+=1
 	credits+=reward
+
+# Receipt, balance and history are committed by the same atomic rename.
+func settle(key:String,win:bool,kills:int,amount:int,duration:float,meters:float,plan:bool) -> bool:
+	if receipts.has(key): return true
+	if blocked or key.length()!=32 or not key.is_valid_hex_number(): return false
+	var history:Dictionary=current.history.duplicate()
+	var known:=blueprint
+	receipts[key]=true
+	record(win,kills,amount,duration,meters)
+	blueprint=blueprint or plan
+	if save(): return true
+	receipts.erase(key)
+	current.history=history
+	blueprint=known
+	outings-=1
+	credits-=amount
+	return false

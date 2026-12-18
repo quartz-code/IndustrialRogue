@@ -32,6 +32,7 @@ var reach := 19.0
 var immunity := .95
 var safe := 0.0
 var kills := 0
+var team_credits := -1
 var level := 1
 var xp := 0
 var need := 9
@@ -103,9 +104,8 @@ func field_tick(delta: float, player: Node3D) -> void:
 		crate.queue_free()
 		cases[i] = null
 
-func setup(profile: Profile) -> void:
-	_slots.assign(profile.slots)
-	var stats:=profile.stats(profile.mounted)
+func configure(stats:Dictionary, slots:Array) -> void:
+	_slots.assign(slots)
 	systems=Engineering.new(stats)
 	durations=[stats.shield,stats.wave]
 	cooldown=stats.interval
@@ -113,10 +113,16 @@ func setup(profile: Profile) -> void:
 	hp = max_hp
 	radius = stats.radius
 	reach = stats.reach
-	if not profile.blueprint:
+
+func setup(profile: Profile) -> void:
+	configure(profile.stats(profile.mounted),profile.slots)
+	supplies(profile.blueprint,profile.outings)
+
+func supplies(has_plan:bool, outings:int) -> void:
+	if not has_plan:
 		plan = cache_at(3,Vector3(10,0,1))
 	var locations: Array[Vector3] = [Vector3(-16,0,5),Vector3(23,0,-22),Vector3(-22,0,-25)]
-	var start := profile.outings%3
+	var start := outings%3
 	for i in 3:
 		cases.append(cache_at(i,locations[(start+i)%3]))
 
@@ -142,7 +148,7 @@ func _spawn_point(player: Node3D) -> Vector3:
 			break
 	return best
 
-func spawn(player: Node3D) -> void:
+func spawn(player: Node3D, health_scale:=1.) -> void:
 	if bots.size() >= LIMIT:
 		return
 	var bot := Bot.new()
@@ -150,7 +156,8 @@ func spawn(player: Node3D) -> void:
 	var tier := int((LENGTH - seconds)/60.0)
 	var health := mini(Upgrades.POWER_CAP,24 + 6*tier) if heavy else 20 + 2*tier
 	add_child(bot)
-	bot.setup(art,heavy,health,spawned)
+	bot.setup(art,heavy,roundi(health*health_scale),spawned)
+	bot.set_meta("serial",spawned+1)
 	bot.position = _spawn_point(player)
 	var aim := player.position - bot.position
 	bot.rotation.y = atan2(aim.x,aim.z)
@@ -219,6 +226,12 @@ func _space_pack() -> void:
 	for bot in bots:
 		bot.separation = bot.separation.limit_length(3.0)
 
+func wave(point:Node3D, intensity:=1., health_scale:=1.) -> void:
+	var count := 1 if seconds>154 else (3 if seconds>65 else 5)
+	for i in count:
+		spawn(point,health_scale)
+	spawn_delay = (2.55 if count==1 else 4.5-(1-seconds/LENGTH)*1.5)/intensity
+
 func tick(delta: float, player: Node3D) -> void:
 	field_tick(delta,player)
 	if plan:
@@ -231,10 +244,7 @@ func tick(delta: float, player: Node3D) -> void:
 	spawn_delay -= delta
 	attack_delay -= delta
 	if spawn_delay<=0:
-		var count := 1 if seconds>154 else (3 if seconds>65 else 5)
-		for i in count:
-			spawn(player)
-		spawn_delay = 2.55 if count==1 else 4.5-(1-seconds/LENGTH)*1.5
+		wave(player)
 	_spread_delay -= delta
 	if _spread_delay<=0:
 		_space_pack()

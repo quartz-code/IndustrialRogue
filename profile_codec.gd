@@ -11,7 +11,7 @@ static func write(p) -> bool:
 	var file:=FileAccess.open(temp,FileAccess.WRITE)
 	if not file: return false
 	file.store_var({v=p.VERSION,credits=p.credits,outings=p.outings,blueprint=p.blueprint,
-		globals=p.globals,inventory=inventory,cars=p.cars.values(),active=p.active})
+		receipts=p.receipts.keys(),globals=p.globals,inventory=inventory,cars=p.cars.values(),active=p.active})
 	file.flush()
 	var ok:=file.get_error()==OK and file.get_position()<=MAX_BYTES
 	file.close()
@@ -32,6 +32,11 @@ static func load_profile(p) -> bool:
 	p.blueprint=data.blueprint
 	if data.v==p.VERSION:
 		if not read_fleet(p,data): return false
+		var ids:Variant=data.get("receipts",[])
+		if not ids is Array or ids.size()>p.outings: return false
+		for id in ids:
+			if not id is String or id.length()!=32 or not id.is_valid_hex_number() or p.receipts.has(id): return false
+			p.receipts[id]=true
 	elif not migrate(p,data): return false
 	if not validate(p): return false
 	if data.v==p.VERSION: return true

@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 
 engine = sys.argv[1]
+coop = "--coop" in sys.argv
+if coop: sys.argv.remove("--coop")
 capture = "--capture" in sys.argv
 out = Path(sys.argv[-1]).resolve() if capture else None
 work = Path(tempfile.mkdtemp(dir=".local-test", prefix="enet.")).resolve()
@@ -15,7 +17,13 @@ print(work, flush=True)
 if out:
     out.mkdir(parents=True, exist_ok=True)
 children = {}
-deadline = time.monotonic() + (650 if capture else 170)
+hops = []
+delayed = coop and "--delay" in sys.argv
+if delayed:
+    sys.argv.remove("--delay")
+    sys.dont_write_bytecode = True
+    from loopback_delay import Delay
+deadline = time.monotonic() + (650 if capture else (320 if coop else 170))
 
 
 def wait(condition):
@@ -39,8 +47,14 @@ def start(i, scenario="play"):
     if render and i==1:
         env["DISPLAY"]=os.environ["CLIENT_DISPLAY"]
     mode = ["--windowed", "--audio-driver", "Dummy", "--disable-render-loop"] if render else ["--headless"]
-    cmd = [engine, *mode, "--max-fps", str([60, 35, 48, 25][i % 4]), "--script",
-           str(Path("tests/network.gd").resolve()), "--", str(sync), str(i), str(size), str(port), scenario]
+    target = port
+    if delayed and scenario == "play" and i:
+        hop = Delay(port, i*50, i, 41+i)
+        hops.append(hop)
+        hop.start()
+        target = hop.port
+    cmd = [engine, *mode, "--max-fps", str(120 if coop else [60, 35, 48, 25][i % 4]), "--script",
+           str(Path("tests/coop.gd" if coop else "tests/network.gd").resolve()), "--", str(sync), str(i), str(size), str(target), scenario]
     if capture:
         cmd.append(str(out))
     with (folder / "test.log").open("w") as log:
@@ -60,7 +74,7 @@ try:
             port = sock.getsockname()[1]
         host = start(0)
         wait(lambda: (sync / "joined0").exists())
-        if size == 2 and not capture:
+        if size == 2 and not capture and not coop:
             for case in ["busy", "wrong", "invalid"]:
                 test = start(4, case)
                 wait(lambda: test.poll() == 0)
@@ -73,7 +87,16 @@ try:
         for rank in range(1, size):
             start(rank)
             wait(lambda: (sync / f"joined{rank}").exists())
-        if not capture:
+        if coop and not capture:
+            wait(lambda: (sync / "combat0").exists())
+            probe = start(4, "locked")
+            wait(lambda: probe.poll() == 0)
+            if size == 4:
+                wait(lambda: (sync / "stop0").exists())
+                host.kill()
+                host.wait()
+                del children["4-play-0"]
+        if not capture and not coop:
             test = start(4,"full")
             wait(lambda: test.poll() == 0)
             if size == 2:
@@ -82,17 +105,31 @@ try:
                 host.wait()
                 del children["2-play-0"]
         wait(lambda: all(p.poll() == 0 for p in children.values()))
-        if size == 2 and not capture:
+        if size == 2 and not capture and not coop:
             test = start(4,"absent")
             wait(lambda: test.poll() == 0)
+        if coop and not capture:
+            for i in range(size):
+                folder = work / f"{size}-play-{i}"
+                env = os.environ.copy()
+                for key in ["DATA", "CONFIG", "CACHE"]:
+                    env[f"XDG_{key}_HOME"] = str(folder / key)
+                result = subprocess.run([engine,"--headless","--script","tests/coop_reload.gd"],
+                                        env=env,timeout=15,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,check=True)
+                if "RELOAD, ROLLBACK, RETRY PASS" not in result.stdout or "ERROR" in result.stdout:
+                    raise RuntimeError(result.stdout)
+                print(f"Profile {i}: reload and retry passed")
         print(f"PASS {size} processes",flush=True)
     for path in work.glob("*/test.log"):
         data = path.read_text()
         if "-busy-" in path.parent.name:
             data = data.replace("ERROR: Couldn't create an ENet host.", "Expected occupied port", 1)
-        if "ERROR" in data or ("NETWORK PASS" not in data and path.parent.name not in ("2-play-0", "2-abrupt-4")):
+        killed = ({"4-play-0"} if coop else {"2-play-0", "2-abrupt-4"}) if not capture else set()
+        if "ERROR" in data or ("NETWORK PASS" not in data and path.parent.name not in killed):
             raise RuntimeError(str(path))
 finally:
+    for hop in hops:
+        hop.close()
     for proc in children.values():
         if proc.poll() is None:
             proc.kill()

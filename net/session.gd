@@ -1,11 +1,12 @@
 extends Node
 
 const Spec=preload("res://net/spec.gd")
-const VERSION:=400
-const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии"]
+const VERSION:=401
+const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии","Экипаж на вылазке. Дождитесь возвращения."]
 signal joined
 signal changed
 signal ended(reason:String)
+var sortie:=preload("res://net/sortie.gd").new()
 var peer:ENetMultiplayerPeer
 var members:Dictionary={}
 var local_id:=0
@@ -23,9 +24,14 @@ var connected_at:Dictionary={}
 var limits:Dictionary={}
 var sequence:=0
 var stopping:=false
+var closing_peers:Dictionary={}
 var timeout_ms:=9000
+var max_frame_ms:=0
+var previous_poll:=0
 
 func _ready() -> void:
+	sortie.name="Sortie"
+	add_child(sortie)
 	multiplayer.server_relay=false
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(fail.bind(0))
@@ -76,6 +82,11 @@ func _peer(id:int) -> void:
 
 func _process(_delta:float) -> void:
 	var now:=Time.get_ticks_msec()
+	if previous_poll:
+		var gap:=now-previous_poll
+		if gap>max_frame_ms and gap>=500: print("ENet frame gap ",gap," ms")
+		max_frame_ms=maxi(gap,max_frame_ms)
+	previous_poll=now
 	if stopping: return
 	if deadline and now>=deadline: fail(0); return
 	if resolver!=IP.RESOLVER_INVALID_ID:
@@ -93,6 +104,9 @@ func _process(_delta:float) -> void:
 
 func _lost() -> void:
 	fail(0 if deadline else 4)
+	# SceneMultiplayer clears the path cache immediately after this signal.
+	# Let its one-shot tree_exited handlers run before clear() tries to disconnect them.
+	if is_inside_tree(): get_parent().remove_child(self)
 
 func fail(code:int) -> void:
 	if stopping: return
@@ -104,15 +118,18 @@ func close() -> void:
 	if peer and peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
 		if local_id==1:
 			for id in members:
-				if id!=1: denied.rpc_id(id,5)
+				if id!=1:
+					closing_peers[id]=true
+					denied.rpc_id(id,5)
 		elif members.has(local_id): goodbye.rpc_id(1)
 		if peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED: peer.host.flush()
 
 func _exit_tree() -> void:
 	if resolver!=IP.RESOLVER_INVALID_ID: IP.erase_resolve_item(resolver)
-	if peer: peer.close()
+	if peer and peer.get_connection_status()!=MultiplayerPeer.CONNECTION_DISCONNECTED: peer.close()
 
 func _left(id:int) -> void:
+	closing_peers.erase(id)
 	if stopping: return
 	pending.erase(id)
 	connected_at.erase(id)
@@ -144,6 +161,7 @@ func hello(protocol:int,nick:String,car:Dictionary) -> void:
 	if local_id!=1 or refused.has(id) or not pending.has(id): return
 	var reason:=-1
 	if protocol!=VERSION: reason=2
+	elif sortie.phase!=0 or stopping: reason=7
 	elif members.size()>=capacity: reason=1
 	elif not Spec.title(nick,16) or not Spec.valid(car) or car.cabin or car.held!=-1: reason=6
 	if reason>=0:
@@ -224,6 +242,10 @@ func propose(seq:int,car:Dictionary,want:bool) -> void:
 
 func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
 	if not members.has(id) or stopping: return
+	# A final workshop edit may cross the host's preparation request.
+	if sortie.phase in [sortie.Phase.PREPARING,sortie.Phase.LOADING]:
+		sortie.return_home(true)
+	if sortie.phase!=sortie.Phase.WORKSHOP: return
 	var m:Dictionary=members[id]
 	if not allowed(id,"event",24) or seq!=m.rev+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
 		rejected+=1

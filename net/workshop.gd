@@ -184,7 +184,9 @@ func show_panel() -> void:
 	var local:Dictionary=session.members[session.local_id]
 	ready_button=h.button("Отменить готовность" if local.ready else "Готов",-495,204,290,ready_click)
 	ready_button.disabled=not Spec.available(local.car)
-	h.button("Tab   В мастерскую",-166,204,302,toggle)
+	if server and all_ready():
+		h.button("Начать вылазку",-166,204,302,session.sortie.start)
+	else: h.button("Tab   В мастерскую",-166,204,302,toggle)
 	h.button("Завершить сессию" if server else "Покинуть комнату",177,204,316,game.leave_session.emit)
 
 func copy_address() -> void:

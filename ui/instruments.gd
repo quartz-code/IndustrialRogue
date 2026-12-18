@@ -67,7 +67,7 @@ func _draw() -> void:
 	g.polygon([size.x-163,20,size.x-21,20,size.x-21,63,size.x-177,63],g.INK)
 	g.circle(size.x-142,41,12,g.GOLD,2,g.PAPER)
 	g.circle(size.x-142,41,5,g.INK)
-	g.text(size.x-123,48,"+%d КР."%(run.kills*3),18,g.MILK,90,g.LEFT,g.heavy)
+	g.text(size.x-123,48,"+%d КР."%(run.kills*3 if run.team_credits<0 else run.team_credits),18,g.MILK,90,g.LEFT,g.heavy)
 	ability(g,23,size.y-84,0,run.surge,"Маховик")
 	ability(g,size.x-247,size.y-84,1,run.suction,"Сборщик")
 	if bearing.length_squared()>.01:
