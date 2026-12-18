@@ -50,3 +50,9 @@
 
 - DEVELOPMENT.md описывает setup --lite/--full, локальный Xvfb, кэш и изоляцию. AGENTS.md и 13 skills в .agents/skills/ задают порядок работы. Для точечного прогона есть tools/run_tests.sh --only engineering.
 - На Debian 13 с Godot 4.7.2 прошли импорт, полный tools/run_tests.sh, 10 кадров --fleet на Mesa llvmpipe, Blender 4.3.2 → 12 GLB → 12 .res и отдельная генерация 27 WAV. Повторный setup проверен офлайн. Шаблоны desktop установлены, экспорт не запускался.
+
+## 0.3.4 • Vehicle Customization
+
+- Через E → G → Внешность доступны четыре цвета, шесть рисунков, номер и восемь схем. Черновик хранится в ui/customization.gd. Профиль v3 принимает изменения через set_style, общие параметры материалов задаёт livery.gd.
+- Генератор и процедурные сетки используют alpha цвета вершины для зон. Для новой модели см. chassis.gd, tools/blender/cook.gd и assets/shaders/coat.gdshaderinc. Сохранены точки монтажа и расчёты инженерной системы.
+- Полный tools/run_tests.sh прошёл, включая 50 проверок customization, две вылазки с разным оформлением и межпроцессную загрузку. 22 кадра tools/capture_screenshots.sh --customization и ограничения проверки описаны в REPORT_V0.3.4.md.
