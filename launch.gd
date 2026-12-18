@@ -106,6 +106,7 @@ func start_game() -> void:
 	game.leave_session.connect(leave.call_deferred)
 	add_child(game)
 	if net:
+		net.sortie.setup(net,game)
 		game.hud.note("Соединение установлено")
 		game.cooperative.toggle()
 

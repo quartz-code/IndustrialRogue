@@ -48,4 +48,4 @@ func _draw() -> void:
 			g.text(835,y+37,status,19,g.CYAN if m.ready else g.PALE,178,g.RIGHT,g.heavy)
 		if vacant: g.text(125,y+37,"Свободно" if i<s.capacity else "Закрыто",18,g.STEEL)
 	g.text(48,476,"Экипаж готов" if workshop.all_ready() else "Совместная мастерская",25,g.CYAN,970,g.LEFT,g.heavy)
-	g.text(48,504,"Задержка ENet до собеседника указана в мс. Боевые вылазки доступны в одиночной игре.",16,g.PALE)
+	g.text(48,504,"Tab   /   В мастерскую. Когда все готовы, хост может начать вылазку.",16,g.PALE)

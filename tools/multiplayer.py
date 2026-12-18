@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 
 engine = sys.argv[1]
+coop = "--coop" in sys.argv
+if coop: sys.argv.remove("--coop")
 capture = "--capture" in sys.argv
 out = Path(sys.argv[-1]).resolve() if capture else None
 work = Path(tempfile.mkdtemp(dir=".local-test", prefix="enet.")).resolve()
@@ -39,8 +41,8 @@ def start(i, scenario="play"):
     if render and i==1:
         env["DISPLAY"]=os.environ["CLIENT_DISPLAY"]
     mode = ["--windowed", "--audio-driver", "Dummy", "--disable-render-loop"] if render else ["--headless"]
-    cmd = [engine, *mode, "--max-fps", str([60, 35, 48, 25][i % 4]), "--script",
-           str(Path("tests/network.gd").resolve()), "--", str(sync), str(i), str(size), str(port), scenario]
+    cmd = [engine, *mode, "--max-fps", str(120 if coop else [60, 35, 48, 25][i % 4]), "--script",
+           str(Path("tests/coop.gd" if coop else "tests/network.gd").resolve()), "--", str(sync), str(i), str(size), str(port), scenario]
     if capture:
         cmd.append(str(out))
     with (folder / "test.log").open("w") as log:
@@ -60,7 +62,7 @@ try:
             port = sock.getsockname()[1]
         host = start(0)
         wait(lambda: (sync / "joined0").exists())
-        if size == 2 and not capture:
+        if size == 2 and not capture and not coop:
             for case in ["busy", "wrong", "invalid"]:
                 test = start(4, case)
                 wait(lambda: test.poll() == 0)
@@ -73,7 +75,7 @@ try:
         for rank in range(1, size):
             start(rank)
             wait(lambda: (sync / f"joined{rank}").exists())
-        if not capture:
+        if not capture and not coop:
             test = start(4,"full")
             wait(lambda: test.poll() == 0)
             if size == 2:
@@ -82,7 +84,7 @@ try:
                 host.wait()
                 del children["2-play-0"]
         wait(lambda: all(p.poll() == 0 for p in children.values()))
-        if size == 2 and not capture:
+        if size == 2 and not capture and not coop:
             test = start(4,"absent")
             wait(lambda: test.poll() == 0)
         print(f"PASS {size} processes",flush=True)
@@ -90,7 +92,7 @@ try:
         data = path.read_text()
         if "-busy-" in path.parent.name:
             data = data.replace("ERROR: Couldn't create an ENet host.", "Expected occupied port", 1)
-        if "ERROR" in data or ("NETWORK PASS" not in data and path.parent.name not in ("2-play-0", "2-abrupt-4")):
+        if "ERROR" in data or ("NETWORK PASS" not in data and (coop or path.parent.name not in ("2-play-0", "2-abrupt-4"))):
             raise RuntimeError(str(path))
 finally:
     for proc in children.values():

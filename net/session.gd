@@ -1,11 +1,12 @@
 extends Node
 
 const Spec=preload("res://net/spec.gd")
-const VERSION:=400
-const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии"]
+const VERSION:=401
+const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии","Экипаж на вылазке. Дождитесь возвращения."]
 signal joined
 signal changed
 signal ended(reason:String)
+var sortie:=preload("res://net/sortie.gd").new()
 var peer:ENetMultiplayerPeer
 var members:Dictionary={}
 var local_id:=0
@@ -27,6 +28,8 @@ var closing_peers:Dictionary={}
 var timeout_ms:=9000
 
 func _ready() -> void:
+	sortie.name="Sortie"
+	add_child(sortie)
 	multiplayer.server_relay=false
 	multiplayer.connected_to_server.connect(_connected)
 	multiplayer.connection_failed.connect(fail.bind(0))
@@ -151,6 +154,7 @@ func hello(protocol:int,nick:String,car:Dictionary) -> void:
 	if local_id!=1 or refused.has(id) or not pending.has(id): return
 	var reason:=-1
 	if protocol!=VERSION: reason=2
+	elif sortie.phase!=0 or stopping: reason=7
 	elif members.size()>=capacity: reason=1
 	elif not Spec.title(nick,16) or not Spec.valid(car) or car.cabin or car.held!=-1: reason=6
 	if reason>=0:
@@ -231,6 +235,7 @@ func propose(seq:int,car:Dictionary,want:bool) -> void:
 
 func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
 	if not members.has(id) or stopping: return
+	if sortie.phase!=0: return
 	var m:Dictionary=members[id]
 	if not allowed(id,"event",24) or seq!=m.rev+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
 		rejected+=1

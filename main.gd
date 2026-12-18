@@ -233,6 +233,10 @@ func resume(next: Mode) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
+	if session and session.sortie.phase!=0:
+		if event is InputEventKey and event.pressed and not event.echo:
+			session.sortie.key_pressed(event.physical_keycode if event.physical_keycode else event.keycode)
+		return
 	if event is InputEventMouseMotion and mode == Mode.SHOP:
 		assembly.swing += event.relative*.00032
 		actor.rotate_y(-event.relative.x*.0025*prefs.values.sensitivity)
@@ -304,6 +308,7 @@ func inspection_height() -> float:
 	return 1.64 + (.38+car.position.y)*(1.-smoothstep(.72,1.56,x))*(1.-smoothstep(.22,1.02,z)) if profile.hood_open else 1.64
 
 func _physics_process(delta: float) -> void:
+	if session and session.sortie.phase!=0: return
 	if mode == Mode.SHOP:
 		var walk := Vector3(axis(KEY_D,KEY_A),0,axis(KEY_S,KEY_W)).normalized()
 		actor.velocity = actor.basis*walk*4.8

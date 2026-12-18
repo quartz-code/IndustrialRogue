@@ -1,0 +1,278 @@
+extends Node
+
+const Spec=preload("res://net/spec.gd")
+const Driver=preload("res://net/driver.gd")
+const Run=Driver.Run
+enum Phase { WORKSHOP, PREPARING, LOADING, COUNTDOWN, COMBAT, RESULTS, RETURNING }
+var phase:=Phase.WORKSHOP
+var uid:=""
+var s
+var game
+var host:=false
+var me:int
+var deadline:=0
+var loaded:Dictionary={}
+var crew:Dictionary={}
+var own:Driver
+var countdown:=0.
+var arena:Node3D
+var epoch:=0
+var elapsed:=0.
+var tick:=0
+var input_seq:=0
+var ack:=0
+var last_keys:=-1
+var sent_at:=0.
+var override_keys:=-1
+var error:=""
+var saved:=false
+var summary:Dictionary={}
+var confirmed:Dictionary={}
+var watching:=0
+var overlay:Control
+
+func setup(session,owner_game) -> void:
+	s=session
+	game=owner_game
+	me=s.local_id
+	host=me==1
+	s.changed.connect(roster_changed)
+
+func roster_changed() -> void:
+	if not host or phase==Phase.WORKSHOP: return
+	if phase in [Phase.PREPARING,Phase.LOADING,Phase.COUNTDOWN]:
+		if s.members.size()!=expected: return_home(true)
+		return
+	for d:Driver in crew.values():
+		if not s.members.has(d.id) and not d.left:
+			d.left=true
+			d.body.hide()
+			d.command=0
+			d.picking=0.
+			d.run.offers.clear()
+			d.run.pending=0
+			send("departed",[uid,d.id])
+
+func send(method:String,args:Array) -> void:
+	if not host or s.stopping: return
+	for id in s.members:
+		if id!=1: callv("rpc_id",[id,method]+args)
+
+@rpc("authority","reliable")
+func departed(key:String,id:int) -> void:
+	if key==uid and crew.has(id):
+		crew[id].left=true
+		crew[id].body.hide()
+
+var expected:=0
+func start() -> void:
+	if not host or phase!=Phase.WORKSHOP or not game.cooperative.all_ready(): return
+	for member:Dictionary in s.members.values():
+		if member.busy or not Spec.available(member.car): return
+	expected=s.members.size()
+	var key:=Crypto.new().generate_random_bytes(16).hex_encode()
+	send("prepare",[key])
+	prepare(key)
+
+@rpc("authority","reliable")
+func prepare(key:String) -> void:
+	if phase!=Phase.WORKSHOP or key.length()!=32 or not key.is_valid_hex_number(): return
+	var w=game.cooperative
+	var m:Dictionary=s.members[me]
+	var allowed:bool=m.ready and m.rev==s.sequence and m.car==Spec.snapshot(game.profile,w.cabin) and not game.assembly.busy() and not game.hood_busy and not game.lift.busy() and game.mode in [game.Mode.LOBBY,game.Mode.SHOP,game.Mode.SEATED]
+	if not allowed:
+		if host: return_home(true)
+		else: loaded_peer.rpc_id(1,key,false)
+		return
+	uid=key
+	phase=Phase.PREPARING
+	deadline=Time.get_ticks_msec()+15000
+	loaded.clear()
+	confirmed.clear()
+	summary.clear()
+	saved=false
+	input_seq=0
+	ack=0
+	elapsed=0.
+	tick=0
+	last_keys=-1
+	sent_at=0.
+	w.set_process(false)
+	w.banner.hide()
+	game.hud.menu("ПОДГОТОВКА   /   ЭКИПАЖ В СБОРЕ")
+	game.mode=game.Mode.LOBBY
+	print("COOP preparing ",me)
+	build.call_deferred(key)
+
+func build(key:String) -> void:
+	if phase!=Phase.PREPARING or uid!=key or s.stopping: return
+	phase=Phase.LOADING
+	game.cooperative.banner.queue_free()
+	game.cooperative.free()
+	game.cooperative=null
+	game.clear_world()
+	game.hud.menu("ЗАГРУЗКА   /   ПРОМЫШЛЕННЫЙ СЕКТОР")
+	game.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	game.sun.directional_shadow_max_distance=68
+	game.sun.light_color=Color.WHITE
+	game.sun.light_energy=.54
+	arena=game.world
+	game.art.arena(arena)
+	await get_tree().process_frame
+	if phase!=Phase.LOADING or uid!=key or s.stopping: return
+	for id in s.members:
+		var d:=Driver.new()
+		d.setup(arena,id,s.members[id],id==me)
+		crew[id]=d
+	own=crew[me]
+	game.actor=own.body
+	game.run=own.run
+	game.handling=own.drive
+	game.camera=Camera3D.new()
+	game.actor.add_child(game.camera)
+	game.camera.fov=game.prefs.values.fov
+	game.camera.position=own.drive.eye
+	game.art.cockpit(game.camera)
+	Spec.Coat.apply(game.camera,own.model,own.paint)
+	game.fx=game.Fx.new()
+	arena.add_child(game.fx)
+	game.sound.start()
+	game.hud.menu("СВЯЗЬ   /   ОЖИДАНИЕ СОЮЗНИКОВ")
+	init_battle()
+	if host: acknowledge(1,true)
+	else: loaded_peer.rpc_id(1,key,true)
+
+@rpc("any_peer","reliable")
+func loaded_peer(key:String,ok:bool) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if host and uid==key and s.allowed(id,"load",4): acknowledge(id,ok)
+
+func acknowledge(id:int,ok:bool) -> void:
+	if phase not in [Phase.PREPARING,Phase.LOADING]: return
+	if not ok:
+		return_home(true)
+		return
+	loaded[id]=true
+	if loaded.size()==expected:
+		send("launch_count",[uid])
+		launch_count(uid)
+
+@rpc("authority","reliable")
+func launch_count(key:String) -> void:
+	if uid!=key or phase!=Phase.LOADING or not own: return
+	phase=Phase.COUNTDOWN
+	countdown=3.
+	game.resume(game.Mode.FIGHT)
+	print("COOP countdown ",crew.size())
+
+func return_home(failed:=false) -> void:
+	if not host: return
+	send("home",[uid,failed])
+	home(uid,failed)
+
+@rpc("authority","reliable")
+func home(key:String,failed:bool) -> void:
+	if not failed and (uid!=key or phase!=Phase.RESULTS): return
+	phase=Phase.RETURNING
+	if overlay: overlay.free()
+	game.hud.menu("")
+	game.hud.hide_battle()
+	game.run=null
+	crew.clear()
+	own=null
+	arena=null
+	watching=0
+	reset_battle()
+	for m:Dictionary in s.members.values():
+		m.ready=false
+		m.busy=false
+		m.car.cabin=false
+		m.pos=Vector3(2.44,0,4.35)
+		m.velocity=Vector3.ZERO
+		m.look=Vector2(.568,-.113)
+	s.last_pose.clear()
+	phase=Phase.WORKSHOP
+	if not game.cooperative:
+		game.garage()
+		game.cooperative.toggle()
+	else:
+		game.cooperative.set_process(true)
+		game.cooperative.sync()
+		game.cooperative.cabin=false
+		game.resume(game.Mode.SHOP)
+		game.cooperative.panel=false
+	if failed: game.hud.note("Выезд отменён   /   Проверьте готовность и соединение")
+	print("COOP workshop ",me)
+
+func _physics_process(dt:float) -> void:
+	if not s or s.stopping or phase==Phase.WORKSHOP: return
+	if phase in [Phase.PREPARING,Phase.LOADING]:
+		if host and Time.get_ticks_msec()>deadline: return_home(true)
+		return
+	if phase==Phase.COUNTDOWN:
+		countdown=maxf(0.,countdown-dt)
+		if host and countdown<=0:
+			send("go",[uid])
+			go(uid)
+	elif phase==Phase.COMBAT:
+		controls(dt)
+		if host: simulate(dt)
+		if phase!=Phase.COMBAT: return
+		visuals(dt)
+	if overlay: overlay.queue_redraw()
+
+@rpc("authority","reliable")
+func go(key:String) -> void:
+	if key!=uid or phase!=Phase.COUNTDOWN: return
+	phase=Phase.COMBAT
+	countdown=0.
+	print("COOP combat ",me)
+
+func controls(dt:float) -> void:
+	var keys:=0
+	if game.mode==game.Mode.FIGHT and own.active() and own.picking<=0:
+		var bit:=1
+		for key in [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_E]:
+			if Input.is_physical_key_pressed(key): keys|=bit
+			bit<<=1
+		if override_keys>=0: keys=override_keys
+	else: keys=16
+	own.command=keys
+	own.stale=0.
+	if host: return
+	sent_at-=dt
+	if keys!=last_keys or sent_at<=0:
+		input_seq+=1
+		last_keys=keys
+		sent_at=.05
+		steer.rpc_id(1,uid,input_seq,keys)
+	own.move(dt,true)
+
+@rpc("any_peer","call_remote","unreliable_ordered",2)
+func steer(key:String,seq:int,keys:int) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if not host or phase!=Phase.COMBAT or key!=uid or not crew.has(id) or not s.allowed(id,"drive",60): return
+	var d:Driver=crew[id]
+	if seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>63: return
+	d.seq=seq
+	d.command=keys
+	d.stale=0.
+
+func visuals(dt:float) -> void:
+	for d:Driver in crew.values():
+		if d.left: continue
+		if not host and d!=own: d.interpolate(dt)
+		d.model.generator.animate(d.body,dt,d.drive.speed,d.drive.steer)
+		d.show_damage()
+	var r:=own.run
+	game.hud.battle(r,own.body)
+	game.sound.drive(dt,own.drive.speed,own.command&16!=0,own.drive.bump)
+	game.fx.tick(dt,own.body,own.drive.speed)
+	own.drive.view(dt,game.camera,game.prefs.values.shake)
+	game.Vehicle.instruments(game.camera,dt,own.drive.speed,float(r.hp)/r.max_hp,float(r.xp)/r.need,r.safe_drive>0,r.reloads[1]>r.durations[1]-.5,r.safe>r.immunity-.24)
+
+func init_battle() -> void: pass
+func reset_battle() -> void: pass
+func key_pressed(key:int) -> void: pass
+func simulate(dt:float) -> void:
+	for d:Driver in crew.values(): d.move(dt)
