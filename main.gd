@@ -22,6 +22,7 @@ var profile := Profile.new()
 var hud := Hud.new()
 var world: Node3D
 var actor: CharacterBody3D
+var gate_view:={look=Vector2.ZERO,boom=0.}
 var view:=preload("res://driving_view.gd").new()
 var camera: Camera3D
 const Lift = preload("res://models/lift.gd")
@@ -234,15 +235,20 @@ func resume(next: Mode) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
-	if mode==Mode.FIGHT and run and run.hp>0 and (not session or session.sortie.own.picking<=0):
+	if mode==Mode.DRIVE or (mode==Mode.FIGHT and run and run.hp>0 and (not session or session.sortie.own.picking<=0)):
+		var aim:Variant=gate_view if mode==Mode.DRIVE else run.guns
 		if event is InputEventMouseMotion:
-			var v:Vector2=run.guns.look-event.relative*.0025*prefs.values.sensitivity
-			run.guns.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
+			var v:Vector2=aim.look-event.relative*.0025*prefs.values.sensitivity
+			aim.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
 		if event is InputEventMouseButton and event.pressed and view.outside and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			view.distance=clampf(view.distance+(-.75 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .75),5.,12.)
 			view.save()
 		if not session and event is InputEventKey and event.pressed and not event.echo:
-			if weapon_key(event.physical_keycode if event.physical_keycode else event.keycode): return
+			var key:int=event.physical_keycode if event.physical_keycode else event.keycode
+			if mode==Mode.DRIVE:
+				if key==KEY_V: view.toggle(aim)
+				if key==KEY_C: view.center(aim)
+			elif weapon_key(key): return
 	if session and session.sortie.phase!=0:
 		if event is InputEventKey and event.pressed and not event.echo:
 			session.sortie.key_pressed(event.physical_keycode if event.physical_keycode else event.keycode)
@@ -494,8 +500,10 @@ func board() -> void:
 	world.add_child(fx)
 	speed = 0
 	resume(Mode.DRIVE)
+	view.center(gate_view)
+	view.update(0.,actor,camera,gate_view)
 	hud.status.text = "Z  /  07     •     %.1f м/с     •     корпус %d"%[driving_stats.cruise,driving_stats.hull]
-	hud.hint.text = "W S   ход   •   A D   руль   •   Пробел   тормоз"
+	hud.hint.text = "W S   ход   •   A D   руль   •   Пробел   ручник   •   V   вид"
 
 func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	var limit:float=driving_stats.cruise
@@ -511,7 +519,7 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	if mode==Mode.FIGHT: distance+=actor.position.distance_to(start)
 	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
-	if mode==Mode.FIGHT: view.update(delta,actor,camera,run.guns)
+	view.update(delta,actor,camera,run.guns if mode==Mode.FIGHT else gate_view)
 	profile.chassis.generator.animate(actor,delta,speed,handling.steer)
 	fx.tick(delta,actor,speed)
 	if mode == Mode.DRIVE:

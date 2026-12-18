@@ -70,6 +70,26 @@ try:
  time.sleep(1)
  click(host,624,585)
  wait_both('COOP combat',20)
+ # Only the client changes view. Both drivers reverse, turn and apply the handbrake.
+ drive(client,'v',True)
+ time.sleep(.1)
+ drive(client,'v',False)
+ for instance in [host,client]:
+  drive(instance,'s',True)
+  drive(instance,'d',True)
+ time.sleep(.45)
+ for instance in [host,client]:
+  drive(instance,'s',False)
+  drive(instance,' ',True)
+ time.sleep(.24)
+ for instance in [host,client]:
+  drive(instance,' ',False)
+  drive(instance,'d',False)
+ for name in ['Host','Client']:
+  path=root/name/'DATA/godot/app_userdata/Night - Концерн Зенит/driving.cfg'
+  if name=='Host': assert not path.exists()
+  else: assert 'outside=false' in path.read_text()
+ print('Independent V and original user directory verified',flush=True)
  for instance in [host,client]:
   drive(instance,'w',True)
   drive(instance,'a',True)

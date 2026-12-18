@@ -1,6 +1,6 @@
 # Разработка IndustrialRogue
 
-Версия v0.4.2, основная ветка main, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
+Версия v0.4.2.1, основная ветка main, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
 
 ## Codex Cloud
 
@@ -106,8 +106,10 @@ Godot распространяется по MIT, уведомления и ст�
 
 ## Арсенал v0.4.2
 
-- `tools/run_tests.sh --only arsenal` проверяет профиль v3 → v4, физический монтаж, ошибки записи и боевые расчёты. Сценарий входит в общий набор. Сетевые тесты используют протокол 402.
+- `tools/run_tests.sh --only arsenal` проверяет профиль v3 → v4, физический монтаж, ошибки записи и боевые расчёты. Сценарий входит в общий набор. Сетевые тесты используют протокол 421.
 - `tools/build_arsenal.sh` запускает Blender и cook.gd. Проверьте выведенные границы, число треугольников и перенесите семь ресурсов .res из созданного каталога в assets/models. Команда `python3 tools/generators/arsenal.py` обновляет десять отдельных WAV.
 - `tools/capture_screenshots.sh --arsenal` сохраняет кадры в .local-test/shots-v042. Для одного локального прохода задайте IR_SOLO_ONLY=1. После проверки перенесите PNG в docs/v0.4.2.
 - После сборки распакуйте оба ZIP. Запустите `tools/test_arsenal_pack.sh путь/IndustrialRogue.pck` для каждого. Godot Standard загрузит упакованные ресурсы и выполнит внешний сценарий. Затем проверьте два процесса настоящего Linux-экспорта через tools/test_linux_export.py.
 - В профиле v4 controls связывает серийные номера оружия и СУО, automatic хранит выбранные режимы. Связь проверяется при чтении и при перестановке. До успешной проверки старого профиля и создания резервной копии исходный файл не заменяется.
+
+Для управления используйте `tools/run_tests.sh --only driving` и `tools/capture_screenshots.sh --driving`. Заголовок IndustrialRogue задаётся в launch.gd. Сохраните config/name для совместимости пути профиля.

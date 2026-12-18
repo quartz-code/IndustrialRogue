@@ -163,6 +163,7 @@ func run() -> void:
 		await wait_for(func(): return r.pending==0,"automatic choice")
 		check(t-r.seconds>7 and r.ranks.max()==1,"combat continues")
 	await barrier("upgrades")
+	if rank==0: battle.key_pressed(KEY_F)
 	if count==4 and rank==0:
 		for d:Match.Driver in battle.crew.values():
 			print("WEAPONS ",d.slot," shots=",d.run.guns.shots," damage=",d.run.guns.damage)
@@ -201,18 +202,30 @@ func run() -> void:
 		Engine.physics_ticks_per_second=240
 		Engine.max_physics_steps_per_frame=32
 	# Drive the surviving car around the perimeter and choose repair or offensive upgrades.
-	var next_corner:=0
-	var corners:=[Vector3(-25,0,24),Vector3(-25,0,-24),Vector3(25,0,-24),Vector3(25,0,24)]
 	var limit:=Time.get_ticks_msec()+120000
 	while battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
 		if rank==0:
 			var body:=battle.own.body
-			var v:Vector3=corners[next_corner]-body.position
-			if v.length()<15: next_corner=(next_corner+1)%4
-			var a:=angle_difference(body.rotation.y,atan2(-v.x,-v.z))
-			battle.override_keys=1|(4 if a>.08 else (8 if a<-.08 else 0))
-			if (r.hp<50 or r.threat_range<3.) and r.reloads[0]<=0: battle.key_pressed(KEY_Q)
-			if (r.threat_range<4 or battle.field.bots.size()>4) and r.reloads[1]<=0: battle.key_pressed(KEY_F)
+			# Follow a wide arc and predict clearance along three possible steering paths.
+			var radial:=body.position.normalized()
+			var goal:=radial.rotated(Vector3.UP,-.48)*32.-body.position
+			var a:=angle_difference(body.rotation.y,atan2(-goal.x,-goal.z))
+			var best:=-INF
+			var command:=1
+			for turn:int in [0,-1,1]:
+				var score:=-absf(a-turn*.68)
+				for bot in battle.field.bots:
+					var v:=body.to_local(bot.position)
+					if v.z>0 or v.length_squared()>400: continue
+					for j in range(1,6):
+						var path:=Vector3.FORWARD.rotated(Vector3.UP,turn*.13*j)*3.*j
+						score-=maxf(0.,5.5-v.distance_to(path))*(1.3-j*.14)
+				if score>best:
+					best=score
+					command=1|(4 if turn>0 else (8 if turn<0 else 0))
+			battle.override_keys=command
+			if r.threat_range<6. and r.reloads[0]<=0 and r.reloads[1]>0: battle.key_pressed(KEY_Q)
+			if r.threat_range<9. and r.reloads[1]<=0: battle.key_pressed(KEY_F)
 			if r.offers.size()==3:
 				var chosen:=0
 				for option in [6,0,1,3,7,5,4]:
