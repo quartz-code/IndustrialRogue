@@ -36,7 +36,8 @@ jobs:
           tools/build_desktop.sh
           cd .local-test/desktop.*
           sha256sum -c SHA256SUMS.txt
-          unzip -q *-Linux-*.zip
+          unzip -q *-Linux-*.zip -d unpacked
+          cd unpacked
           test -x *-Linux-*/IndustrialRogue.x86_64
           timeout 45 *-Linux-*/IndustrialRogue.x86_64 --headless --quit-after 10
       - name: Upload to the existing draft only
