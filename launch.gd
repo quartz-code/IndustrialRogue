@@ -121,6 +121,9 @@ func leave(note:="") -> void:
 		game.queue_free()
 		game=null
 	if net:
+		# Let Godot evict the RPC path on tree_exited before clearing its cache.
+		remove_child(net)
+		multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
 		net.queue_free()
 		net=null
 	profile=null

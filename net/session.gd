@@ -108,9 +108,7 @@ func close() -> void:
 
 func _exit_tree() -> void:
 	if resolver!=IP.RESOLVER_INVALID_ID: IP.erase_resolve_item(resolver)
-	if peer:
-		peer.close()
-		multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+	if peer: peer.close()
 
 func _left(id:int) -> void:
 	if stopping: return
