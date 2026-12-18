@@ -17,6 +17,12 @@ print(work, flush=True)
 if out:
     out.mkdir(parents=True, exist_ok=True)
 children = {}
+hops = []
+delayed = coop and "--delay" in sys.argv
+if delayed:
+    sys.argv.remove("--delay")
+    sys.dont_write_bytecode = True
+    from loopback_delay import Delay
 deadline = time.monotonic() + (650 if capture else (320 if coop else 170))
 
 
@@ -41,8 +47,14 @@ def start(i, scenario="play"):
     if render and i==1:
         env["DISPLAY"]=os.environ["CLIENT_DISPLAY"]
     mode = ["--windowed", "--audio-driver", "Dummy", "--disable-render-loop"] if render else ["--headless"]
+    target = port
+    if delayed and scenario == "play" and i:
+        hop = Delay(port, i*50, i, 41+i)
+        hops.append(hop)
+        hop.start()
+        target = hop.port
     cmd = [engine, *mode, "--max-fps", str(120 if coop else [60, 35, 48, 25][i % 4]), "--script",
-           str(Path("tests/coop.gd" if coop else "tests/network.gd").resolve()), "--", str(sync), str(i), str(size), str(port), scenario]
+           str(Path("tests/coop.gd" if coop else "tests/network.gd").resolve()), "--", str(sync), str(i), str(size), str(target), scenario]
     if capture:
         cmd.append(str(out))
     with (folder / "test.log").open("w") as log:
@@ -75,6 +87,10 @@ try:
         for rank in range(1, size):
             start(rank)
             wait(lambda: (sync / f"joined{rank}").exists())
+        if coop and not capture:
+            wait(lambda: (sync / "combat0").exists())
+            probe = start(4, "locked")
+            wait(lambda: probe.poll() == 0)
         if not capture and not coop:
             test = start(4,"full")
             wait(lambda: test.poll() == 0)
@@ -87,6 +103,17 @@ try:
         if size == 2 and not capture and not coop:
             test = start(4,"absent")
             wait(lambda: test.poll() == 0)
+        if coop and not capture:
+            for i in range(size):
+                folder = work / f"{size}-play-{i}"
+                env = os.environ.copy()
+                for key in ["DATA", "CONFIG", "CACHE"]:
+                    env[f"XDG_{key}_HOME"] = str(folder / key)
+                result = subprocess.run([engine,"--headless","--script","tests/coop_reload.gd"],
+                                        env=env,timeout=15,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,check=True)
+                if "RELOAD, ROLLBACK, RETRY PASS" not in result.stdout or "ERROR" in result.stdout:
+                    raise RuntimeError(result.stdout)
+                print(f"Profile {i}: reload and retry passed")
         print(f"PASS {size} processes",flush=True)
     for path in work.glob("*/test.log"):
         data = path.read_text()
@@ -95,6 +122,8 @@ try:
         if "ERROR" in data or ("NETWORK PASS" not in data and (coop or path.parent.name not in ("2-play-0", "2-abrupt-4"))):
             raise RuntimeError(str(path))
 finally:
+    for hop in hops:
+        hop.close()
     for proc in children.values():
         if proc.poll() is None:
             proc.kill()

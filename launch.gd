@@ -113,6 +113,7 @@ func start_game() -> void:
 func leave(note:="") -> void:
 	if exiting: return
 	exiting=true
+	if net: print("SESSION exit ",note," max_gap_ms=",net.max_frame_ms)
 	if net:
 		net.close()
 		# Wait for clients to acknowledge the shutdown via goodbye, bounded even on loss.
@@ -132,6 +133,7 @@ func leave(note:="") -> void:
 		net=null
 	profile=null
 	await get_tree().process_frame
+	get_viewport().scaling_3d_scale=1.
 	prefs.restore()
 	show_page("home",note)
 	exiting=false

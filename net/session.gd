@@ -26,6 +26,8 @@ var sequence:=0
 var stopping:=false
 var closing_peers:Dictionary={}
 var timeout_ms:=9000
+var max_frame_ms:=0
+var previous_poll:=0
 
 func _ready() -> void:
 	sortie.name="Sortie"
@@ -80,6 +82,11 @@ func _peer(id:int) -> void:
 
 func _process(_delta:float) -> void:
 	var now:=Time.get_ticks_msec()
+	if previous_poll:
+		var gap:=now-previous_poll
+		if gap>max_frame_ms and gap>=500: print("ENet frame gap ",gap," ms")
+		max_frame_ms=maxi(gap,max_frame_ms)
+	previous_poll=now
 	if stopping: return
 	if deadline and now>=deadline: fail(0); return
 	if resolver!=IP.RESOLVER_INVALID_ID:

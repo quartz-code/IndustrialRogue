@@ -51,8 +51,15 @@ func run() -> void:
 	if not OS.get_environment("XDG_DATA_HOME").begins_with(shared.get_base_dir()+"/") or FileAccess.file_exists("user://profile.save"):
 		check(false,"requires fresh isolated XDG")
 		return
+	if shots and rank<2:
+		root.size=Vector2i(1920,1080) if rank==1 and count==4 else Vector2i(1280,720)
 	root.add_child(app)
 	app.port=int(args[3])
+	if args[4]=="locked":
+		app.begin(false)
+		await wait_for(func(): return app.message==App.Session.ERRORS[7],"late join denied")
+		await finish()
+		return
 	app.nickname=["Гром","Тайга","Маяк","Ток"][rank]
 	app.capacity=count
 	var p:=App.Game.Profile.new()
@@ -70,10 +77,16 @@ func run() -> void:
 	app.game.cooperative.ready_click()
 	await wait_for(app.game.cooperative.all_ready,"ready")
 	await barrier("ready")
+	if shots:
+		await visuals()
+		return
 	if rank==0: battle.start()
 	await wait_for(func(): return battle.phase==P.COUNTDOWN,"countdown")
 	check(battle.own.run.seconds==180 and battle.crew.size()==count,"loaded")
+	if rank==0:
+		for d:Match.Driver in battle.crew.values(): d.run.attack_delay=2.
 	await wait_for(func(): return battle.phase==P.COMBAT,"combat")
+	flag("combat")
 	battle.override_keys=1
 	await create_timer(.8).timeout
 	check(battle.own.distance>1,"moved")
@@ -239,3 +252,143 @@ func finish() -> void:
 	await create_timer(.25).timeout
 	print("NETWORK PASS ",rank)
 	quit(1 if failed else 0)
+
+func snap(label:String,who:=0) -> void:
+	if rank==who:
+		if is_instance_valid(battle.overlay): battle.overlay.queue_redraw()
+		await process_frame
+		await process_frame
+		var began:=Time.get_ticks_msec()
+		RenderingServer.force_draw()
+		print("DRAW ms=",Time.get_ticks_msec()-began)
+		var img:=root.get_texture().get_image()
+		check(img.get_size()==root.size and img.save_png(shots.path_join(label+".png"))==OK,label)
+		print("FRAME ",label," nodes=",get_node_count()," calls=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	await barrier("snap"+label)
+
+func camera(pos:Vector3,target:Vector3) -> void:
+	var cam:Camera3D=app.game.camera
+	cam.get_node("InstrumentBinnacle").hide()
+	cam.set_cull_mask_value(2,true)
+	cam.global_position=pos
+	cam.look_at(target)
+
+func visuals() -> void:
+	if count==2: await snap("01_ready")
+	if rank==0: battle.start()
+	await wait_for(func(): return battle.phase==P.COUNTDOWN,"formation loaded")
+	battle.set_physics_process(false)
+	if count==2:
+		await snap("02_departure")
+		await snap("03_countdown",1)
+	battle.set_physics_process(true)
+	if rank==0: battle.countdown=.25
+	await wait_for(func(): return battle.phase==P.COMBAT,"live arena")
+	await create_timer(.22).timeout
+	if rank==0:
+		battle.set_physics_process(false)
+		for d:Match.Driver in battle.crew.values(): d.run.attack_delay=2.
+		for i in 9: battle.field.spawn(battle.own.body)
+		for i in battle.field.bots.size():
+			var bot=battle.field.bots[i]
+			bot.position=Vector3(-10+4*(i%5),0,1+6*int(i/5))
+			bot._animate(.016,6.)
+		battle.replicas.sync(battle)
+		battle.broadcast()
+	await barrier("formation")
+	if count==4:
+		if rank==0: camera(Vector3(-8,8,27),Vector3(-1,0,15))
+		await snap("05_four")
+		if rank==1:
+			battle.set_physics_process(false)
+			camera(Vector3(7,4,8),Vector3(-1,1,18))
+		await snap("06_liveries_hd",1)
+		battle.set_physics_process(rank!=0)
+		if rank==0: camera(Vector3(-2,4,25),Vector3(-1,1,6))
+		await snap("07_wave")
+	else:
+		if rank==0: camera(Vector3(8,4,26),Vector3(-1,1,16))
+		await snap("04_pair")
+		if rank==0:
+			var bot=battle.field.bots.back()
+			bot.position=Vector3(0,0,12)
+			bot.hp=20
+			for d:Match.Driver in battle.crew.values(): d.run.strike(bot,d.body.position)
+			battle.sim.kills+=1
+			battle.sim.pool+=3./battle.sim.INTENSITY[count]
+			battle.field.drops.back().set_meta("serial",1)
+			battle.sim.drop_id=1
+			battle.replicas.sync(battle)
+			battle.visuals(.016)
+			camera(Vector3(6,5,21),Vector3(0,1,14))
+		await snap("08_strike")
+		if rank==0:
+			battle.act(1,3,0)
+			battle.act(driver(1).id,4,0)
+			battle.visuals(.06)
+			camera(Vector3(4,5,24),Vector3(0,1,16))
+		await snap("09_abilities")
+		if rank==0:
+			battle.own.run.hp=23
+			battle.own.run.systems._thermal_step(88.)
+			battle.sim.disable(driver(1))
+			camera(Vector3(7,3,23),Vector3(-1,1,17))
+			battle.sim.gain(battle.field.need)
+			battle.broadcast()
+		await create_timer(.35).timeout
+		await snap("10_level")
+		if rank==0:
+			battle.sim.choose(battle.own,1,battle.own.run.generation)
+			driver(1).body.position=Vector3(.4,0,16)
+			battle.broadcast()
+			battle.visuals(.016)
+			camera(Vector3(7,3,23),Vector3(-1,1,17))
+		await snap("12_damage")
+		if rank==0:
+			battle.own.command=32
+			battle.own.stale=0.
+			battle.sim.recover(2.2,[battle.own])
+			battle.broadcast()
+			battle.visuals(.016)
+			camera(Vector3(5,3,23),Vector3(-1,1,17))
+		await snap("13_rescue")
+		if rank==0:
+			battle.sim.recover(2.,[battle.own])
+			battle.sim.gain(battle.field.need)
+			battle.broadcast()
+		await wait_for(func(): return battle.own.run.offers.size()==3,"private cards")
+		await create_timer(.3).timeout
+		await snap("11_cards",1)
+		if rank==0:
+			for d:Match.Driver in battle.crew.values(): battle.sim.choose(d,0,d.run.generation)
+			battle.sim.disable(driver(1))
+			driver(1).down=.01
+			battle.sim.recover(.1,[battle.own])
+			battle.broadcast()
+		await wait_for(func(): return rank==0 or battle.watching!=0,"spectator")
+		await snap("14_spectator",1)
+	if rank==0:
+		battle.set_physics_process(true)
+		battle.field.seconds=.03
+	await wait_for(func(): return battle.phase==P.RESULTS,"won")
+	if rank==0: await wait_for(battle.can_return,"all receipts")
+	await barrier("show_summary")
+	if count==4: await snap("17_results_hd",1)
+	else: await snap("15_victory")
+	if rank==0:
+		await wait_for(battle.can_return,"all receipts")
+		battle.leave_results()
+	await wait_for(func(): return battle.phase==P.WORKSHOP,"returned")
+	if count==2:
+		app.game.cooperative.toggle()
+		await snap("18_return")
+		app.game.cooperative.toggle()
+		await again("defeat")
+		if rank==0:
+			for d:Match.Driver in battle.crew.values(): battle.sim.disable(d)
+		await wait_for(func(): return battle.phase==P.RESULTS,"lost")
+		await snap("16_defeat",1)
+	await barrier("close")
+	if rank==0: await app.leave()
+	else: await wait_for(func(): return app.page=="home","closed")
+	await finish()

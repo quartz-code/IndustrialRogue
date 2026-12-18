@@ -13,13 +13,14 @@ while (($#)); do
       --engineering) scene=engineering_capture; out=.local-test/shots-v032; shift ;;
       --fleet) scene=fleet_capture; out=.local-test/shots-v033; shift ;;
       --customization) scene=customization_capture; out=.local-test/shots-v034; shift ;;
+      --coop) scene=coop; out=.local-test/shots-v041; shift ;;
       --multiplayer) scene=network; out=.local-test/shots-v040; shift ;;
       --out) out=${2:?}; shift 2 ;;
       --resolution) resolution=${2:?}; shift 2 ;;
       --shots) shots=${2:?}; shift 2 ;;
       --quick) resolution=1280x720; shots=01,06,08,11,12,13; shift ;;
       --help|-h)
-        echo "tools/capture_screenshots.sh [--garage|--engineering|--fleet|--customization|--multiplayer] [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
+        echo "tools/capture_screenshots.sh [--garage|--engineering|--fleet|--customization|--multiplayer|--coop] [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
         exit ;;
       *) echo "Неизвестный параметр $1" >&2; exit 2 ;;
     esac
@@ -47,14 +48,16 @@ if [[ -z ${DISPLAY:-} ]]; then
     [[ -s "$work/display" ]] || { cat "$work/xvfb.log" >&2; exit 1; }
     export DISPLAY=":$(cat "$work/display")"
 fi
-if [[ $scene == network ]]; then
+if [[ $scene == network || $scene == coop ]]; then
     "${XVFB:-Xvfb}" -displayfd 3 -screen 0 1920x1080x24 -nolisten tcp 3>"$work/second" >"$work/client.log" 2>&1 &
     client_pid=$!
     trap 'kill "$client_pid" ${pid:+"$pid"} 2>/dev/null || true' EXIT
     for _ in {1..100}; do [[ -s "$work/second" ]] && break; sleep .05; done
     [[ -s "$work/second" ]] || exit 1
     export CLIENT_DISPLAY=":$(cat "$work/second")"
-    python3 tools/multiplayer.py "$godot" --capture "$out" | tee "$out/capture.log"
+    args=()
+    if [[ $scene == coop ]]; then args=(--coop); fi
+    python3 tools/multiplayer.py "$godot" "${args[@]}" --capture "$out" | tee "$out/capture.log"
     exit
 fi
 # Изолированный профиль для каждого запуска. Ничего в user:// игрока не меняется.

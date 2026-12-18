@@ -3,6 +3,7 @@ const Ink=preload("res://ui/ink.gd")
 const Spec=preload("res://net/spec.gd")
 var battle
 var results:=false
+var occupied:Array[Vector2]=[]
 
 func _draw() -> void:
 	if not is_instance_valid(battle) or not battle.own: return
@@ -21,6 +22,7 @@ func _draw() -> void:
 		g.text(mid-186,114,"Защита   /   автовыбор через %d с"%ceili(own.picking),17,g.CYAN,372,g.CENTER,g.heavy)
 		return
 	if battle.paused: return
+	occupied.clear()
 	var row:=0
 	var help:=""
 	for d in battle.crew.values():
@@ -54,7 +56,11 @@ func marker(g:Ink,d,color:Color) -> void:
 	var off:=not Rect2(86,92,size.x-172,size.y-214).has_point(point)
 	if off:
 		point=Vector2(94 if rel.x<0 else size.x-94,size.y*.53+minf(92.,rel.z*2))
-	if point.x<270 and point.y<326: point.y=335
+	if point.x<340 and point.y<333: point.y=337
+	for i in 3:
+		if not overlaps(point): break
+		point.y+=-38 if point.y>size.y*.68 else 38
+	occupied.append(point)
 	var text:="%s   %d м"%[d.nick,roundi(cam.global_position.distance_to(p))]
 	if d.down>0:
 		color=g.GOLD
@@ -67,6 +73,11 @@ func marker(g:Ink,d,color:Color) -> void:
 		var side:=signf(x-size.x*.5)
 		g.polygon([x+side*91,y-11,x+side*81,y-19,x+side*81,y-3],color)
 	else: g.polygon([x-7,y+3,x+7,y+3,x,y+11],color,1)
+
+func overlaps(point:Vector2) -> bool:
+	for other in occupied:
+		if absf(point.x-other.x)<170 and absf(point.y-other.y)<36: return true
+	return false
 
 func report(g:Ink) -> void:
 	var data:Dictionary=battle.summary
