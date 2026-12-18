@@ -62,6 +62,8 @@ func snap(label:String) -> void:
 	RenderingServer.force_draw()
 	await process_frame
 	RenderingServer.force_draw()
+	if label=="10_four_host" and OS.has_environment("IR_BENCH"):
+		preload("res://tests/frame_cost.gd").measure(self,label)
 	var img:=root.get_texture().get_image()
 	check(img.get_size()==root.size and img.save_png(shots.path_join(label+".png"))==OK,label)
 	print("FRAME ",label," nodes=",get_node_count()," calls=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -148,6 +150,7 @@ func run() -> void:
 		if m.slot!=rank:
 			var b=w.bays[m.slot]
 			check(b.body!=null and b.config.style==m.car.style and b.config.mounted==m.car.mounted,"remote meshes")
+			check(b.internals.size()==3 and b.internals[0].visible==m.car.hood,"engine bay visibility")
 	await barrier("all")
 	if rank==0: use(7)
 	await wait_for(func(): return not n.members[1].car.hood,"close hood")
@@ -156,7 +159,44 @@ func run() -> void:
 		return
 	await exercise()
 
+func log_rtt(stage:String) -> void:
+	for id in n.members:
+		if id!=n.local_id and (id==1 or rank==0):
+			var remote:ENetPacketPeer=n.peer.get_peer(id)
+			if remote: print("RTT ",stage," peer=",id," ms=",remote.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME))
+
+func service_paths() -> void:
+	var shape:CharacterBody3D=game.actor
+	var route:=[Vector3(2.44,0,4.35),Vector3(2.6,0,-3.82),Vector3(-2.6,0,-3.82),
+		Vector3(-2.6,0,3.8),Vector3(2.44,0,4.35)]
+	for j in route.size()-1:
+		var from:=Transform3D(Basis.IDENTITY,route[j])
+		check(not shape.test_move(from,route[j+1]-route[j]),"walk around bay "+str(j))
+	for x in [-2.6,2.6]:
+		var origin:=Transform3D(Basis.IDENTITY,Vector3(x,0,-3.87))
+		check(not shape.test_move(origin,Vector3(-3.98 if x<0 else 1.16,0,0)),"access shelf")
+	for end in [Vector3(0,0,-2.62),Vector3(2.75,0,1),Vector3(-2.54,0,2)]:
+		var target:=Vector3(0,1.44,-1.91) if end.x==0 else (Spec.Parts.shelf(0) if end.x<0 else Vector3(4.5,1.44,1))
+		aim(end,target)
+		check(game.target==(7 if end.x==0 else (0 if end.x<0 else 6)),"interactable "+str(target))
+	if rank==0:
+		var options:=preload("res://net/endpoints.gd").list([
+			{name="lo",addresses=["127.0.0.1","::1"]},
+			{friendly="Ethernet",addresses=["192.168.10.1","fe80::a"]},
+			{name="Wi-Fi",addresses=["192.168.20.2"]},
+			{name="VPN",addresses=["10.0.0.4","192.168.10.1"]}])
+		check(options.size()==4 and options[0].label=="Ethernet" and options[1].label=="Wi-Fi" and options[2].ip=="10.0.0.4" and options.back().ip=="127.0.0.1","interface selection")
+
 func exercise() -> void:
+	service_paths()
+	await barrier("aisles")
+	for i in 2:
+		use(0)
+		check(game.held==0,"pickup")
+		preload("res://tests/action.gd").store(game)
+		check(game.held<0,"return")
+	await wait_for(func(): return each(func(m): return m.car.held<0 and m.rev>=4),"rapid returns replicated")
+	await barrier("returned")
 	for i in 12:
 		game.actor.position.x=2.44+i*.075
 		await create_timer(.036).timeout
@@ -178,6 +218,7 @@ func exercise() -> void:
 		if m.slot!=rank:
 			var bay=w.bays[m.slot]
 			check(bay.avatar.carried==9 and bay.lift.raised and bay.body.position.y>.34,"lift and carried wheel")
+			check(not bay.internals[0].visible,"closed remote hood")
 	await barrier("up")
 	use(12)
 	await wait_for(func(): return each(func(m): return m.car.held==-1 and m.car.mounted.fl==9),"all wheels installed")
@@ -204,8 +245,21 @@ func exercise() -> void:
 	await wait_for(func(): return each(func(m): return not m.car.cabin),"exit seat")
 	await barrier("stand")
 	w.ready_click()
+	var first_request:int=n.sequence
+	for j in 30: w.ready_click()
+	check(first_request==n.sequence,"ready burst")
 	await wait_for(w.all_ready,"crew ready")
 	await barrier("ready")
+	log_rtt("play")
+	game.interact(12)
+	game.assembly.animation.pause()
+	await wait_for(func(): return each(func(m): return not m.ready),"ready cleared during service")
+	game.assembly.cancel(game)
+	await barrier("cancelled")
+	await wait_for(func(): return Time.get_ticks_msec()>=w.next_ready and n.members[n.local_id].rev==n.sequence,"ready debounce completed")
+	w.ready_click()
+	await wait_for(w.all_ready,"ready after cancellation")
+	await barrier("again")
 	use(7)
 	await wait_for(func(): return each(func(m): return m.car.hood and not m.ready),"readiness reset")
 	await barrier("reset")
@@ -271,8 +325,31 @@ func visuals() -> void:
 			aim(Vector3(7,0,6.6),Vector3(7,1,0))
 			game.camera.fov=103
 			await snap("05_two_host")
+			game.camera.fov=81
+			aim(Vector3(2.44,0,4.35),Vector3(-.2,1.52,0))
+			await snap("14_station")
+			aim(Vector3(2.36,0,1.34),Vector3(4.5,1.32,1.13))
+			await snap("15_tools")
+			aim(Vector3(2.65,0,2.65),Vector3(4.5,1.28,2.65))
+			await snap("22_cart")
+			aim(Vector3(2.3,0,-2.61),Vector3(6,4.75,7.15))
+			await snap("16_roof")
+			aim(Vector3(.8,0,.4),Vector3(2.2,2.52,-6.8))
+			await snap("17_gate")
+			game.set_physics_process(false)
+			aim(Vector3(6.7,0,-2.14),Vector3(7,3.44,-6.9))
+			game.camera.position.y=4.14
+			game.camera.look_at(Vector3(6.53,3.27,-6.9))
+			await snap("18_identity")
+			game.camera.global_position=Vector3(1.7,2.38,4.23)
+			game.camera.look_at(Vector3(4.8,4.38,7))
+			await snap("24_crane")
+			game.camera.position=Vector3(0,1.64,0)
+			game.set_physics_process(true)
+			aim(Vector3(-2.39,0,-.16),Vector3(-4.45,1.62,0))
+			await snap("19_rack")
 			game.camera.fov=68
-			aim(Vector3(10,0,-3.65),Vector3(13.45,1.21,-.25))
+			aim(Vector3(10.61,0,-3.65),Vector3(13.45,1.21,-.25))
 		await barrier("two")
 		if rank==1:
 			use(7)
@@ -299,8 +376,21 @@ func visuals() -> void:
 			game.camera.look_at(Vector3(7,.5,9))
 			game.camera.fov=98
 			await snap("10_four_host")
+			game.camera.global_position=Vector3(7,3.87,20.44)
+			game.camera.look_at(Vector3(7,1.93,6))
+			game.camera.fov=101
+			await snap("21_overview")
+			game.camera.global_position=Vector3(2.2,2.4,6.82)
+			game.camera.look_at(Vector3(7,3.98,7))
+			game.camera.fov=81
+			await snap("23_hoist")
 			w.toggle()
 			await snap("11_members_host")
+			if w.endpoints.size()>1:
+				w.cycle_address()
+				await snap("20_adapter")
+				w.copy_address()
+				check(DisplayServer.clipboard_get()==w.endpoint(),"selected endpoint copied")
 		await barrier("panel")
 		if not is_instance_valid(w): check(false,"session lost during capture"); return
 		w.ready_click()
@@ -309,6 +399,7 @@ func visuals() -> void:
 			root.size=Vector2i(1920,1080)
 			w.toggle()
 			await snap("12_ready_client_hd")
+			log_rtt("capture")
 	await barrier("done")
 	if rank==0: await app.leave()
 	else:

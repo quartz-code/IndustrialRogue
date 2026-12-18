@@ -34,6 +34,8 @@ func save_frame(title: String) -> void:
 		root.size = Vector2i(int(dims[0]),int(dims[1]))
 		await process_frame
 		await RenderingServer.frame_post_draw
+		if tag=="01" and OS.has_environment("IR_BENCH"):
+			preload("res://tests/frame_cost.gd").measure(self,title)
 		var calls := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 		var primitives := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
 		var dir := destination.path_join(target)
