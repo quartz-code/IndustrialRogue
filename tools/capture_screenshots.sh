@@ -12,12 +12,13 @@ while (($#)); do
       --garage) scene=garage_capture; out=.local-test/shots-v031; shift ;;
       --engineering) scene=engineering_capture; out=.local-test/shots-v032; shift ;;
       --fleet) scene=fleet_capture; out=.local-test/shots-v033; shift ;;
+      --customization) scene=customization_capture; out=.local-test/shots-v034; shift ;;
       --out) out=${2:?}; shift 2 ;;
       --resolution) resolution=${2:?}; shift 2 ;;
       --shots) shots=${2:?}; shift 2 ;;
       --quick) resolution=1280x720; shots=01,06,08,11,12,13; shift ;;
       --help|-h)
-        echo "tools/capture_screenshots.sh [--garage|--engineering|--fleet] [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
+        echo "tools/capture_screenshots.sh [--garage|--engineering|--fleet|--customization] [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
         exit ;;
       *) echo "Неизвестный параметр $1" >&2; exit 2 ;;
     esac

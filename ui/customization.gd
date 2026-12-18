@@ -58,9 +58,10 @@ func camera() -> void:
 func _input(event:InputEvent) -> void:
 	if confirming: return
 	if event is InputEventMouseButton:
+		var pointer:Vector2=make_input_local(event).position
 		if event.button_index==MOUSE_BUTTON_LEFT:
-			dragging=event.pressed and FRAME.has_point(get_local_mouse_position())
-		if event.pressed and FRAME.has_point(get_local_mouse_position()):
+			dragging=event.pressed and FRAME.has_point(pointer)
+		if event.pressed and FRAME.has_point(pointer):
 			if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 				zoom=clampf(zoom*(.92 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.09),.66,1.45)
 				camera()

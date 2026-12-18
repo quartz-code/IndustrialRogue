@@ -4,6 +4,12 @@ func _initialize() -> void:
 	create_timer(70).timeout.connect(func(): push_error("Fleet drive timeout"); quit(1))
 	call_deferred("run")
 
+func check_cabin(index:int) -> void:
+	var dash:MeshInstance3D=game.camera.get_node("InstrumentBinnacle").get_child(0)
+	var mat:ShaderMaterial=dash.material_override
+	var style:=Game.Livery.preset(index)
+	check(mat.get_shader_parameter("coat_primary")==Color(style.primary) and mat.get_shader_parameter("design")==Game.Livery.PATTERNS.find(style.pattern),"cockpit scheme %d"%index)
+
 func run() -> void:
 	seed(42)
 	game=Game.new()
@@ -14,6 +20,7 @@ func run() -> void:
 	await physics_frame
 	p.credits=600
 	check(p.buy_car() and p.buy(2) and p.buy(3) and p.buy(7),"two vehicles and equipment")
+	check(p.set_style(1,Game.Livery.preset(5)) and p.set_style(2,Game.Livery.preset(3)),"customize both cars")
 	game.refresh()
 	Action.use(game,7)
 	Action.use(game,9)
@@ -26,6 +33,7 @@ func run() -> void:
 	var before:=p.credits
 	leave()
 	check(not game.switch_car(2) and p.active==1,"locked in arena")
+	check_cabin(5)
 	var sys:=game.run.systems
 	check(sys.energy==160 and sys.spec.radius==17,"first loadout")
 	game.run.use_ability(0,game.actor.position)
@@ -49,11 +57,13 @@ func run() -> void:
 		if game.mode==Game.Mode.FIGHT: break
 		game.drive(1./60,1,0,false)
 	check(game.mode==Game.Mode.FIGHT,"second gate")
+	check_cabin(3)
 	var other:=game.run.systems
 	check(other!=sys and other.energy==100 and other.temperature==20 and other.spec.radius==10 and game.run.hp==175 and game.run.reloads==[0.,0.] and game.run.level==1,"new dynamic state")
 	check(game.distance==0,"exclude gate teleport")
 	await complete_shift()
 	check(p.cars[1].history==h and p.current.history.wins==1 and p.outings==2,"two winning vehicles")
+	check(p.cars[1].style==Game.Livery.preset(5) and p.cars[2].style==Game.Livery.preset(3),"both liveries after sorties")
 	var reload:=Game.Profile.new()
 	reload.path=p.path
 	check(reload.restore() and reload.active==2 and reload.cars==p.cars,"saved individual results")

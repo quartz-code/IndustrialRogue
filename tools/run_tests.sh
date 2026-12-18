@@ -22,7 +22,7 @@ launch() {
         exit 1
     fi
 }
-suite=(startup smoke field overhaul settings assembly lift engineering fleet fleet_runs restart)
+suite=(startup smoke field overhaul settings assembly lift engineering fleet customization fleet_runs restart)
 skip=false
 if [[ ${1:-} == --skip-import ]]; then skip=true; shift; fi
 if (($#)); then
