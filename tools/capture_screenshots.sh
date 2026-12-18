@@ -2,6 +2,7 @@
 # Снимки настоящего окна Godot, включая штатные шейдеры и интерфейс.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tools/environment.sh
 out=.local-test/shots-v02
 scene=capture
 resolution=all

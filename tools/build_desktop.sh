@@ -2,6 +2,7 @@
 # Requires the matching official export templates installed in Godot.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tools/environment.sh
 godot=${GODOT:-godot}
 for bin in "$godot" zip unzip sha256sum; do
     command -v "$bin" >/dev/null || { echo "Не найден $bin" >&2; exit 1; }

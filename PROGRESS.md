@@ -45,3 +45,8 @@
 - Терминал мастерской открывается на E, гараж на G. Активный автомобиль выбирается по ID. В мастерской остаётся один физический автомобиль, в карточке работает один SubViewport по запросу.
 - chassis.gd задаёт шасси. В profile.gd экземпляр детали определяется серийным ID, код для Parts даёт catalog(). Для расчёта передавать конфигурацию через Profile.stats, для монтажа использовать commit_mount. Не записывать на склад отдельный флаг доступности.
 - profile_codec.gd проверяет и переносит профили v1/v2 в v3 с резервной копией. tests/fleet.gd и tests/fleet_runs.gd входят в tools/run_tests.sh. Кадры воспроизводятся через tools/capture_screenshots.sh --fleet. Подробности в REPORT_V0.3.3.md.
+
+## Окружение Codex для 0.3.3
+
+- DEVELOPMENT.md описывает setup --lite/--full, локальный Xvfb, кэш и изоляцию. AGENTS.md и 13 skills в .agents/skills/ задают порядок работы. Для точечного прогона есть tools/run_tests.sh --only engineering.
+- На Debian 13 с Godot 4.7.2 прошли импорт, полный tools/run_tests.sh, 10 кадров --fleet на Mesa llvmpipe, Blender 4.3.2 → 12 GLB → 12 .res и отдельная генерация 27 WAV. Повторный setup проверен офлайн. Шаблоны desktop установлены, экспорт не запускался.

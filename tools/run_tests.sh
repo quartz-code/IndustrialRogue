@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source tools/environment.sh
 godot=${GODOT:-godot}
 if ! command -v "$godot" >/dev/null || [[ $("$godot" --version) != 4.* ]]; then
     echo "Укажите путь GODOT=/путь/к/godot версии 4" >&2; exit 1
@@ -21,11 +22,23 @@ launch() {
         exit 1
     fi
 }
-if [[ ${1:-} != --skip-import ]]; then launch import --import; fi
-launch start --script res://tests/startup.gd
-for test in smoke field overhaul settings assembly lift engineering fleet fleet_runs; do
-    launch "$test" --script "res://tests/$test.gd"
+suite=(startup smoke field overhaul settings assembly lift engineering fleet fleet_runs restart)
+skip=false
+if [[ ${1:-} == --skip-import ]]; then skip=true; shift; fi
+if (($#)); then
+    if [[ $# != 2 || $1 != --only || -z ${2:-} || $2 == *" "* || " ${suite[*]} " != *" $2 "* ]]; then
+        echo "Использование: $0 [--skip-import] [--only TEST] (${suite[*]})" >&2
+        exit 2
+    fi
+    suite=("$2")
+fi
+if [[ $skip == false ]]; then launch import --import; fi
+for test in "${suite[@]}"; do
+    if [[ $test == restart ]]; then
+        launch write --script res://tests/restart.gd -- write
+        launch read --script res://tests/restart.gd -- read
+    else
+        launch "$test" --script "res://tests/$test.gd"
+    fi
 done
-launch write --script res://tests/restart.gd -- write
-launch read --script res://tests/restart.gd -- read
-echo "Все проверки завершены. Журналы $work"
+echo "Проверки завершены. Журналы $work"

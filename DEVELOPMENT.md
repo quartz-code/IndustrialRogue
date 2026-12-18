@@ -1,0 +1,70 @@
+# Разработка IndustrialRogue
+
+Рабочая база — work/v0.3.3, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. В README ссылки ведут на более ранний выпуск.
+
+## Codex Cloud
+
+Подключите репозиторий и выберите ветку с этими файлами. В поле **Setup script** для запуска из корня репозитория укажите
+
+```bash
+bash tools/setup_environment.sh --lite
+```
+
+Для задач моделирования и экспорта замените --lite на --full. На первом запуске нужен доступ к официальным загрузкам GitHub и Debian либо готовый кэш. В новых контейнерах без сохранённого кэша загрузки повторятся. Выполняйте setup и задачи от одного пользователя с одинаковыми HOME и путями XDG.
+
+| Режим | Что проверяется |
+|---|---|
+| --lite | Godot 4.7.2, Bash и базовые команды GNU для тестов. При отсутствии DISPLAY скрипт также пытается подготовить Xvfb и Mesa |
+| --full | Дополнительно Blender с bpy и glTF (проверено на 4.3.2), zip, unzip, sha256sum и шаблоны Windows/Linux x86-64 |
+
+`tools/check_environment.sh --full` выполняет аудит без установки. Код 1 означает нехватку обязательного компонента выбранного режима. Если сеть недоступна, используйте `IR_OFFLINE=1 bash tools/setup_environment.sh --lite`. Отсутствие графического дисплея не блокирует headless. Для съёмки нужны X11, xkbcomp, Mesa и DISPLAY либо Xvfb.
+
+Скрипты принимают GODOT, BLENDER и XVFB с абсолютным путём. Для Linux x86-64 недостающий Godot берётся из [релиза 4.7.2](https://github.com/godotengine/godot/releases/tag/4.7.2-stable). SHA-512 обоих архивов закреплены по SHA512-SUMS.txt. Кэш по умолчанию — ~/.cache/industrialrogue (учитывает XDG_CACHE_HOME, переопределяется IR_CACHE). Шаблоны занимают около 344 МиБ плюс архив в кэше. Распаковываются только desktop-файлы в новый каталог XDG_DATA_HOME/godot/export_templates/4.7.2.stable (по умолчанию под ~/.local/share). Неполный существующий каталог исправляйте через менеджер шаблонов Godot.
+
+В Debian с правами root скрипт использует APT для недостающих пакетов. Без root на Debian 13 Xvfb извлекается локально из проверенного APT пакета. Если нет системных библиотек, curl, unzip или Blender, добавьте недостающее в образ. Для произвольных команд выполните `source tools/environment.sh`, затем используйте `"$GODOT"` и `"$BLENDER"`. Штатные скрипты делают это сами.
+
+## Проверки
+
+```bash
+tools/check_environment.sh
+tools/run_tests.sh --only startup
+tools/run_tests.sh --skip-import --only engineering
+tools/capture_screenshots.sh --resolution 1280x720 --shots 01 --out .local-test/preview
+tools/run_tests.sh
+```
+
+Пропускайте импорт только после успешного импорта без изменения ресурсов. Список тестов есть в suite в tools/run_tests.sh. restart запускает два процесса. Полный прогон проверяет журналы в .local-test/tests.*. Сценарии сами изолируют данные игрока. Для гаража используйте `tools/capture_screenshots.sh --fleet`. Проверяйте PNG и capture.log. Mesa llvmpipe годится для визуальной проверки, FPS измеряйте на целевом ПК.
+
+## Модели
+
+Для пробного прогона без записи в assets после импорта выполните из корня
+
+```bash
+(
+  set -eu
+  source tools/environment.sh
+  mkdir -p .local-test
+  touch .local-test/.gdignore
+  d=$(mktemp -d "$PWD/.local-test/models.XXXXXX")
+  export XDG_DATA_HOME="$d/data" XDG_CONFIG_HOME="$d/config" XDG_CACHE_HOME="$d/cache"
+  "$BLENDER" -b --factory-startup --python-exit-code 1 --python tools/blender/vehicle.py -- "$d"
+  "$GODOT" --headless --path . --script res://tools/blender/cook.gd -- "$d"
+)
+```
+
+Сверьте AABB, треугольники и 12 файлов .res. Draco не используется. Для намеренной замены всех моделей предусмотрен tools/generate_assets.sh.
+
+## Звук и зависимости
+
+Для пробы генератора нужны Python 3 и NumPy (проверено с 3.12.14 и 2.3.5). Встроенный Python Blender независим от системного. Запуск оригинала tools/generators/audio.py перезапишет assets/audio. Безопасная проба после запуска тестов
+
+```bash
+d=$(mktemp -d "$PWD/.local-test/sound.XXXXXX")
+mkdir -p "$d/tools/generators"
+cp tools/generators/audio.py "$d/tools/generators/"
+python3 "$d/tools/generators/audio.py"
+```
+
+Pillow, ImageMagick, FFmpeg и SoX полезны для анализа медиа, Trimesh для внешней проверки сеток, GDToolkit для дополнительного анализа GDScript. Эти пакеты не нужны для штатного прогона. GUT не используется. Файлы игры уже содержат готовые модели и звук.
+
+Godot распространяется по MIT, уведомления и сторонние лицензии находятся в licenses/. Blender (GPL), Mesa и X.Org (свободные лицензии компонентов) используются как внешние инструменты. Не включайте их бинарники в дистрибутив игры. Сценарий экспорта tools/build_desktop.sh создаёт архивы только при отдельном запуске.
