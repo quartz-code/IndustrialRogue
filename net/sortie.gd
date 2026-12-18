@@ -16,8 +16,6 @@ var crew:Dictionary={}
 var own:Driver
 var countdown:=0.
 var arena:Node3D
-var epoch:=0
-var elapsed:=0.
 var tick:=0
 var input_seq:=0
 var ack:=0
@@ -42,6 +40,9 @@ func roster_changed() -> void:
 	if not host or phase==Phase.WORKSHOP: return
 	if phase in [Phase.PREPARING,Phase.LOADING,Phase.COUNTDOWN]:
 		if s.members.size()!=expected: return_home(true)
+		return
+	if phase==Phase.RESULTS:
+		show_results()
 		return
 	for d:Driver in crew.values():
 		if not s.members.has(d.id) and not d.left:
@@ -93,7 +94,6 @@ func prepare(key:String) -> void:
 	saved=false
 	input_seq=0
 	ack=0
-	elapsed=0.
 	tick=0
 	last_keys=-1
 	sent_at=0.
@@ -114,8 +114,8 @@ func build(key:String) -> void:
 	game.hud.menu("ЗАГРУЗКА   /   ПРОМЫШЛЕННЫЙ СЕКТОР")
 	game.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	game.sun.directional_shadow_max_distance=68
-	game.sun.light_color=Color.WHITE
-	game.sun.light_energy=.54
+	game.sun.light_color=Color("ffe6be")
+	game.sun.light_energy=.78
 	arena=game.world
 	game.art.arena(arena)
 	await get_tree().process_frame
@@ -131,6 +131,7 @@ func build(key:String) -> void:
 	game.camera=Camera3D.new()
 	game.actor.add_child(game.camera)
 	game.camera.fov=game.prefs.values.fov
+	game.camera.set_cull_mask_value(2,false)
 	game.camera.position=own.drive.eye
 	game.art.cockpit(game.camera)
 	Spec.Coat.apply(game.camera,own.model,own.paint)
@@ -174,7 +175,8 @@ func return_home(failed:=false) -> void:
 func home(key:String,failed:bool) -> void:
 	if not failed and (uid!=key or phase!=Phase.RESULTS): return
 	phase=Phase.RETURNING
-	if overlay: overlay.free()
+	if is_instance_valid(overlay): overlay.free()
+	overlay=null
 	game.hud.menu("")
 	game.hud.hide_battle()
 	game.run=null
@@ -324,6 +326,11 @@ func init_battle() -> void:
 	snapshot_count=0
 	displayed=0
 	paused=false
+	overlay=preload("res://ui/crew.gd").new()
+	game.hud.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	overlay.battle=self
 	field=Run.new()
 	arena.add_child(field)
 	field.supplies(false,0)
@@ -479,6 +486,7 @@ func present() -> void:
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 		game.sound.cue("level")
 		game.hud.cards(own.run,pick,pick.bind(-1,displayed))
+		game.hud.move_child(overlay,-1)
 
 func condition(d:Driver) -> void:
 	send("health",[uid,d.id,d.run.hp,d.down])
@@ -508,6 +516,7 @@ func watch(id:int) -> void:
 	watching=id
 	var cockpit=game.camera.get_node("InstrumentBinnacle")
 	cockpit.visible=id==0
+	game.camera.set_cull_mask_value(2,id!=0)
 	if id==0:
 		game.camera.reparent(own.body,false)
 		game.camera.position=own.drive.eye
@@ -515,5 +524,80 @@ func watch(id:int) -> void:
 	else:
 		if game.camera.get_parent()!=arena: game.camera.reparent(arena)
 
+
+
 func finish(win:bool) -> void:
+	if phase!=Phase.COMBAT or not host: return
+	var rows:=[]
+	for d:Driver in crew.values():
+		rows.append([d.id,d.run.kills,d.inflicted,d.received,d.rescues,d.distance,roundi(sim.pool) if not d.left else 0,not d.left])
+	var data:={win=win,time=Run.LENGTH-field.seconds,level=field.level,kills=sim.kills,rescues=sim.rescues,plan=field.found,rows=rows}
+	send("result",[uid,data])
+	result(uid,data)
+
+func valid_result(data:Dictionary) -> bool:
+	if data.size()!=7 or not data.get("win") is bool or not data.get("plan") is bool or not data.get("time") is float or not is_finite(data.time) or data.time<0 or data.time>180.: return false
+	if not data.get("rows") is Array or data.rows.size()!=crew.size(): return false
+	for k in ["kills","level","rescues"]:
+		if not data.get(k) is int or data[k]<0 or data[k]>2000: return false
+	var seen:={}
+	var kills:=0
+	var rescues:=0
+	for row in data.rows:
+		if not row is Array or row.size()!=8 or not row[7] is bool: return false
+		for i in [0,1,2,3,4,6]:
+			if not row[i] is int or row[i]<0 or (i>0 and row[i]>100000): return false
+		if not row[5] is float or not is_finite(row[5]) or row[5]<0 or row[5]>15000: return false
+		if not crew.has(row[0]) or seen.has(row[0]) or row[6]>data.kills*3: return false
+		seen[row[0]]=true
+		kills+=row[1]
+		rescues+=row[4]
+	return data.kills==kills and data.rescues==rescues
+
+@rpc("authority","reliable")
+func result(key:String,data:Dictionary) -> void:
+	if key!=uid or phase!=Phase.COMBAT or not valid_result(data): return
 	phase=Phase.RESULTS
+	summary=data
+	game.hud.hide_battle()
+	game.sound.garage()
+	game.sound.cue("success" if data.win else "evac",-14,"Music")
+	overlay.hide()
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	print("COOP results ",data.win," seconds=",data.time," kills=",data.kills," level=",data.level)
+	save_result()
+
+func save_result() -> void:
+	if phase!=Phase.RESULTS: return
+	for row in summary.rows:
+		if row[0]!=me or not row[7]: continue
+		saved=game.profile.settle(uid,summary.win,row[1],row[6],summary.time,row[5],summary.plan)
+		if saved:
+			if host: confirmed[1]=true
+			else: receipt.rpc_id(1,uid)
+	show_results()
+
+@rpc("any_peer","reliable")
+func receipt(key:String) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if host and phase==Phase.RESULTS and uid==key and s.members.has(id) and not confirmed.has(id):
+		confirmed[id]=true
+		show_results()
+
+func can_return() -> bool:
+	return host and saved and s.members.keys().all(func(id): return confirmed.has(id))
+
+func leave_results() -> void:
+	if phase==Phase.RESULTS and can_return(): return_home()
+
+func show_results() -> void:
+	var h=game.hud
+	h.menu("")
+	var sheet:=preload("res://ui/crew.gd").new()
+	sheet.results=true
+	sheet.battle=self
+	h.place(sheet,-550,-300,1100,600)
+	if not saved: h.button("Повторить запись",-351,206,337,save_result)
+	elif can_return(): h.button("В мастерскую",-351,206,337,leave_results)
+	else: h.button("Ждём экипаж" if host else "Ждём хоста",-351,206,337,func(): pass).disabled=true
+	h.button("Завершить сессию" if host else "Покинуть комнату",12,206,337,game.leave_session.emit)

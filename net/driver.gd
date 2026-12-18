@@ -55,19 +55,22 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 	destination=Vector3([-2.,2.,-6.,6.][slot],0,20.-[0.,2.,4.,5.][slot])
 	body.position=destination
 	var art=run.art
-	model.generator.setup(art,body,true,car.mounted,model.mounts,model.hinge,not local)
+	model.generator.setup(art,body,true,car.mounted,model.mounts,model.hinge,true)
 	var slots:=[]
 	for site:Dictionary in model.mounts.values():
 		var code:int=car.mounted[site.key]
 		if site.kind=="aux": slots.append(code)
-		if not local and code>=0 and site.side=="back":
+		if code>=0 and site.side=="back":
 			var part:=Service.component(art,body.get_node("Suspension"),code)
 			part.position=site.pos
 			part.rotation.y=site.yaw
-	if not local:
-		Service.local_materials(body)
-		Spec.Coat.markings(art,body.get_node("Suspension"),model)
-		Spec.Coat.apply(body,model,paint)
+	Service.local_materials(body)
+	Spec.Coat.markings(art,body.get_node("Suspension"),model)
+	Spec.Coat.apply(body,model,paint)
+	if local:
+		# The cockpit camera excludes our exterior. Spectator mode reveals it.
+		for mesh:GeometryInstance3D in body.find_children("*","GeometryInstance3D",true,false):
+			mesh.layers=2
 	drive.eye=model.eye
 	run.configure(Run.Engineering.calculate(car.mounted,[true,true,false,car.perks[0],car.perks[1]],model),slots)
 

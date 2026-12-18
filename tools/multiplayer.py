@@ -17,7 +17,7 @@ print(work, flush=True)
 if out:
     out.mkdir(parents=True, exist_ok=True)
 children = {}
-deadline = time.monotonic() + (650 if capture else 170)
+deadline = time.monotonic() + (650 if capture else (320 if coop else 170))
 
 
 def wait(condition):
