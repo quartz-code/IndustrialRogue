@@ -198,3 +198,33 @@ func yard_lines() -> void:
 			var lhs := Vector3(sin(a),.001,-cos(a))
 			var rhs := Vector3(sin(b),.001,-cos(b))
 			quad(lhs*17,rhs*17,rhs*17.27,lhs*17.27,Color("ba7641"))
+
+# One static batch per station. The same guard, kiosk and service lines
+# are reused for empty and occupied slots.
+func station() -> void:
+	for z in [-5.,0.,5.]:
+		for s in [-1,1]:
+			for j in 6:
+				plate(Vector3(s*(.55+j*1.1),5.65,z),Vector3(1.34,.085,.12),BLUE,.012,Vector3(0,0,.61 if j%2 else -.61))
+		plate(Vector3(0,5.31,z),Vector3(14,.14,.16),BLUE)
+	for s in [-1,1]:
+		for z in ([-2.,0.,2.] if s==1 else []):
+			plate(Vector3(-3.69,.99,z),Vector3(.034,.083,.75),SCREEN)
+			plate(Vector3(-4.37,1.04,z),Vector3(1.14,.073,1.41),STEEL)
+		plate(Vector3(4.5,1.42,1+s*.718),Vector3(1.25,.68,.054),BLUE)
+		plate(Vector3(4.5,.51,1+s*.65),Vector3(1.21,.69,.041),DARK)
+		for j in 6:
+			plate(Vector3(4.5,.34+.074*j,1+s*.68),Vector3(.92,.027,.049),STEEL)
+		for j in 10:
+			plate(Vector3((j-4.5)*.381,.018,3.54*s),Vector3(.21,.02,.56),PAINT,.002,Vector3(0,.54*s,0))
+		for j in 4:
+			plate(Vector3(2.42*s,.015,-4.3+j*2.88),Vector3(1.08,.015,.05),PAPER)
+			plate(Vector3(2.42*s,.015,-4.3+j*2.88),Vector3(.05,.015,1.08),PAPER)
+		for y in [.38,.6]:
+			plate(Vector3(-4.4,y,s*3.01),Vector3(1.26,.097,.046),PAINT)
+	plate(Vector3(3.76,1.42,1),Vector3(.034,.71,1.24),BLUE)
+	plate(Vector3(3.74,1.19,1),Vector3(.023,.055,.92),SCREEN)
+	for j in 10:
+		plate(Vector3(-5.3,1.6,-2.61+j*.58),Vector3(.26,3.2,.054),BLUE)
+	for y in [.36,1.43,2.52,3.22]:
+		plate(Vector3(-5.37,y,0),Vector3(.11,.12,6),DARK)

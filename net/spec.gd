@@ -23,7 +23,7 @@ static func valid(c:Variant) -> bool:
 	if not c is Dictionary or c.size()!=8 or not c.get("id") is int or c.id<=0 or c.id>2147483647: return false
 	if not c.get("model") is String or not Chassis.TYPES.has(c.model) or not title(c.get("title")): return false
 	if not c.get("hood") is bool or not c.get("cabin") is bool or not code(c.get("held")): return false
-	if not c.get("style") is Dictionary or c.style.size()!=7 or c.style.get("decals")!=[]: return false
+	if not c.get("style") is Dictionary or c.style.size()!=7 or not c.style.get("decals") is Array or not c.style.decals.is_empty(): return false
 	if not c.style.get("pattern") is String or c.style.pattern not in Coat.PATTERNS: return false
 	for k in Coat.CHANNELS:
 		if not c.style.get(k) is String or c.style[k].length()!=6: return false
@@ -40,7 +40,7 @@ static func available(c:Dictionary) -> bool:
 
 static func transition(old:Dictionary,c:Dictionary,pos:Vector3) -> bool:
 	if old.cabin: return not c.cabin and old.mounted==c.mounted and old.id==c.id and old.hood==c.hood and c.held<0
-	if absf(pos.x)>7 or absf(pos.z)>7: return false
+	if c!=old and (absf(pos.x)>7 or absf(pos.z)>7) and not (old.held>=0 and c.held<0 and old.mounted==c.mounted): return false
 	if c.id!=old.id: return old.held<0 and c.held<0 and not c.cabin
 	if c.model!=old.model: return false
 	var changes:=0

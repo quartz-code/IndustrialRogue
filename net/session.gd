@@ -54,6 +54,7 @@ func start(nick:String,car:Dictionary,udp:int,address:="",title:="",slots:=4) ->
 		multiplayer.multiplayer_peer=peer
 
 func _connected() -> void:
+	_peer(1)
 	local_id=multiplayer.get_unique_id()
 	hello.rpc_id(1,version,nickname,initial)
 
@@ -61,7 +62,7 @@ func _peer(id:int) -> void:
 	if local_id==1:
 		pending[id]=Time.get_ticks_msec()+timeout_ms
 	var remote:=peer.get_peer(id)
-	if remote: remote.set_timeout(8,2500,8000)
+	if remote: remote.set_timeout(12,maxi(2500,timeout_ms-6500),maxi(timeout_ms,8000))
 
 func _process(_delta:float) -> void:
 	var now:=Time.get_ticks_msec()
@@ -81,12 +82,12 @@ func fail(code:int) -> void:
 
 func close() -> void:
 	stopping=true
-	if peer:
+	if peer and peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED:
 		if local_id==1:
 			for id in members:
 				if id!=1: denied.rpc_id(id,5)
 		elif members.has(local_id): goodbye.rpc_id(1)
-		if peer.host: peer.host.flush()
+		if peer.get_connection_status()==MultiplayerPeer.CONNECTION_CONNECTED: peer.host.flush()
 
 func _exit_tree() -> void:
 	if peer:
@@ -94,6 +95,7 @@ func _exit_tree() -> void:
 		multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
 
 func _left(id:int) -> void:
+	if stopping: return
 	pending.erase(id)
 	limits.erase(id)
 	if local_id!=1 or not members.erase(id): return
@@ -169,3 +171,91 @@ func update_member(id:int,m:Dictionary) -> void:
 	if members.has(id) and (members[id].slot!=m.slot or members[id].rev>=m.rev): return
 	members[id]=m
 	changed.emit()
+
+var sent:Dictionary={}
+var hz:=18
+var next_pose:=0
+var last_pose:=[]
+var heartbeat:=0
+var rejected:=0
+var pose_packets:=0
+var pose_bytes:=0
+
+func allowed(id:int,key:String,maximum:int) -> bool:
+	if not members.has(id): return false
+	var now:=Time.get_ticks_msec()
+	if not limits.has(id): limits[id]={}
+	var bucket:Dictionary=limits[id]
+	if not bucket.has(key) or now>=bucket[key].end:
+		bucket[key]={end=now+1000,count=0}
+	bucket[key].count+=1
+	return bucket[key].count<=maximum
+
+func submit(car:Dictionary,want:=false) -> void:
+	if stopping or not members.has(local_id): return
+	sequence+=1
+	sent=car
+	if local_id==1: accept(1,sequence,car,want)
+	else: propose.rpc_id(1,sequence,car,want)
+
+@rpc("any_peer","reliable")
+func propose(seq:int,car:Dictionary,want:bool) -> void:
+	if local_id==1: accept(multiplayer.get_remote_sender_id(),seq,car,want)
+
+func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
+	if not allowed(id,"event",24): return
+	var m:Dictionary=members[id]
+	if seq!=m.rev+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
+		rejected+=1
+		if id!=1:
+			denied.rpc_id(id,6)
+			_left(id)
+			pending[id]=Time.get_ticks_msec()+500
+		else: fail(6)
+		return
+	m.rev=seq
+	m.ready=want and Spec.available(car) and m.car==car and not m.busy
+	m.car=car
+	publish(id)
+
+func motion(pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
+	var now:=Time.get_ticks_msec()
+	if stopping or now<next_pose or not members.has(local_id): return
+	next_pose=now+roundi(1000./clampi(hz,10,20))
+	var data:=[pos,look,velocity,busy]
+	if data==last_pose and now<heartbeat: return
+	last_pose=data
+	heartbeat=now+800
+	if local_id==1: relay(1,pos,look,velocity,busy)
+	else:
+		store_pose(local_id,pos,look,velocity,busy)
+		move.rpc_id(1,pos,look,velocity,busy)
+		pose_packets+=1
+		pose_bytes+=33
+
+@rpc("any_peer","call_remote","unreliable_ordered",1)
+func move(pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if local_id==1 and allowed(id,"motion",40): relay(id,pos,look,velocity,busy)
+
+func relay(id:int,pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
+	if not store_pose(id,pos,look,velocity,busy): return
+	for target in members:
+		if target!=id and target!=1:
+			pose.rpc_id(target,id,pos,look,velocity,busy)
+			pose_packets+=1
+			pose_bytes+=37
+
+func store_pose(id:int,pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> bool:
+	if not members.has(id): return false
+	var m:Dictionary=members[id]
+	if not Spec.pose_ok(pos,look,velocity,m.slot): return false
+	m.pos=pos
+	m.look=look
+	m.velocity=velocity
+	m.busy=busy
+	return true
+
+@rpc("authority","call_remote","unreliable_ordered",1)
+func pose(id:int,pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
+	store_pose(id,pos,look,velocity,busy)

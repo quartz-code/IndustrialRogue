@@ -10,6 +10,7 @@ var pads:Node3D
 var pistons:Node3D
 var car:StaticBody3D
 var raised:=false
+var car_height:=0.
 
 func setup(art,body:StaticBody3D,profile) -> void:
 	car=body
@@ -49,6 +50,7 @@ func busy() -> bool:
 	return motion!=null and motion.is_running()
 
 func set_height(height:float) -> void:
+	car_height=height
 	car.position.y=position.y+height
 	pads.position.y=height
 	pistons.scale.y=FRAME_Y-.108+height-pistons.position.y
@@ -57,7 +59,7 @@ func sync(profile,sound) -> void:
 	var up:=needs_lift(profile)
 	if up==raised: return
 	raised=up
-	sound.at("lift_up" if up else "lift_down",car.position,-15)
+	if sound: sound.at("lift_up" if up else "lift_down",car.position,-15)
 	motion=create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	motion.tween_method(set_height,car.position.y-position.y,RISE if up else 0.,.52 if up else .43).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	motion.tween_callback(func(): sound.at("seat",car.position,-19))
+	if sound: motion.tween_callback(func(): sound.at("seat",car.position,-19))

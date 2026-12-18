@@ -11,7 +11,7 @@ const Art = preload("res://art.gd")
 const Parts = preload("res://parts.gd")
 const Profile = preload("res://profile.gd")
 const Hud = preload("res://hud.gd")
-enum Mode { SHOP, DRIVE, FIGHT, PAUSE, CARDS, STORE, FLEET }
+enum Mode { SHOP, DRIVE, FIGHT, PAUSE, CARDS, STORE, FLEET, LOBBY, SEATED }
 var mode := Mode.SHOP
 var previous := Mode.SHOP
 var prefs := Preferences.new()
@@ -47,6 +47,10 @@ var last_focus:=-2
 var page:=0
 var driving_stats:Dictionary={}
 
+var session
+var cooperative
+signal leave_session
+
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	add_child(sound)
@@ -66,7 +70,7 @@ func _ready() -> void:
 	Rendering.light(env,sun)
 	prefs.restore()
 	apply_settings()
-	var loaded := profile.restore()
+	var loaded := profile.restore() if not session else not profile.blocked
 	garage()
 	if not loaded:
 		hud.note("Ошибка профиля. Запись отключена, исходный файл сохранён.")
@@ -111,7 +115,11 @@ func garage() -> void:
 	sound.garage()
 	hud.hide_battle()
 	clear_world()
-	art.garage(world)
+	if session:
+		cooperative=preload("res://net/workshop.gd").new()
+		add_child(cooperative)
+		cooperative.setup(self,session)
+	else: art.garage(world)
 	build_vehicle()
 	Service.shelves(art,world)
 	actor = CharacterBody3D.new()
@@ -184,6 +192,7 @@ func refresh() -> void:
 		mounts_root.queue_free()
 	mounts_root=art.group(car)
 	Service.mounts(art,mounts_root,profile,held,objects)
+	if cooperative: cooperative.commit()
 	Service.local_materials(mounts_root)
 	Livery.apply(mounts_root,profile.chassis,profile.current.style)
 	hud.workshop.update_car(profile,held)
@@ -224,6 +233,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*.0025*prefs.values.sensitivity,-1.4,1.4)
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode if event.physical_keycode else event.keycode
+		if cooperative:
+			if key==KEY_TAB and mode in [Mode.SHOP,Mode.SEATED,Mode.LOBBY]:
+				cooperative.toggle()
+				return
+			if mode==Mode.LOBBY:
+				if key==KEY_ESCAPE: cooperative.toggle()
+				return
+			if mode==Mode.SEATED:
+				if key in [KEY_ESCAPE,KEY_E]: cooperative.seat()
+				return
 		if mode==Mode.SHOP and key in [KEY_Q,KEY_ESCAPE]:
 			if hood_busy and key==KEY_ESCAPE:
 				hood_motion.kill()
@@ -264,6 +283,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				sound.cue("menu")
 				hud.pause(prefs.values,change_setting,unpause)
+				if leave_session.has_connections():
+					hud.button("Главное меню",193,238,238,leave_session.emit)
 		elif mode == Mode.STORE and key in [KEY_1,KEY_2,KEY_3]:
 			var id:=key-KEY_1+2+page*3
 			if id<Parts.PRICE.size(): purchase(id)
@@ -281,7 +302,7 @@ func _physics_process(delta: float) -> void:
 		var walk := Vector3(axis(KEY_D,KEY_A),0,axis(KEY_S,KEY_W)).normalized()
 		actor.velocity = actor.basis*walk*4.8
 		actor.move_and_slide()
-		actor.position.z = maxf(actor.position.z,-8.1)
+		if not cooperative: actor.position.z = maxf(actor.position.z,-8.1)
 		camera.position.y=lerpf(camera.position.y,inspection_height(),1-exp(-delta*9))
 		sound.walk(delta,actor)
 		assembly.follow(delta,camera,actor.velocity)
@@ -404,6 +425,9 @@ func board() -> void:
 	var missing:=profile.missing()
 	if not missing.is_empty():
 		hud.note("МАШИНА НЕ ГОТОВА\n"+"\n".join(missing))
+		return
+	if cooperative:
+		cooperative.seat()
 		return
 	driving_stats=profile.stats(profile.mounted)
 	sound.start()
@@ -579,6 +603,7 @@ func _notification(what: int) -> void:
 	if what != NOTIFICATION_WM_CLOSE_REQUEST or closing or not is_inside_tree():
 		return
 	closing = true
+	if session: session.close()
 	var tree := get_tree()
 	tree.paused = true
 	# Release looped streams while the mixer is still running.

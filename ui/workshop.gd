@@ -15,6 +15,7 @@ var message:=""
 var input:=""
 var accent:=Ink.PAPER
 var stats:Dictionary
+var bay:=0
 var hand:=-1
 var missing:=0
 var credits:=0
@@ -112,7 +113,7 @@ func _draw() -> void:
 	g.polygon([22,19,335,19,317,54,22,54],g.GOLD)
 	g.polygon([22,54,317,54,305,89,22,89],ink)
 	g.zenit(31,23,24,g.INK)
-	g.text(68,44,"ЦЕХ  07",20,g.INK,90,g.LEFT,g.slant)
+	g.text(68,44,"ПОСТ %02d"%bay if bay else "ЦЕХ  07",20,g.INK,90,g.LEFT,g.slant)
 	g.line(159,25,150,48,g.INK,2)
 	g.text(166,43,"К ВЫЕЗДУ" if not missing else "НЕ ГОТОВ  /  %d"%missing,15,g.INK,140,g.CENTER,g.heavy)
 	g.text(35,78,"%s м/с   •   %d кг   •   ОЗ %d"%[number(stats.speed),stats.mass,stats.hull],16,g.MILK,256,g.LEFT,g.heavy)
