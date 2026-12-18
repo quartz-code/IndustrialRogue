@@ -31,17 +31,20 @@ func migration() -> void:
 	for code in [2,4,17]: p.issue(code)
 	var old:={v=2,owned=p.owned,inventory=p.inventory(),mounted=config,removed={rl=11},hood=true,
 		credits=127,blueprint=true,outings=7}
+	old.mounted=config.duplicate()
+	for k in Parts.GUNS+Parts.CONTROLS: old.mounted.erase(k)
+	old.inventory.erase(18)
 	old.owned[3]=true
 	write(p.path,old)
 	var sha:=FileAccess.get_sha256(p.path)
 	check(p.restore() and p.mounted==config and p.current.history.outings==7 and p.removed.rl==11,"migrate config and history")
 	check(p.credits==127 and p.blueprint and p.owned[3] and p.owns(17) and p.hood_open,"preserve purchases")
 	check(FileAccess.get_sha256(p.path+".v2.bak")==sha,"exact backup")
-	check(p.restore() and p.inventory()==old.inventory and p.cars.size()==1,"v3 reload idempotent")
+	check(p.restore() and p.inventory()==old.inventory+[18] and p.cars.size()==1,"v3 reload idempotent")
 	write(p.path,old)
-	check(p.restore() and p.inventory()==old.inventory,"repeat migration")
+	check(p.restore() and p.inventory()==old.inventory+[18],"repeat migration")
 	var raw:Dictionary=FileAccess.open(p.path,FileAccess.READ).get_var()
-	check(raw.v==3,"migrated on disk")
+	check(raw.v==4,"migrated on disk")
 	raw.active=999
 	write(p.path,raw)
 	check(p.restore() and p.active==1,"missing active fallback")
@@ -67,28 +70,29 @@ func migration() -> void:
 func layout() -> void:
 	var layout:=Chassis.ZENIT.duplicate(true)
 	layout.mass=1800.
+	layout.kit.roof=-1
 	layout.reference_mass=2200.
 	layout.handling=.82
-	layout.mounts[40]=layout.mounts[14].merged({key="mid_l",pos=Vector3(-1, .6, 0)},true)
-	layout.mounts[41]=layout.mounts[15].merged({key="mid_r",pos=Vector3(1,.6,0)},true)
-	layout.mounts[42]=layout.mounts[3].merged({key="top",allowed=[1]},true)
+	layout.mounts[50]=layout.mounts[14].merged({key="mid_l",pos=Vector3(-1, .6, 0)},true)
+	layout.mounts[51]=layout.mounts[15].merged({key="mid_r",pos=Vector3(1,.6,0)},true)
+	layout.mounts[52]=layout.mounts[3].merged({key="top",allowed=[1]},true)
 	layout.kit.merge({mid_l=9,mid_r=10,top=-1})
 	var s:=game.profile.stats(layout.kit,layout)
 	check(Chassis.sockets(layout,"wheel").size()==6 and Chassis.sockets(layout,"aux").size()==3,"layout")
 	check(s.mass==2200 and s.grip==150 and s.speed==16 and is_equal_approx(s.handling,.82),"six wheels")
-	check(not Chassis.accepts(layout.mounts[42],2) and Chassis.accepts(layout.mounts[42],1),"category allowlist")
-	check(Chassis.TYPES.size()==1 and Chassis.ZENIT.mounts.size()==10,"fixture private")
+	check(not Chassis.accepts(layout.mounts[52],2) and Chassis.accepts(layout.mounts[52],1),"category allowlist")
+	check(Chassis.TYPES.size()==1 and Chassis.ZENIT.mounts.size()==16,"fixture private")
 
 func order_test() -> void:
 	var p:=game.profile
-	check(p.cars.size()==1 and p.inventory().size()==9 and p.current.title=="Зенит №1","new")
+	check(p.cars.size()==1 and p.inventory().size()==10 and p.current.title=="Зенит №1","new")
 	p.credits=249
-	check(not p.buy_car() and p.credits==249 and p.stock.size()==9,"insufficient funds")
+	check(not p.buy_car() and p.credits==249 and p.stock.size()==10,"insufficient funds")
 	p.credits=1500
 	var first:=p.mounted.duplicate()
 	var real_path:=p.path
 	p.path=real_path+"/missing/profile"
-	check(not p.buy_car() and p.credits==1500 and p.cars.size()==1 and p.stock.size()==9,"rollback car")
+	check(not p.buy_car() and p.credits==1500 and p.cars.size()==1 and p.stock.size()==10,"rollback car")
 	check(not p.buy(5) and p.credits==1500 and not p.owns(4),"rollback sale")
 	p.path=real_path
 	Act.use(game,6)
@@ -106,7 +110,7 @@ func order_test() -> void:
 	ui.order()
 	ui.order()
 	check(p.credits==1250 and p.cars.size()==2 and p.active==1 and p.mounted==first,"one debit")
-	check(p.stock.size()==16 and p.cars[2].title=="Зенит №2" and Chassis.missing(p.cars[2]).is_empty(),"base kit only")
+	check(p.stock.size()==18 and p.cars[2].title=="Зенит №2" and Chassis.missing(p.cars[2]).is_empty(),"base kit only")
 	for key in first:
 		var other:int=p.cars[2].mounted[key]
 		check((first[key]<0 and other<0) or (other!=first[key] and p.catalog(other)==first[key]),"new serial "+key)

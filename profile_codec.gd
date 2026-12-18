@@ -11,7 +11,7 @@ static func write(p) -> bool:
 	var file:=FileAccess.open(temp,FileAccess.WRITE)
 	if not file: return false
 	file.store_var({v=p.VERSION,credits=p.credits,outings=p.outings,blueprint=p.blueprint,
-		receipts=p.receipts.keys(),globals=p.globals,inventory=inventory,cars=p.cars.values(),active=p.active})
+		controls=p.controls,automatic=p.automatic,receipts=p.receipts.keys(),globals=p.globals,inventory=inventory,cars=p.cars.values(),active=p.active})
 	file.flush()
 	var ok:=file.get_error()==OK and file.get_position()<=MAX_BYTES
 	file.close()
@@ -23,14 +23,14 @@ static func load_profile(p) -> bool:
 	var data:Variant=file.get_var(false)
 	if file.get_position()!=file.get_length(): return false
 	file.close()
-	if not data is Dictionary or data.get("v") not in [1,2,p.VERSION]: return false
+	if not data is Dictionary or data.get("v") not in [1,2,3,p.VERSION]: return false
 	for key in ["credits","outings"]:
 		if not data.get(key) is int or data[key]<0: return false
 	if not data.get("blueprint") is bool: return false
 	p.credits=data.credits
 	p.outings=data.outings
 	p.blueprint=data.blueprint
-	if data.v==p.VERSION:
+	if data.v>=3:
 		if not read_fleet(p,data): return false
 		var ids:Variant=data.get("receipts",[])
 		if not ids is Array or ids.size()>p.outings: return false
@@ -38,6 +38,17 @@ static func load_profile(p) -> bool:
 			if not id is String or id.length()!=32 or not id.is_valid_hex_number() or p.receipts.has(id): return false
 			p.receipts[id]=true
 	elif not migrate(p,data): return false
+	if data.v==4:
+		if not data.get("controls") is Dictionary or not data.get("automatic") is Dictionary: return false
+		p.controls=data.controls
+		p.automatic=data.automatic
+	elif data.v>=2:
+		for car in p.cars.values():
+			if not car.get("mounted") is Dictionary: return false
+			for key in Parts.GUNS+Parts.CONTROLS:
+				if car.mounted.has(key): return false
+				car.mounted[key]=-1
+			car.mounted.roof=p.issue(18)
 	if not validate(p): return false
 	if data.v==p.VERSION: return true
 	# Never replace a different backup, including after a manual rollback.
@@ -65,6 +76,7 @@ static func migrate(p,data:Dictionary) -> bool:
 		for i in data.slots.size():
 			if not data.slots[i] is int or not p.fit(i,data.slots[i]): return false
 	else:
+		p.stock.erase(18)
 		if data.get("inventory")!=p.inventory() or not data.get("mounted") is Dictionary: return false
 		p.current.mounted=data.mounted
 		p.current.hood=data.get("hood")
@@ -81,6 +93,7 @@ static func read_fleet(p,data:Dictionary) -> bool:
 	for pair in data.inventory:
 		if not pair is Array or pair.size()!=2 or not pair[0] is int or not pair[1] is int: return false
 		if pair[0]<0 or pair[1]<0 or pair[1]>=Parts.INSTANCES.size() or p.stock.has(pair[0]): return false
+		if data.v==3 and pair[1]>=18: return false
 		if pair[0]<Parts.INSTANCES.size() and pair[0]!=pair[1]: return false
 		p.stock[pair[0]]=pair[1]
 	p.cars.clear()
@@ -93,6 +106,14 @@ static func read_fleet(p,data:Dictionary) -> bool:
 
 static func validate(p) -> bool:
 	if p.globals[1] and not p.blueprint: return false
+	if p.controls.size()!=p.automatic.size(): return false
+	var attached:={}
+	for gun in p.controls:
+		var chip:Variant=p.controls[gun]
+		if not gun is int or not chip is int or not p.owns(gun) or not p.owns(chip): return false
+		if p.catalog(gun) not in [19,20,21] or p.catalog(chip)!=22 or attached.has(chip): return false
+		if not p.automatic.get(gun) is bool: return false
+		attached[chip]=true
 	var used:={}
 	var minimum:={}
 	var total:=0
@@ -122,6 +143,8 @@ static func validate(p) -> bool:
 			if car.removed.has(site.key):
 				var last:Variant=car.removed[site.key]
 				if not last is int or not p.owns(last) or not Chassis.accepts(site,p.catalog(last)): return false
+		for i in 3:
+			if car.mounted[Parts.CONTROLS[i]]!=p.controls.get(car.mounted[Parts.GUNS[i]],-1): return false
 	for code:int in p.stock.values():
 		if minimum.has(code): minimum[code]-=1
 	for remaining:int in minimum.values():

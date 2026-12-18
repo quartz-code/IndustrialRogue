@@ -35,6 +35,8 @@ static func calculate(config:Dictionary, owned:Array, chassis:Dictionary=ZENIT) 
 	var boost_heat := 0.
 	var turbo_draw := 0.
 	var field_draw := 0.
+	var gun_draw:=0.
+	var gun_heat:=0.
 	var mitigation := 0.
 	for serial:int in config.values():
 		if serial<0: continue
@@ -43,6 +45,12 @@ static func calculate(config:Dictionary, owned:Array, chassis:Dictionary=ZENIT) 
 		hull += part.get("hp",0)
 		radius += part.get("collection",0)
 		match part.kind:
+			"gun":
+				gun_draw+=part.energy/part.period
+				gun_heat+=part.thermal/part.period
+			"control":
+				gun_draw+=part.energy
+				gun_heat+=part.thermal
 			"motor": motor=part
 			"cell": battery=part
 			"cooler": radiator=part
@@ -65,7 +73,7 @@ static func calculate(config:Dictionary, owned:Array, chassis:Dictionary=ZENIT) 
 	var factor:float=battery.get("factor",0.)
 	var boost:=not motor.is_empty() and not battery.is_empty() and turbo_draw>0
 	return {
-		mass=mass,power=power,specific=power*1000./mass,
+		gun_draw=gun_draw,gun_heat=gun_heat,mass=mass,power=power,specific=power*1000./mass,
 		speed=speed+(boost_speed*roll if boost else 0.),accel=accel+(boost_accel*k if boost else 0.),
 		cruise=speed,base_accel=accel,handling=sqrt(k)*chassis.get("handling",1.),braking=roll,grip=grip,
 		hull=hull,radius=radius,reach=chassis.reach+(SCANNER_RANGE if owned[4] else 0.),
@@ -149,6 +157,7 @@ func _thermal_step(change:float) -> void:
 
 # Bound the step so a large delta cannot skip a power cut or heat threshold.
 func advance(delta:float, nearby:bool, protected_by_q:bool) -> void:
+	_update_modules()
 	warning_delay=maxf(0.,warning_delay-delta)
 	while delta>1e-9:
 		var dt:=minf(delta,MAX_STEP)
@@ -162,3 +171,9 @@ func advance(delta:float, nearby:bool, protected_by_q:bool) -> void:
 		if phase==Phase.EMERGENCY:
 			net=minf(-EMERGENCY_COOLING,spec.heat*load*EMERGENCY_HEAT-spec.cooling)
 		_thermal_step(net*dt)
+
+func weapon_load(draw:float,heat:float) -> bool:
+	if draw>0 and (depleted or energy<draw): return false
+	energy=maxf(0.,energy-draw)
+	_thermal_step(heat)
+	return true

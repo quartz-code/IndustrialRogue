@@ -67,6 +67,7 @@ func run() -> void:
 	check(p.set_style(1,App.Game.Livery.preset([5,3,1,4][rank])),"paint")
 	if rank%2:
 		check(p.fit(0,0) and p.buy(3) and p.save(),"turbo and armor")
+	if count==4 or shots: equip(p)
 	var before:=p.credits
 	app.begin(rank==0)
 	await wait_for(func(): return app.game!=null,"joined")
@@ -94,6 +95,9 @@ func run() -> void:
 	if rank==0: battle.start()
 	await wait_for(func(): return battle.phase==P.COUNTDOWN,"countdown")
 	check(battle.own.run.seconds==180 and battle.crew.size()==count,"loaded")
+	if count==4:
+		for d:Match.Driver in battle.crew.values():
+			check(d.run.guns.stations[0].code==[21,19,18,19][d.slot] and d.run.guns.stations[0].auto==(d.slot!=3),"gun sync")
 	if rank==0:
 		for d:Match.Driver in battle.crew.values(): d.run.attack_delay=2.
 	await wait_for(func(): return battle.phase==P.COMBAT,"combat")
@@ -102,7 +106,7 @@ func run() -> void:
 	await create_timer(.8).timeout
 	check(battle.own.distance>1,"moved")
 	await barrier("drive")
-	battle.override_keys=16
+	battle.override_keys=16 | (192 if count==4 else 0)
 	battle.key_pressed(KEY_Q)
 	battle.key_pressed(KEY_F)
 	await wait_for(func(): return battle.own.run.reloads[1]>0 and battle.own.run.safe_drive>0,"abilities")
@@ -114,6 +118,13 @@ func run() -> void:
 	check(rank==0 or battle.ack>0,"input ack")
 	check(battle.own.run.seconds<180 and battle.own.run.seconds>169,"host clock")
 	await barrier("drive_done")
+	if count==4:
+		if rank==1: battle.key_pressed(KEY_R)
+		await wait_for(func(): return not driver(1).run.guns.stations[0].auto,"manual mode sync")
+		await barrier("manual")
+		if rank==1: battle.key_pressed(KEY_R)
+		await wait_for(func(): return driver(1).run.guns.stations[0].auto,"auto mode sync")
+		await barrier("auto")
 	if rank==0:
 		var sim:=battle.sim
 		await wait_for(func(): return sim.kills>0 and sim.field.drops.size()>0,"kill and gear")
@@ -145,6 +156,10 @@ func run() -> void:
 		await wait_for(func(): return r.pending==0,"automatic choice")
 		check(t-r.seconds>7 and r.ranks.max()==1,"combat continues")
 	await barrier("upgrades")
+	if count==4 and rank==0:
+		for d:Match.Driver in battle.crew.values():
+			print("WEAPONS ",d.slot," shots=",d.run.guns.shots," damage=",d.run.guns.damage)
+			check(d.run.guns.shots>0,"confirmed fire")
 	var victim:=driver(count-1)
 	if rank==0:
 		for d:Match.Driver in battle.crew.values():
@@ -161,7 +176,7 @@ func run() -> void:
 		battle.override_keys=32
 	await wait_for(func(): return victim.active() and victim.run.safe>2,"revive")
 	check(victim.run.hp==ceili(victim.run.max_hp*.35),"35 percent")
-	battle.override_keys=16
+	battle.override_keys=16 | (192 if count==4 else 0)
 	await barrier("rescued")
 	if rank==0:
 		check(battle.sim.rescues==1,"one rescue")
@@ -178,22 +193,22 @@ func run() -> void:
 		Engine.time_scale=4.
 		Engine.physics_ticks_per_second=240
 		Engine.max_physics_steps_per_frame=32
-	# Drive the surviving car around the perimeter and choose offensive upgrades.
+	# Drive the surviving car around the perimeter and choose repair or offensive upgrades.
 	var next_corner:=0
-	var corners:=[Vector3(-30,0,-30),Vector3(30,0,-30),Vector3(30,0,30),Vector3(-30,0,30)]
+	var corners:=[Vector3(-25,0,24),Vector3(-25,0,-24),Vector3(25,0,-24),Vector3(25,0,24)]
 	var limit:=Time.get_ticks_msec()+120000
 	while battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
 		if rank==0:
 			var body:=battle.own.body
 			var v:Vector3=corners[next_corner]-body.position
-			if v.length()<7: next_corner=(next_corner+1)%4
+			if v.length()<9: next_corner=(next_corner+1)%4
 			var a:=angle_difference(body.rotation.y,atan2(-v.x,-v.z))
-			battle.override_keys=(1 if absf(a)<.75 else 16)|(4 if a>.08 else (8 if a<-.08 else 0))
-			if r.hp<50 and r.reloads[0]<=0: battle.key_pressed(KEY_Q)
-			if r.threat_range<4 and r.reloads[1]<=0: battle.key_pressed(KEY_F)
+			battle.override_keys=1|(4 if a>.08 else (8 if a<-.08 else 0))
+			if (r.hp<50 or r.threat_range<3.) and r.reloads[0]<=0: battle.key_pressed(KEY_Q)
+			if (r.threat_range<4 or battle.field.bots.size()>4) and r.reloads[1]<=0: battle.key_pressed(KEY_F)
 			if r.offers.size()==3:
 				var chosen:=0
-				for option in [0,1,4,3]:
+				for option in [6,0,1,3,7,5,4]:
 					if r.offers.has(option):
 						chosen=r.offers.find(option)
 						break
@@ -212,6 +227,7 @@ func run() -> void:
 	var enet=net.peer.host
 	print("METRICS ",rank," players=",count," tx=",enet.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)," rx=",enet.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA)," frames=",battle.snapshot_count," nodes=",get_node_count()," memory=",OS.get_static_memory_usage())
 	if rank==0:
+		print("EFFECTS peak=",app.game.fx.peak_effects," rocket peaks=",battle.crew.values().map(func(d): return d.run.guns.peak_rockets))
 		print("HOST peak=",battle.sim.peak," payload=",battle.max_payload," units=",battle.replicas.peak_bytes," step_us=",battle.sim.clock_us/maxi(1,battle.sim.steps)," kills=",battle.sim.kills," earned=",credits-before)
 	await barrier("result")
 	if rank==0:
@@ -292,11 +308,12 @@ func camera(pos:Vector3,target:Vector3) -> void:
 	cam.look_at(target)
 
 func visuals() -> void:
-	if count==2: await snap("01_ready")
+	var arsenal:=OS.get_environment("IR_ARSENAL")=="1"
+	if count==2 and not arsenal: await snap("01_ready")
 	if rank==0: battle.start()
 	await wait_for(func(): return battle.phase==P.COUNTDOWN,"formation loaded")
 	battle.set_physics_process(false)
-	if count==2:
+	if count==2 and not arsenal:
 		await snap("02_departure")
 		await snap("03_countdown",1)
 	battle.set_physics_process(true)
@@ -314,6 +331,17 @@ func visuals() -> void:
 		battle.replicas.sync(battle)
 		battle.broadcast()
 	await barrier("formation")
+	if arsenal:
+		if rank==0: camera(Vector3(-6,4,11) if count==2 else Vector3(-8,6,6),Vector3(0,1,18))
+		await snap("23_pair" if count==2 else "24_four")
+		if rank==1:
+			battle.set_physics_process(false)
+			camera(Vector3(6,4,9),Vector3(0,1,18))
+		await snap("25_allies" if count==2 else "26_team_hd",1)
+		if rank==0: await app.leave()
+		else: await wait_for(func(): return app.page=="home","shoot closed")
+		await finish()
+		return
 	if count==4:
 		if rank==0: camera(Vector3(-8,8,27),Vector3(-1,0,15))
 		await snap("05_four")
@@ -410,3 +438,22 @@ func visuals() -> void:
 	if rank==0: await app.leave()
 	else: await wait_for(func(): return app.page=="home","closed")
 	await finish()
+
+func equip(p) -> void:
+	if rank==0 and count==2: return
+	var build:Array=[[21,18,18],[19,20,20],[18,20,20],[19,18,18]][rank]
+	if build[0]!=18:
+		check(p.commit_mount(40,p.at(40),true),"remove PT")
+		p.held=-1
+	for i in 3:
+		if p.at(40+i)>=0: continue
+		var code:int=build[i]
+		if not p.shelves().has(code): check(p.buy(code-2),"purchase")
+		p.held=p.shelves()[code][0]
+		check(p.commit_mount(40+i,p.held,false),"gun mounted")
+	if rank in [0,1]:
+		check(p.buy(20),"controller")
+		p.held=p.shelves()[22][0]
+		check(p.commit_mount(43,p.held,false),"controller mount")
+		p.automatic[p.at(40)]=true
+		check(p.save(),"default auto")

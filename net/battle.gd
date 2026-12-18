@@ -26,6 +26,8 @@ func setup(parent) -> void:
 	connected=crew.size()
 	field.need=roundi(9*EXPERIENCE[connected])
 	for d:Driver in crew.values():
+		d.run.guns.shot.connect(parent.fire_event.bind(d.id))
+		d.run.guns.explosion.connect(func(p): parent.effect(6,d.id,p,p))
 		d.run.bots=field.bots
 		d.run.drops=field.drops
 		d.run.cases=field.cases
@@ -51,7 +53,7 @@ func nearest(bot:Run.Bot,drivers:Array) -> Driver:
 	targets[serial]=chosen.id
 	return chosen
 
-func attack(d:Driver) -> void:
+func attack(d:Driver,dt:float) -> void:
 	var r:=d.run
 	var target:Run.Bot
 	r.threat_range=INF
@@ -61,17 +63,21 @@ func attack(d:Driver) -> void:
 			target=bot
 			r.threat_range=gap
 			r.threat=bot.position
-	if target and r.attack_delay<=0 and r.threat_range<=r.reach:
-		d.inflicted+=mini(target.hp,r.power)
-		var prev:=field.drops.size()
-		r.strike(target,d.body.position)
-		if target.hp<=0:
-			targets.erase(target.get_meta("serial"))
-			kills+=1
-			pool+=3./INTENSITY[connected]
-			if field.drops.size()>prev:
-				drop_id+=1
-				field.drops.back().set_meta("serial",drop_id)
+	var prev:=field.drops.size()
+	var before:=r.kills
+	r.guns.trigger=(d.command>>6)&3 if d.stale<.45 else 0
+	r.guns.step(dt,r,d.body)
+	d.inflicted=r.guns.damage
+	if r.kills>before:
+		kills+=r.kills-before
+		pool+=(r.kills-before)*3./INTENSITY[connected]
+		var alive:={}
+		for b in field.bots: alive[b.get_meta("serial")]=true
+		for serial in targets.keys():
+			if not alive.has(serial): targets.erase(serial)
+		for j in range(prev,field.drops.size()):
+			drop_id+=1
+			field.drops[j].set_meta("serial",drop_id)
 
 func gain(amount:int) -> void:
 	field.xp+=amount
@@ -206,7 +212,7 @@ func step(dt:float) -> void:
 				disable(d)
 				drivers.erase(d)
 	for d:Driver in drivers:
-		if d.picking<=0: attack(d)
+		if d.picking<=0: attack(d,dt)
 	loot(dt,drivers)
 	for d:Driver in crew.values():
 		d.run.team_credits=roundi(pool)

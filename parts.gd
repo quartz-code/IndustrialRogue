@@ -1,11 +1,12 @@
 extends RefCounted
 
 # v2 serials now identify catalogue positions. Profile.stock maps physical IDs to them.
-const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8","Турбина","Магнит","Зенит МК-I","Штатные шины","АКБ 07","Радиатор Р-4"]
-const PRICE := [0,0,24,36,48,72,60,42,45,65,30,28,24,24,15,20]
+const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8","Турбина","Магнит","Зенит МК-I","Штатные шины","АКБ 07","Радиатор Р-4","ПТ-7 «Шершень»","АП-30 «Кувалда»","ДР-12 «Буран»","РК-4 «Град»","СУО МК-I"]
+const PRICE := [0,0,24,36,48,72,60,42,45,65,30,28,24,24,15,20,65,135,85,175,75]
 # Shop indices 0 and 1 are reserved for the two original starter modules.
-const PRODUCTS := [-1,-1,2,-1,-1,4,13,6,8,17,0,1,3,9,5,7]
-const PAGES := 5
+const PRODUCTS := [-1,-1,2,-1,-1,4,13,6,8,17,0,1,3,9,5,7,18,19,20,21,22]
+const SHOP := [[2,3,4],[5,6,7],[8,9,10],[11,12,13],[14,15],[16,17],[18,19],[20]]
+const PAGES := 8
 const LINKS := ["Привод +25%","Находчивость +25%","Утилизация +1"]
 const TYPES := [
 	{kind="aux", title="Турбина", buy=0, mass=45, boost_speed=6, boost_accel=3, boost_heat=5, drain=8},
@@ -19,11 +20,24 @@ const TYPES := [
 	{kind="armor", title="Бронепанель", buy=8, mesh="armor", mass=200, hp=35},
 	{kind="wheel", title="Штатное колесо", buy=-1, mesh="wheel", mass=25, grip=25},
 	{kind="wheel", title="Колесо «Бархан»", buy=6, mesh="trail", mass=38, grip=33},
-	{kind="cooler", title="Радиатор Р-8", buy=9, mesh="dual", mass=70, cooling=8, interval=.64}]
-const INSTANCES := [0,1,2,3,4,5,6,7,8,9,9,9,9,10,10,10,10,11]
+	{kind="cooler", title="Радиатор Р-8", buy=9, mesh="dual", mass=70, cooling=8, interval=.64},
+	{kind="gun",title=NAMES[16],buy=16,mesh="hornet",mass=55,damage=5,period=.125,reach=32.,spread=.012,slew=7.5,energy=.22,thermal=.2,auto=true,pellets=1,pierce=1,velocity=0.,blast=0.,description="Автотурель непрерывной поддержки"},
+	{kind="gun",title=NAMES[17],buy=17,mesh="hammer",mass=145,damage=38,period=1./1.8,reach=55.,spread=.004,slew=2.2,energy=0.,thermal=4.,auto=false,pellets=1,pierce=3,velocity=0.,blast=0.,description="Тяжёлая пушка • пробитие до трёх целей"},
+	{kind="gun",title=NAMES[18],buy=18,mesh="blizzard",mass=70,damage=9,period=1.1,reach=14.,spread=.21,slew=3.7,energy=0.,thermal=3.,auto=false,pellets=8,pierce=1,velocity=0.,blast=0.,description="Дробовик • урон падает с расстоянием"},
+	{kind="gun",title=NAMES[19],buy=19,mesh="hail",mass=180,damage=95,period=2.6,reach=60.,spread=.002,slew=1.6,energy=8.,thermal=12.,auto=false,pellets=1,pierce=1,velocity=34.,blast=5.,description="Четыре контейнера • взрыв в радиусе 5 м"},
+	{kind="control",title=NAMES[20],buy=20,mesh="mk1",mass=15,energy=2.5,thermal=1.,description="Автонаведение для АП-30, ДР-12 и РК-4"}]
+const INSTANCES := [0,1,2,3,4,5,6,7,8,9,9,9,9,10,10,10,10,11,12,13,14,15,16]
 const BENCH := [3,4,5,6,7,17,8]
 const HINGE := Vector3(0,1.43,-1.412)
+const GUNS := ["roof","port","starboard"]
+const CONTROLS := ["roof_ai","port_ai","starboard_ai"]
 const MOUNTS := {
+	40:{key="roof",kind="gun",pos=Vector3(0,2.315,-.28),yaw=0.,required=false,side="roof",title="Крыша",allowed=[18,19,20,21]},
+	41:{key="port",kind="gun",pos=Vector3(-1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Левый борт",allowed=[18,20]},
+	42:{key="starboard",kind="gun",pos=Vector3(1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Правый борт",allowed=[18,20]},
+	43:{key="roof_ai",kind="control",pos=Vector3(0,2.71,-.19),yaw=0.,required=false,side="roof",title="СУО • крыша"},
+	44:{key="port_ai",kind="control",pos=Vector3(-1.525,1.81,.01),yaw=0.,required=false,side="flank",title="СУО • левый борт"},
+	45:{key="starboard_ai",kind="control",pos=Vector3(1.525,1.81,.01),yaw=0.,required=false,side="flank",title="СУО • правый борт"},
 	3:{key="aux_l",kind="aux",pos=Vector3(-.5,1.386,1.1),yaw=0.,required=false,side="back",title="Левое гнездо"},
 	4:{key="aux_r",kind="aux",pos=Vector3(.5,1.386,1.1),yaw=0.,required=false,side="back",title="Правое гнездо"},
 	8:{key="engine",kind="motor",pos=Vector3(0,1.225,-1.672),yaw=0.,required=true,side="bay",title="Двигатель"},
@@ -34,7 +48,7 @@ const MOUNTS := {
 	13:{key="fr",kind="wheel",steer=true,pos=Vector3(1.09,.565,-1.15),yaw=0.,required=true,side="wheel",title="Переднее правое колесо"},
 	14:{key="rl",kind="wheel",pos=Vector3(-1.09,.565,1.1),yaw=PI,required=true,side="wheel",title="Заднее левое колесо"},
 	15:{key="rr",kind="wheel",pos=Vector3(1.09,.565,1.1),yaw=0.,required=true,side="wheel",title="Заднее правое колесо"}}
-const BASE := {aux_l=-1,aux_r=-1,engine=3,battery=5,radiator=7,panel=-1,fl=9,fr=10,rl=11,rr=12}
+const BASE := {roof=18,port=-1,starboard=-1,roof_ai=-1,port_ai=-1,starboard_ai=-1,aux_l=-1,aux_r=-1,engine=3,battery=5,radiator=7,panel=-1,fl=9,fr=10,rl=11,rr=12}
 
 static func spec(serial:int) -> Dictionary:
 	return TYPES[INSTANCES[serial]]
@@ -48,6 +62,10 @@ static func storage(serial:int) -> int:
 static func shelf(serial:int) -> Vector3:
 	if serial<3:
 		return Vector3(-4.3,1.185,2-2*serial)
+	if serial>=18: return Vector3(2.08-(serial-18)*1.04,1.14,5.58)
 	if serial in BENCH:
 		return Vector3(-4.3+(BENCH.find(serial)-3)*.77,1.185,-5.58)
 	return Vector3(5.52,.72+1.35*int(serial>=13),-5.62+1.31*((serial-9)%4))
+
+static func adapter(code:int) -> Vector3:
+	return Vector3(0,.61,.09) if code==21 else Vector3(0,.39,.09)

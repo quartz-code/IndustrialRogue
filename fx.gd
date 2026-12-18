@@ -77,6 +77,7 @@ func _add(k: int, point: Vector3, velocity: Vector3, size: Vector3, tint: Color,
 	p.life = duration
 	p.age = 0
 	_active.append(p)
+	peak_effects=maxi(peak_effects,_active.size())
 	_remaining[k] -= 1
 
 func _burst(center: Vector3, count: int, speed: float) -> void:
@@ -151,6 +152,7 @@ func _wheels(delta: float, actor: Node3D, speed: float) -> void:
 			_add(Kind.CLOUD,start,drift,Vector3.ONE*_rng.randf_range(.86,1.44),Color("eac28c6b"),.64)
 
 func tick(delta: float, actor: Node3D, speed: float) -> void:
+	trail(delta)
 	if _active.is_empty() and _shield<=0.0 and absf(speed)<.1:
 		return
 	_wheels(delta,actor,speed)
@@ -203,3 +205,16 @@ func tick(delta: float, actor: Node3D, speed: float) -> void:
 		counts[Kind.RING] += 1
 	for k in counts.size():
 		_batches[k].visible_instance_count = counts[k]
+
+var peak_effects:=0
+var flames:Array[Dictionary]=[]
+func launch_rocket(a:Vector3,b:Vector3) -> void:
+	if flames.size()<12: flames.append({pos=a,end=b})
+
+func trail(dt:float) -> void:
+	for m in flames.duplicate():
+		m.pos=m.pos.move_toward(m.end,dt*34.)
+		_add(Kind.CLOUD,m.pos,Vector3.UP*.3,Vector3.ONE*.45,Color("71645db9"),.39)
+		_add(Kind.CLOUD,m.pos,Vector3.ZERO,Vector3.ONE*.32,ORANGE,.11)
+		_add(Kind.STREAK,m.pos,Vector3.ZERO,Vector3.ONE*.22,HOT,.055)
+		if m.pos==m.end: flames.erase(m)

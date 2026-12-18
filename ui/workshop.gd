@@ -4,10 +4,10 @@ const Parts=preload("res://parts.gd")
 const Ink=preload("res://ui/stamps.gd")
 const GREEN:=Color("92f1a3")
 const CORAL:=Color("ff8368")
-const NAMES:={"speed":"Скорость, м/с","accel":"Разгон, м/с²","grip":"Сцепление, %","shield":"Откат Q, с","wave":"Откат F, с","interval":"Импульс, с","hull":"Корпус","radius":"Сбор, м",
+const NAMES:={"gun_heat":"Огонь, °С/с","gun_draw":"Огонь, ед/с","speed":"Скорость, м/с","accel":"Разгон, м/с²","grip":"Сцепление, %","shield":"Откат Q, с","wave":"Откат F, с","interval":"Импульс, с","hull":"Корпус","radius":"Сбор, м",
 	"mass":"Масса, кг","power":"Мощность, л.с.","specific":"Удельная, л.с./т","max_heat":"Нагрев, °С/с",
 	"capacity":"Энергия, ед.","regen":"Заряд, ед/с","cooling":"Отвод, °С/с","turbo_draw":"Расход, ед/с","field_draw":"Расход, ед/с"}
-const ICONS:=[2,2,5,7,7,9,9,1,3,1,1,1]
+const ICONS:=[2,2,5,7,7,9,9,1,3,1,1,1,18,19,20,21,22]
 var rows:Array[Dictionary]=[]
 var serial:=-1
 var reference:=""
@@ -64,11 +64,14 @@ func describe(profile,id:int,index:int,taking:bool) -> void:
 		reference=Parts.LINKS[serial]
 	else:
 		reference="Снятие" if taking else "Установка"
+	if kind=="gun": config[key+"_ai"]=profile.controls.get(config[key],-1)
 	var current:Dictionary=profile.stats(config)
 	config[key]=-1 if taking and not compare else id
+	if kind=="gun": config[key+"_ai"]=profile.controls.get(config[key],-1)
 	var after:Dictionary=profile.stats(config)
 	var fields:Array
 	match kind:
+		"gun","control": fields=["gun_heat","gun_draw"]
 		"motor": fields=["speed","accel","power","specific","max_heat"]
 		"wheel": fields=["grip"]
 		"cell": fields=["shield","wave","capacity","regen","max_heat"]
@@ -82,7 +85,7 @@ func describe(profile,id:int,index:int,taking:bool) -> void:
 		var b:float=after[field]
 		if is_equal_approx(a,b): continue
 		var change:=b-a
-		if field in ["mass","max_heat","turbo_draw","field_draw"]:
+		if field in ["gun_draw","gun_heat","mass","max_heat","turbo_draw","field_draw"]:
 			change=-change
 		if field in ["wave","shield","interval"] and a>0 and b>0:
 			change=-change

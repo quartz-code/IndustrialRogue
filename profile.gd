@@ -4,7 +4,9 @@ const Parts=preload("res://parts.gd")
 const Engineering=preload("res://engineering.gd")
 const Chassis=preload("res://chassis.gd")
 const Codec=preload("res://profile_codec.gd")
-const VERSION:=3
+const VERSION:=4
+var controls:Dictionary={}
+var automatic:Dictionary={}
 var path:="user://profile.save"
 var blocked:=false
 var credits:=0
@@ -44,12 +46,12 @@ var owned:Array[bool]:
 		var flags:Array[bool]=[true,true,false,globals[0],globals[1],false,false,false,false,false]
 		for code:int in stock.values():
 			var product:int=Parts.spec(code).buy
-			if product>=0: flags[product]=true
+			if product>=0 and product<flags.size(): flags[product]=true
 		return flags
 
 func _init() -> void:
 	for code in Parts.INSTANCES.size():
-		if Parts.spec(code).buy<2: stock[code]=code
+		if code==18 or Parts.spec(code).buy<2: stock[code]=code
 
 func catalog(serial:int) -> int:
 	return stock.get(serial,serial)
@@ -78,7 +80,7 @@ func shelves() -> Dictionary:
 		for serial:int in car.mounted.values(): used[serial]=true
 	var result:={}
 	for serial:int in stock:
-		if used.has(serial) or serial==held: continue
+		if serial in controls.values() or used.has(serial) or serial==held: continue
 		var code:=catalog(serial)
 		if not result.has(code): result[code]=[]
 		result[code].append(serial)
@@ -93,6 +95,7 @@ func counts(code:int) -> Dictionary:
 	for car:Dictionary in cars.values():
 		for serial:int in car.mounted.values():
 			if serial>=0 and Parts.INSTANCES[catalog(serial)]==kind: installed+=1
+	if code==22: installed=controls.size()
 	var hand:=int(held>=0 and Parts.INSTANCES[catalog(held)]==kind)
 	return {total=total,installed=installed,free=total-installed-hand}
 
@@ -100,10 +103,11 @@ func accessible(index:int) -> bool:
 	return mounts.has(index) and (mounts[index].side!="bay" or hood_open)
 
 func compatible(index:int, serial:int) -> bool:
+	if index in [43,44,45] and catalog(at(index-3)) not in [19,20,21]: return false
 	return accessible(index) and owns(serial) and Chassis.accepts(mounts[index],catalog(serial))
 
 func can_fit(index:int, serial:int) -> bool:
-	return compatible(index,serial) and at(index)<0 and owner_of(serial)<0
+	return compatible(index,serial) and at(index)<0 and owner_of(serial)<0 and serial not in controls.values()
 
 func commit_mount(index:int, serial:int, taking:bool) -> bool:
 	if not compatible(index,serial): return false
@@ -111,7 +115,19 @@ func commit_mount(index:int, serial:int, taking:bool) -> bool:
 		if held!=-1 or at(index)!=serial: return false
 	elif held!=serial or not can_fit(index,serial): return false
 	var key:String=mounts[index].key
-	var previous:=at(index)
+	var old_links:=controls.duplicate()
+	var old_modes:=automatic.duplicate()
+	var old_config:=mounted.duplicate()
+	if index in [43,44,45]:
+		var gun:=at(index-3)
+		if taking:
+			controls.erase(gun)
+			automatic.erase(gun)
+		else:
+			controls[gun]=serial
+			automatic[gun]=false
+	elif index in [40,41,42]:
+		mounted[mounts[index+3].key]=-1 if taking else controls.get(serial,-1)
 	var old_removed:=removed.duplicate()
 	if taking: removed[key]=serial
 	mounted[key]=-1 if taking else serial
@@ -119,7 +135,9 @@ func commit_mount(index:int, serial:int, taking:bool) -> bool:
 	if save(): return true
 	held=-1 if taking else serial
 	current.removed=old_removed
-	mounted[key]=previous
+	current.mounted=old_config
+	controls=old_links
+	automatic=old_modes
 	return false
 
 func fit(index:int, serial:int) -> bool:
@@ -157,7 +175,7 @@ func restore() -> bool:
 	var candidate:=new()
 	candidate.path=path
 	if not Codec.load_profile(candidate): return false
-	for key in ["credits","outings","blueprint","globals","active","cars","stock","receipts"]:
+	for key in ["credits","outings","blueprint","globals","active","cars","stock","receipts","controls","automatic"]:
 		set(key,candidate.get(key))
 	held=-1
 	blocked=false
@@ -269,3 +287,14 @@ func settle(key:String,win:bool,kills:int,amount:int,duration:float,meters:float
 	outings-=1
 	credits-=amount
 	return false
+
+func fire_modes() -> int:
+	var bits:=0
+	for i in 3:
+		if automatic.get(mounted[Parts.GUNS[i]],false): bits|=1<<i
+	return bits
+
+func remember_modes(guns) -> void:
+	for i in guns.stations.size():
+		var gun:int=mounted[Parts.GUNS[i]]
+		if controls.has(gun): automatic[gun]=guns.stations[i].auto

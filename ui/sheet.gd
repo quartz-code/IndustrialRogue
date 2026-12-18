@@ -42,7 +42,7 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	product = true
 	paired=id>=10
 	key_id = (id-2)%3+1
-	item_id = [9,10,11,7,1,9,3,7,7,2,7,1,9,7][id-2]
+	item_id = [9,10,11,7,1,9,3,7,7,2,7,1,9,7,18,19,20,21,22][id-2]
 	name_line = Parts.NAMES[id].to_upper()
 	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
 	tag = "МОДУЛЬ" if id==2 or id>=5 else "ПОСТОЯННО"
@@ -130,6 +130,21 @@ func setup_product(profile:RefCounted, id:int) -> void:
 			left="40 кг"
 			right="5 °C/с"
 			units="масса и отвод тепла"
+	if id>=16:
+		key_id=1+(id-16)%2
+		var part:=Parts.spec(Parts.PRODUCTS[id])
+		body=part.description+" • %d кг"%part.mass
+		if id==20:
+			tag="СУО"
+			left="2,5 ед/с"
+			right="1 °C/с"
+			units="энергия и нагрев в авторежиме"
+		else:
+			tag="АВТО" if part.auto else "РУЧНОЕ"
+			body+=". "+("Крыша и борта" if id in [16,18] else "Крыша")+". %.2f ед. • %.1f °C/выстрел"%[part.energy,part.thermal]
+			left=("8 × " if id==18 else "")+str(part.damage)
+			right="%.1f / с"%(1./part.period)
+			units="урон и темп   •   %d м"%part.reach
 	if id not in [3,4]:
 		var counts:Dictionary=profile.counts(Parts.PRODUCTS[id])
 		quantity="Всего %d    /    Установлено %d    /    Свободно %d"%[counts.total,counts.installed,counts.free]

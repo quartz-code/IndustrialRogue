@@ -7,7 +7,7 @@ const ZENIT := {
 		[Vector3(0,.40,-1.998),PI,.0021]]},
 	id="zenit", title="Зенит", maker="Концерн Зенит", price=250,
 	description="Универсальная платформа для карьера. Штатный комплект уже установлен.",
-	mass=1200., reference_mass=1550., hull=100, radius=10, reach=19., handling=1.,
+	mass=1145., reference_mass=1550., hull=100, radius=10, reach=19., handling=1.,
 	mounts=Parts.MOUNTS, kit=Parts.BASE, generator=preload("res://models/vehicle.gd"),
 	eye=Vector3(0,1.65,-.48), service=Vector3.ZERO, bounds=Vector3(2.92,2,4.04),
 	body_radius=1.28, body_height=1.6, hinge=Parts.HINGE, preview=Vector3(-3.9,2.7,-5.7)
@@ -33,6 +33,8 @@ static func missing(car:Dictionary) -> PackedStringArray:
 	var result:=PackedStringArray()
 	for site:Dictionary in TYPES[car.model].mounts.values():
 		if site.required and car.mounted[site.key]<0: result.append(site.title)
+	if car.mounted.has("roof") and car.mounted.roof<0 and car.mounted.port<0 and car.mounted.starboard<0:
+		result.append("Установите хотя бы одно оружие")
 	if car.hood: result.append("Закройте капот")
 	return result
 

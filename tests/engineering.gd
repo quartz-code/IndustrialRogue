@@ -139,8 +139,19 @@ func electrical() -> void:
 	run.spawn(run)
 	run.spawn_delay=1.
 	var before:=run.bots[0].hp
+	run.bots[0].position=Vector3(0,0,-12)
+	run.bots[0].hp=100
+	for i in 12: run.tick(.01,run)
+	check(sys.depleted and run.bots[0].hp==100 and sys.speed_limit()>0,"unpowered PT stops, mobility retained")
+	# Since 0.4.2 a mechanical manual gun is the empty-battery fallback.
+	run.guns.configure({roof=19})
+	run.guns.look.y=-.065
+	for i in 12: run.tick(.01,run)
+	sys.energy=0
+	run.guns.trigger=1
+	before=run.bots[0].hp
 	run.tick(.01,run)
-	check(run.bots[0].hp<before and sys.speed_limit()>0,"basic attack and mobility at empty")
+	check(run.bots[0].hp==before-38 and sys.depleted and sys.speed_limit()>0,"basic attack and mobility at empty")
 	run.queue_free()
 
 func integration() -> void:
@@ -148,8 +159,10 @@ func integration() -> void:
 	var p:=game.profile
 	p.path="user://engineering-%d.save"%Time.get_ticks_usec()
 	var old:=FileAccess.open(p.path,FileAccess.WRITE)
+	var original:=Game.Parts.BASE.merged({engine=4},true)
+	for k in Game.Parts.GUNS+Game.Parts.CONTROLS: original.erase(k)
 	old.store_var({v=2,credits=65,outings=3,owned=[true,true,false,true,true,true,false,false,false],
-		blueprint=true,inventory=[0,1,3,4,5,7,9,10,11,12],hood=false,mounted=Game.Parts.BASE.merged({engine=4},true)})
+		blueprint=true,inventory=[0,1,3,4,5,7,9,10,11,12],hood=false,mounted=original})
 	old.close()
 	root.add_child(game)
 	game.set_physics_process(false)

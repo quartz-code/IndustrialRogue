@@ -147,16 +147,17 @@ func cards(run: Run, action: Callable, reroll: Callable) -> void:
 const Parts=preload("res://parts.gd")
 
 func store(profile: RefCounted,purchase: Callable,message:String,page:int,change_page:Callable) -> void:
-	menu("СКЛАД    /    БАЛАНС   %d КР."%profile.credits)
-	for i in 3:
+	var heading:="МОДИФИКАЦИИ ОРУЖИЯ" if page==7 else ("ВООРУЖЕНИЕ" if page>=5 else "СКЛАД")
+	menu(heading+"    /    %d КР."%profile.credits)
+	for i in Parts.SHOP[page].size():
 		var card := Sheet.new()
-		var id:=2+page*3+i
+		var id:int=Parts.SHOP[page][i]
 		if id>=Parts.PRICE.size():
 			card.free()
 			break
 		card.setup_product(profile,id)
 		present(card,i,purchase.bind(id))
-		if page==Parts.PAGES-1: card.position.x+=189
+		card.position.x+=189*(3-Parts.SHOP[page].size())
 	var line := label(panel,message if message else "Возврат списанной техники оплачивает сотрудник.",18,Ink.PAPER)
 	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	line.position.y -= 100

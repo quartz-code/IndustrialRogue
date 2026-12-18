@@ -4,6 +4,12 @@ const Parts = preload("res://parts.gd")
 const Vehicle = preload("res://models/vehicle.gd")
 const MeshBuilder = preload("res://models/machines.gd")
 const ASSETS := {
+	"hornet":preload("res://assets/models/hornet.res"),
+	"hammer":preload("res://assets/models/hammer.res"),
+	"blizzard":preload("res://assets/models/blizzard.res"),
+	"hail":preload("res://assets/models/hail.res"),
+	"mk1":preload("res://assets/models/mk1.res"),
+
 	"dual":preload("res://assets/models/dual.res"),
 	"engine":preload("res://assets/models/engine.res"), "mk2":preload("res://assets/models/mk2.res"),
 	"wheel":preload("res://assets/models/wheel.res"), "trail":preload("res://assets/models/trail.res"),
@@ -20,12 +26,20 @@ static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 		part = art.module(root,Vector3.ZERO,serial)
 	else:
 		part = Vehicle.mesh_node(art,root,ASSETS[info.mesh],"module")
+	if info.kind=="gun":
+		var ring:=Vehicle.mesh_node(art,part,preload("res://assets/models/ring.res"),"module")
+		ring.name="Ring"
 	if preview:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://assets/shaders/fit.gdshader")
 		part.visible=false
 		part.material_override = mat
+		for child in part.get_children(): child.material_override=mat
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif info.kind=="gun":
+		var label:=art.sign3(part,Vector3(0,.224,.225),"ЗН  /  "+info.title.split(" ")[0],art.WHITE,.00028) as Label3D
+		label.double_sided=false
+		label.visibility_range_end=6.
 	elif info.kind=="motor":
 		var label:Label3D = art.sign3(part,Vector3(0,.04,-.192),"ЗЕНИТ  /  II" if serial==4 else "ЗЕНИТ  /  I",art.WHITE,.00027)
 		label.rotation.y=PI
@@ -91,6 +105,14 @@ static func bay(art,car:Node3D,layout:Dictionary=Parts.MOUNTS,hinge:=Parts.HINGE
 
 static func shelves(art,world:Node3D) -> void:
 	var b := MeshBuilder.new()
+	art.solid(world,Vector3(0,.54,5.62),Vector3(5.12,1.08,1.06),art.INK)
+	b.plate(Vector3(0,1.1,5.62),Vector3(5.12,.08,1.1),b.IRON)
+	b.plate(Vector3(0,1.57,6.094),Vector3(5.12,1.21,.07),b.DARK)
+	art.sign3(world,Vector3(0,1.97,6.04),"ВООРУЖЕНИЕ    /    СУО",art.WHITE,.004).rotation.y=PI
+	for code in range(18,23):
+		var x:=Parts.shelf(code).x
+		b.plate(Vector3(x,1.01,5.06),Vector3(.994,.163,.055),b.TRIM)
+		b.plate(Vector3(x,.66,5.08),Vector3(.93,.46,.046),b.RUST)
 	art.solid(world,Vector3(-4.3,.49,-5.64),Vector3(5.52,.98,1.06),art.INK)
 	b.plate(Vector3(-4.3,1,-5.62),Vector3(5.53,.1,1.1),b.IRON)
 	b.plate(Vector3(-4.3,1.57,-6.094),Vector3(5.53,1.21,.07),b.DARK)
@@ -115,6 +137,7 @@ static func shelves(art,world:Node3D) -> void:
 	Vehicle.mesh_node(art,world,b.bake(),"workshop")
 
 static func shelf_yaw(id:int) -> float:
+	if id>=18: return 0.
 	return PI/2 if id<3 else (PI if Parts.spec(id).kind=="wheel" else 0.)
 
 static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
@@ -126,9 +149,14 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 		if present:
 			var part := component(art,root,id)
 			part.set_meta("serial",available[id][0])
+			if profile.controls.has(available[id][0]):
+				component(art,part,22).position=Parts.adapter(id)
+				text+=" + СУО"
 			if available[id].size()>1: text+="  ×%d"%available[id].size()
 			part.position=pos
 			part.rotation.y=shelf_yaw(id)
+			if id>=18: part.scale=Vector3.ONE*.65
+			if id==22: part.position.y+=.034
 			if id==8:
 				part.scale=Vector3.ONE*.63
 			objects[Parts.storage(id)]=part
@@ -136,14 +164,14 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			text+="  %d кр."%Parts.PRICE[Parts.spec(id).buy]
 		else:
 			text="В РУКАХ" if id==profile.catalog(held) else "НА МАШИНЕ"
-		var offset := Vector3(0,-.045,.435)
+		var offset := Vector3(0,-.13,-.565) if id>=18 else Vector3(0,-.045,.435)
 		if id<3:
 			offset=Vector3(-.6,1.097,0)
 		if Parts.spec(id).kind=="wheel":
 			offset=Vector3(-.51,-.59,0)
 		var sign_node:Label3D = art.sign3(root,pos+offset,text,CYAN if present else art.WHITE,.0034 if id<3 else (.00104 if id in Parts.BENCH else .0011))
 		sign_node.double_sided=false
-		sign_node.rotation.y=PI/2 if id<3 else (-PI/2 if Parts.spec(id).kind=="wheel" else 0.)
+		sign_node.rotation.y=PI if id>=18 else PI/2 if id<3 else (-PI/2 if Parts.spec(id).kind=="wheel" else 0.)
 
 static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 	for index:int in profile.mounts:
@@ -153,6 +181,12 @@ static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 		if part>=0 or show_ghost:
 			var model := component(art,root,profile.catalog(part if part>=0 else held),show_ghost)
 			model.position=site.pos
+			if site.kind=="control":
+				model.position=profile.mounts[index-3].pos+Parts.adapter(profile.catalog(profile.at(index-3)))
+			if show_ghost and profile.controls.has(held):
+				var controller:=component(art,model,22,true)
+				controller.position=Parts.adapter(profile.catalog(held))
+				controller.visible=true
 			model.rotation.y=site.yaw
 			objects[index]=model
 
@@ -177,6 +211,9 @@ static func preview(art,root,profile,car:Dictionary) -> void:
 		if id<0: continue
 		var part:=component(art,root,profile.catalog(id))
 		part.position=site.pos
+		if site.kind=="control":
+			var key:String=site.key.trim_suffix("_ai")
+			part.position=Parts.MOUNTS[40+Parts.GUNS.find(key)].pos+Parts.adapter(profile.catalog(car.mounted[key]))
 		part.rotation.y=site.yaw
 	local_materials(root)
 	preload("res://livery.gd").markings(art,root,model)
