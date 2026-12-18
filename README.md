@@ -1,6 +1,12 @@
-# IndustrialRogue • Зенит • v0.3.1.1
+# IndustrialRogue • Зенит • v0.4.0
 
-**Скачать для тестирования** · [Windows x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/main/builds/v0.3.1.1/IndustrialRogue-v0.3.1.1-Windows-x86_64.zip) · [Linux x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/main/builds/v0.3.1.1/IndustrialRogue-v0.3.1.1-Linux-x86_64.zip) · [Файлы и SHA-256](builds/v0.3.1.1)
+**Совместная мастерская для 2–4 игроков.** Хост выбирает «Сетевая игра → Создать комнату» и сообщает друзьям адрес и порт UDP (по умолчанию 24560). Остальные выбирают «Подключиться». Клавиша **Tab** переключает панель экипажа и мастерскую. У каждого игрока своя машина и свой профиль. Боевые вылазки доступны в одиночной игре.
+
+[Как подключиться](MULTIPLAYER.md) · [Отчёт, проверки и снимки](REPORT_V0.4.0.md) · [Разработка](DEVELOPMENT.md)
+
+## Архивная версия v0.3.1.1
+
+**Ранние сборки без сетевой игры** · [Windows x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/main/builds/v0.3.1.1/IndustrialRogue-v0.3.1.1-Windows-x86_64.zip) · [Linux x86-64](https://github.com/quartz-code/IndustrialRogue/raw/refs/heads/main/builds/v0.3.1.1/IndustrialRogue-v0.3.1.1-Linux-x86_64.zip) · [Файлы и SHA-256](builds/v0.3.1.1)
 
 Распакуйте ZIP целиком. Оставьте IndustrialRogue.pck рядом с IndustrialRogue.exe или IndustrialRogue.x86_64. Устанавливать Godot не нужно. Windows-сборка без цифровой подписи, запуск на Windows пока не проверен.
 
@@ -14,7 +20,7 @@
 
 Одиночная трёхминутная вылазка от первого лица для PC. Нужен Godot 4 Standard с OpenGL Compatibility. Проверено на Debian с Godot 4.7.2. Из каталога с project.godot выполните `godot --path .` или импортируйте этот файл в редакторе и нажмите F5.
 
-## Первая смена
+## Первая смена в одиночной игре
 
 - Машина уже собрана. WASD — ходьба, мышь — обзор. E берёт предмет, снимает или закрепляет его по центру прицела. Q возвращает деталь на стеллаж. Esc отменяет текущее действие или открывает паузу.
 - Спереди откройте капот клавишей E. Снимите двигатель, АКБ или радиатор и нажмите Q. Стеллаж запчастей находится слева от выезда. Капот закрывается по наведению на поднятую крышку.

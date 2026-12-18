@@ -1,6 +1,6 @@
 # Разработка IndustrialRogue
 
-Рабочая база — work/v0.3.4, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. В README ссылки ведут на более ранний выпуск.
+Рабочая база — work/v0.4.0, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. В README ссылки ведут на более ранний выпуск.
 
 ## Codex Cloud
 
@@ -32,6 +32,8 @@ tools/run_tests.sh --skip-import --only engineering
 tools/capture_screenshots.sh --resolution 1280x720 --shots 01 --out .local-test/preview
 tools/run_tests.sh
 ```
+
+Сетевая мастерская запускается через launch.tscn. После импорта выполните `tools/run_multiplayer_tests.sh` (Godot и Python 3, localhost, отдельные профили). Аргумент 2 или 4 ограничивает число участников сценария. Для визуальной проверки запустите `tools/capture_screenshots.sh --multiplayer` с Xvfb и Mesa. Кадры хоста и клиента появятся в .local-test/shots-v040. См. [устройство сессии](MULTIPLAYER.md).
 
 Пропускайте импорт только после успешного импорта без изменения ресурсов. Список тестов есть в suite в tools/run_tests.sh. restart запускает два процесса. Полный прогон проверяет журналы в .local-test/tests.*. Сценарии сами изолируют данные игрока. Для редактора выполните `tools/run_tests.sh --only customization` и `tools/capture_screenshots.sh --customization`. 22 кадра записываются в .local-test/shots-v034. Для гаража используйте `tools/capture_screenshots.sh --fleet`. Проверяйте PNG и capture.log. Mesa llvmpipe годится для визуальной проверки, FPS измеряйте на целевом ПК.
 
