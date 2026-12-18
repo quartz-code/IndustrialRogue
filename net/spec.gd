@@ -1,0 +1,59 @@
+extends RefCounted
+
+const Parts=preload("res://parts.gd")
+const Chassis=preload("res://chassis.gd")
+const Coat=preload("res://livery.gd")
+const BAYS:=[Vector3.ZERO,Vector3(14,0,0),Vector3(0,0,14),Vector3(14,0,14)]
+const COLORS:=[Color("ffb838"),Color("45eee0"),Color("ff7982"),Color("b597ff")]
+
+static func title(value:Variant,limit:int=24) -> bool:
+	return value is String and value.length() in range(1,limit+1) and Chassis.clean_title(value)==value
+
+static func snapshot(p,cabin:=false) -> Dictionary:
+	var car:Dictionary=p.current
+	var style:=Coat.resolved(car.style,p.chassis)
+	style.decals=[]
+	return {id=car.id,model=car.model,title=car.title,style=style,hood=car.hood,
+		mounted=p.resolve(car.mounted),held=p.catalog(p.held) if p.held>=0 else -1,cabin=cabin}
+
+static func code(v:Variant) -> bool:
+	return v is int and v>=-1 and v<Parts.INSTANCES.size()
+
+static func valid(c:Variant) -> bool:
+	if not c is Dictionary or c.size()!=8 or not c.get("id") is int or c.id<=0 or c.id>2147483647: return false
+	if not c.get("model") is String or not Chassis.TYPES.has(c.model) or not title(c.get("title")): return false
+	if not c.get("hood") is bool or not c.get("cabin") is bool or not code(c.get("held")): return false
+	if not c.get("style") is Dictionary or c.style.size()!=7 or c.style.get("decals")!=[]: return false
+	if not c.style.get("pattern") is String or c.style.pattern not in Coat.PATTERNS: return false
+	for k in Coat.CHANNELS:
+		if not c.style.get(k) is String or c.style[k].length()!=6: return false
+	if not Coat.valid(c.style): return false
+	var model:Dictionary=Chassis.TYPES[c.model]
+	if not c.get("mounted") is Dictionary or c.mounted.size()!=model.mounts.size(): return false
+	for site:Dictionary in model.mounts.values():
+		var part:Variant=c.mounted.get(site.key)
+		if not code(part) or (part>=0 and not Chassis.accepts(site,part)): return false
+	return not c.cabin or available(c)
+
+static func available(c:Dictionary) -> bool:
+	return c.held<0 and Chassis.missing(c).is_empty()
+
+static func transition(old:Dictionary,c:Dictionary,pos:Vector3) -> bool:
+	if old.cabin: return not c.cabin and old.mounted==c.mounted and old.id==c.id and old.hood==c.hood and c.held<0
+	if absf(pos.x)>7 or absf(pos.z)>7: return false
+	if c.id!=old.id: return old.held<0 and c.held<0 and not c.cabin
+	if c.model!=old.model: return false
+	var changes:=0
+	for site:Dictionary in Chassis.TYPES[c.model].mounts.values():
+		var a:int=old.mounted[site.key]
+		var b:int=c.mounted[site.key]
+		if a==b: continue
+		changes+=1
+		if changes>1 or c.hood!=old.hood or c.cabin or (site.side=="bay" and not c.hood): return false
+		if not ((a<0 and old.held==b and c.held<0) or (b<0 and old.held<0 and c.held==a)): return false
+	if changes==0 and old.held!=c.held and old.held>=0 and c.held>=0: return false
+	return true
+
+static func pose_ok(pos:Vector3,look:Vector2,velocity:Vector3,slot:int) -> bool:
+	var p:Vector3=pos+BAYS[slot]
+	return pos.is_finite() and look.is_finite() and velocity.is_finite() and absf(look.x)<=3.15 and absf(look.y)<=1.41 and velocity.length()<6 and absf(p.x-7)<=14 and absf(p.z-7)<=14 and absf(p.y)<.5
