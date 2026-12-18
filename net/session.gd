@@ -128,6 +128,11 @@ func _exit_tree() -> void:
 	if resolver!=IP.RESOLVER_INVALID_ID: IP.erase_resolve_item(resolver)
 	if peer and peer.get_connection_status()!=MultiplayerPeer.CONNECTION_DISCONNECTED: peer.close()
 
+func connected(id:int) -> bool:
+	if not multiplayer.get_peers().has(id): return false
+	var remote:=peer.get_peer(id)
+	return remote!=null and remote.get_state()==ENetPacketPeer.STATE_CONNECTED
+
 func _left(id:int) -> void:
 	closing_peers.erase(id)
 	if stopping: return
@@ -137,7 +142,7 @@ func _left(id:int) -> void:
 	limits.erase(id)
 	if local_id!=1 or not members.erase(id): return
 	for other in members:
-		if other!=1: remove_member.rpc_id(other,id)
+		if other!=1 and connected(other): remove_member.rpc_id(other,id)
 	changed.emit()
 
 @rpc("any_peer","reliable")
@@ -201,7 +206,7 @@ func entry_ok(id:int,m:Variant) -> bool:
 
 func publish(id:int,skip:=0) -> void:
 	for other in members:
-		if other!=1 and other!=skip: update_member.rpc_id(other,id,members[id])
+		if other!=1 and other!=skip and connected(other): update_member.rpc_id(other,id,members[id])
 	changed.emit()
 
 @rpc("authority","reliable")

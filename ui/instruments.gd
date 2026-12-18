@@ -106,12 +106,16 @@ func weapons(g:Ink) -> void:
 		var gun:=a.stations[i]
 		if gun.code<0: continue
 		var spec:=a.Parts.spec(gun.code)
-		var x:=size.x-281
-		var y:=83+i*32
+		var x:=size.x-315
+		var y:=135+i*32
 		var tint:=g.GOLD if a.selected==i else g.PALE
 		var state:String=a.STATUS[clampi(gun.status,0,6)]
 		if gun.delay>.01: state="%.1f с"%gun.delay
-		g.box(x,y,260,30,g.INK)
+		g.box(x,y,294,30,g.INK)
+		draw_set_transform(Vector2(x+19,y+15),0,Vector2.ONE*.17)
+		preload("res://ui/stamps.gd").new(self).weapon(gun.code)
+		draw_set_transform(Vector2.ZERO)
+		x+=34
 		g.box(x,y,4,30,tint)
 		g.text(x+11,y+20,"%d  %s"%[i+1,spec.title.split(" ")[0]],16,tint,91,g.LEFT,g.heavy)
 		g.text(x+101,y+20,"АВТО" if gun.auto else "РУЧ",14,g.CYAN,48,g.LEFT,g.heavy)

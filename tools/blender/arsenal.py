@@ -22,15 +22,19 @@ for s in (-1,1):
 panel((0,.004,.205),(.122,.04,.055),"mint")
 export("dock")
 
+start()
+ring(.026,.054,.184,"tread")
+ring(.08,.02,.169,"alloy")
+ring(.10,.033,.15,"ink")
+for s in (-1,1):
+    panel((s*.147,.19,.012),(.053,.21,.214),"iron",.023,angle=.27)
+export("ring")
+
 for name,color in zip(("hornet","hammer","blizzard","hail"),("safety","park","sky","safety")):
     start()
-    ring(.026,.054,.184,"tread")
-    ring(.08,.02,.169,"alloy")
-    ring(.10,.033,.15,"ink")
     panel((0,.224,0),(.275,.194,.446),"tread",.038)
     panel((0,.31,.014),(.29,.056,.41),color,.021)
     for s in (-1,1):
-        panel((s*.147,.19,.012),(.053,.21,.214),"iron",.023,angle=.27)
         for x,r,c in ((.17,.085,"ink"),(.19,.064,color),(.211,.029,"alloy")):
             rod((s*x,.218,0),(s*(x+.022),.218,0),r,c,12,bevel=.003)
         for i in range(3):

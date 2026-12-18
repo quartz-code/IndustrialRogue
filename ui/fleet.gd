@@ -324,6 +324,7 @@ func draw_specs(g:Ink) -> void:
 		var spec:=Parts.spec(p.catalog(gun))
 		var chip:bool=car.mounted[key+"_ai"]>=0
 		mass+=spec.mass+(15 if chip else 0)
-		guns.append(spec.title.split(" ")[0]+(" СУО" if chip else (" А" if spec.auto else " Р")))
-	g.text(954,517,"ОРУЖИЕ   %d/3     %d кг"%[guns.size(),mass],15,g.CYAN,250,g.LEFT,g.heavy)
+		var mode:bool=spec.auto or p.automatic.get(gun,false)
+		guns.append(spec.title.split(" ")[0]+("+" if chip else "")+("А" if mode else "Р"))
+	g.text(954,517,"ОРУЖИЕ %d/3   %d кг    +СУО"%[guns.size(),mass],15,g.CYAN,250,g.LEFT,g.heavy)
 	g.text(954,542," · ".join(guns),14,g.PAPER,250)

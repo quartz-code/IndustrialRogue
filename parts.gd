@@ -32,12 +32,12 @@ const HINGE := Vector3(0,1.43,-1.412)
 const GUNS := ["roof","port","starboard"]
 const CONTROLS := ["roof_ai","port_ai","starboard_ai"]
 const MOUNTS := {
-	40:{key="roof",kind="gun",pos=Vector3(0,2.205,-.28),yaw=0.,required=false,side="roof",title="Крыша",allowed=[18,19,20,21]},
-	41:{key="port",kind="gun",pos=Vector3(-1.39,1.31,-.08),yaw=0.,required=false,side="flank",title="Левый борт",allowed=[18,20]},
-	42:{key="starboard",kind="gun",pos=Vector3(1.39,1.31,-.08),yaw=0.,required=false,side="flank",title="Правый борт",allowed=[18,20]},
-	43:{key="roof_ai",kind="control",pos=Vector3(0,2.64,-.14),yaw=0.,required=false,side="roof",title="СУО • крыша"},
-	44:{key="port_ai",kind="control",pos=Vector3(-1.39,1.745,.06),yaw=0.,required=false,side="flank",title="СУО • левый борт"},
-	45:{key="starboard_ai",kind="control",pos=Vector3(1.39,1.745,.06),yaw=0.,required=false,side="flank",title="СУО • правый борт"},
+	40:{key="roof",kind="gun",pos=Vector3(0,2.315,-.28),yaw=0.,required=false,side="roof",title="Крыша",allowed=[18,19,20,21]},
+	41:{key="port",kind="gun",pos=Vector3(-1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Левый борт",allowed=[18,20]},
+	42:{key="starboard",kind="gun",pos=Vector3(1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Правый борт",allowed=[18,20]},
+	43:{key="roof_ai",kind="control",pos=Vector3(0,2.71,-.19),yaw=0.,required=false,side="roof",title="СУО • крыша"},
+	44:{key="port_ai",kind="control",pos=Vector3(-1.525,1.81,.01),yaw=0.,required=false,side="flank",title="СУО • левый борт"},
+	45:{key="starboard_ai",kind="control",pos=Vector3(1.525,1.81,.01),yaw=0.,required=false,side="flank",title="СУО • правый борт"},
 	3:{key="aux_l",kind="aux",pos=Vector3(-.5,1.386,1.1),yaw=0.,required=false,side="back",title="Левое гнездо"},
 	4:{key="aux_r",kind="aux",pos=Vector3(.5,1.386,1.1),yaw=0.,required=false,side="back",title="Правое гнездо"},
 	8:{key="engine",kind="motor",pos=Vector3(0,1.225,-1.672),yaw=0.,required=true,side="bay",title="Двигатель"},
@@ -66,3 +66,6 @@ static func shelf(serial:int) -> Vector3:
 	if serial in BENCH:
 		return Vector3(-4.3+(BENCH.find(serial)-3)*.77,1.185,-5.58)
 	return Vector3(5.52,.72+1.35*int(serial>=13),-5.62+1.31*((serial-9)%4))
+
+static func adapter(code:int) -> Vector3:
+	return Vector3(0,.61,.09) if code==21 else Vector3(0,.39,.09)

@@ -43,6 +43,8 @@ func update_state(m:Dictionary) -> void:
 	if carried>=0:
 		part=preload("res://models/service.gd").component(art,socket,carried)
 		part.scale=Vector3.ONE*.72
+		if m.car.linked:
+			preload("res://models/service.gd").component(art,part,22).position=preload("res://parts.gd").adapter(carried)
 
 func _process(delta:float) -> void:
 	var t:=1.-exp(-delta*17)

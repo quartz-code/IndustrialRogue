@@ -118,6 +118,13 @@ func run() -> void:
 	check(rank==0 or battle.ack>0,"input ack")
 	check(battle.own.run.seconds<180 and battle.own.run.seconds>169,"host clock")
 	await barrier("drive_done")
+	if count==4:
+		if rank==1: battle.key_pressed(KEY_R)
+		await wait_for(func(): return not driver(1).run.guns.stations[0].auto,"manual mode sync")
+		await barrier("manual")
+		if rank==1: battle.key_pressed(KEY_R)
+		await wait_for(func(): return driver(1).run.guns.stations[0].auto,"auto mode sync")
+		await barrier("auto")
 	if rank==0:
 		var sim:=battle.sim
 		await wait_for(func(): return sim.kills>0 and sim.field.drops.size()>0,"kill and gear")
@@ -149,6 +156,10 @@ func run() -> void:
 		await wait_for(func(): return r.pending==0,"automatic choice")
 		check(t-r.seconds>7 and r.ranks.max()==1,"combat continues")
 	await barrier("upgrades")
+	if count==4 and rank==0:
+		for d:Match.Driver in battle.crew.values():
+			print("WEAPONS ",d.slot," shots=",d.run.guns.shots," damage=",d.run.guns.damage)
+			check(d.run.guns.shots>0,"confirmed fire")
 	var victim:=driver(count-1)
 	if rank==0:
 		for d:Match.Driver in battle.crew.values():
@@ -216,6 +227,7 @@ func run() -> void:
 	var enet=net.peer.host
 	print("METRICS ",rank," players=",count," tx=",enet.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)," rx=",enet.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA)," frames=",battle.snapshot_count," nodes=",get_node_count()," memory=",OS.get_static_memory_usage())
 	if rank==0:
+		print("EFFECTS peak=",app.game.fx.peak_effects," rocket peaks=",battle.crew.values().map(func(d): return d.run.guns.peak_rockets))
 		print("HOST peak=",battle.sim.peak," payload=",battle.max_payload," units=",battle.replicas.peak_bytes," step_us=",battle.sim.clock_us/maxi(1,battle.sim.steps)," kills=",battle.sim.kills," earned=",credits-before)
 	await barrier("result")
 	if rank==0:
@@ -296,11 +308,12 @@ func camera(pos:Vector3,target:Vector3) -> void:
 	cam.look_at(target)
 
 func visuals() -> void:
-	if count==2: await snap("01_ready")
+	var arsenal:=OS.get_environment("IR_ARSENAL")=="1"
+	if count==2 and not arsenal: await snap("01_ready")
 	if rank==0: battle.start()
 	await wait_for(func(): return battle.phase==P.COUNTDOWN,"formation loaded")
 	battle.set_physics_process(false)
-	if count==2:
+	if count==2 and not arsenal:
 		await snap("02_departure")
 		await snap("03_countdown",1)
 	battle.set_physics_process(true)
@@ -318,13 +331,15 @@ func visuals() -> void:
 		battle.replicas.sync(battle)
 		battle.broadcast()
 	await barrier("formation")
-	if OS.get_environment("IR_ARSENAL")=="1":
+	if arsenal:
 		if rank==0: camera(Vector3(-6,4,11) if count==2 else Vector3(-8,6,6),Vector3(0,1,18))
 		await snap("23_pair" if count==2 else "24_four")
 		if rank==1:
 			battle.set_physics_process(false)
 			camera(Vector3(6,4,9),Vector3(0,1,18))
 		await snap("25_allies" if count==2 else "26_team_hd",1)
+		if rank==0: await app.leave()
+		else: await wait_for(func(): return app.page=="home","shoot closed")
 		await finish()
 		return
 	if count==4:

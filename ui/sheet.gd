@@ -42,7 +42,7 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	product = true
 	paired=id>=10
 	key_id = (id-2)%3+1
-	item_id = [9,10,11,7,1,9,3,7,7,2,7,1,9,7,0,2,4,6,11][id-2]
+	item_id = [9,10,11,7,1,9,3,7,7,2,7,1,9,7,18,19,20,21,22][id-2]
 	name_line = Parts.NAMES[id].to_upper()
 	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
 	tag = "МОДУЛЬ" if id==2 or id>=5 else "ПОСТОЯННО"

@@ -81,6 +81,8 @@ func sync(m:Dictionary) -> void:
 				internals.append(part)
 				part.visible=c.hood
 			part.position=mounts[index].pos
+			if mounts[index].kind=="control":
+				part.position=mounts[index-3].pos+Spec.Parts.adapter(at(index-3))
 			part.rotation.y=mounts[index].yaw
 		Service.local_materials(body)
 		Spec.Coat.markings(art,body,model)

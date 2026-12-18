@@ -94,7 +94,7 @@ static func read_fleet(p,data:Dictionary) -> bool:
 		if not pair is Array or pair.size()!=2 or not pair[0] is int or not pair[1] is int: return false
 		if pair[0]<0 or pair[1]<0 or pair[1]>=Parts.INSTANCES.size() or p.stock.has(pair[0]): return false
 		if data.v==3 and pair[1]>=18: return false
-		if pair[0]<18 and pair[0]!=pair[1]: return false
+		if pair[0]<Parts.INSTANCES.size() and pair[0]!=pair[1]: return false
 		p.stock[pair[0]]=pair[1]
 	p.cars.clear()
 	for car in data.cars:

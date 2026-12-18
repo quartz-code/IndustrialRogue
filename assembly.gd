@@ -44,6 +44,8 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 	var mount:bool = game.profile.mounts.has(index)
 	if taking:
 		moving=game.objects[index]
+		if mount and kind=="gun" and game.profile.controls.has(id):
+			game.objects[index+3].reparent(moving)
 		if moving.get_parent()!=game.camera:
 			moving.reparent(game.camera)
 		moving.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -128,6 +130,11 @@ func confirm(game) -> void:
 		if not taking:
 			game.hud.workshop.flash()
 	elif not taking:
+		if profile.catalog(serial)>=18:
+			# Put returned equipment last so every copy, including a linked one, is reachable.
+			var code:int=profile.catalog(serial)
+			profile.stock.erase(serial)
+			profile.stock[serial]=code
 		game.sound.at("pickup",Parts.shelf(profile.catalog(serial)))
 		game.hud.note("На стеллаже   /   "+Parts.title(profile.catalog(serial)))
 	if taking:
@@ -185,9 +192,12 @@ func aim(game) -> int:
 				if site.side=="flank" and eye.x*signf(p.x)<1.4: continue
 				if site.kind=="control":
 					if not game.profile.compatible(idx,game.held) and game.profile.at(idx)<0: continue
-					size=Vector3(.44,.21,.38)
+					p=game.profile.mounts[idx-3].pos+Parts.adapter(game.profile.catalog(game.profile.at(idx-3)))
+					size=Vector3(.5,.2,.39)
 				else:
 					if game.held>=0 and game.profile.catalog(game.held)==22 and game.profile.compatible(idx+3,game.held): continue
+					if game.held<0 and game.profile.at(idx)<0: continue
+					if eye.y<p.y+.45 and site.side=="flank" and ray.y>.18: continue
 					p.y+=.14
 					size=Vector3(.85 if site.side=="roof" else .49,.4,.7)
 			"wheel":
@@ -207,6 +217,7 @@ func aim(game) -> int:
 		candidates[5]=AABB(Vector3(-.96,1.035,-1.32),Vector3(1.92,1.17,1.76))
 	for idx:int in candidates:
 		var volume:AABB=candidates[idx]
+		if idx==5 and (ray.y>.19 or eye.y>game.car.position.y+2.55): continue
 		if idx in [5,7] or game.profile.mounts.has(idx):
 			volume.position+=game.car.position
 		var hit:Variant=volume.intersects_ray(eye,ray)

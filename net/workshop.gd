@@ -67,6 +67,7 @@ func hangar() -> void:
 		a.sign3(b,Vector3(4.5,1.5,1.78),"ЗН  /  %02d"%(i+1),a.INK,.0036)
 		if i!=slot:
 			Facility.install(a,b,"supplies")
+			a.solid(b,Vector3(0,.54,5.62),Vector3(5.12,1.08,1.06),a.INK)
 			a.solid(b,Vector3(-4.3,.49,-5.64),Vector3(5.52,.98,1.06),a.INK)
 			a.solid(b,Vector3(5.99,1.438,-3.641),Vector3(.126,2.87,5.44),a.INK)
 			for y in [.082,1.432,2.781]: a.box(b,Vector3(5.52,y,-3.641),Vector3(.91,.102,5.44),a.STEEL)

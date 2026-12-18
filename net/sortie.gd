@@ -56,7 +56,7 @@ func roster_changed() -> void:
 func send(method:String,args:Array) -> void:
 	if not host or s.stopping: return
 	for id in s.members:
-		if id!=1: callv("rpc_id",[id,method]+args)
+		if id!=1 and s.connected(id): callv("rpc_id",[id,method]+args)
 
 @rpc("authority","reliable")
 func departed(key:String,id:int) -> void:
@@ -272,6 +272,7 @@ func visuals(dt:float) -> void:
 		d.run.guns.pose(d.body,dt)
 		d.show_damage()
 	var r:=own.run
+	game.weapon_audio(dt)
 	game.hud.battle(r,own.body)
 	game.sound.drive(dt,own.drive.speed,own.command&16!=0,own.drive.bump)
 	game.fx.tick(dt,own.body,own.drive.speed)
@@ -533,6 +534,7 @@ func watch(id:int) -> void:
 		game.camera.reparent(own.body,false)
 		game.camera.position=own.drive.eye
 		game.camera.rotation=Vector3.ZERO
+		cockpit.basis=Basis.IDENTITY
 	else:
 		if game.camera.get_parent()!=arena: game.camera.reparent(arena)
 
@@ -622,7 +624,15 @@ var bursts:=PackedFloat32Array()
 func fire_event(slot:int,a:Vector3,b:Vector3,id:int) -> void:
 	var d:Driver=crew[id]
 	game.fire_visual(slot,a,b,d.run,id==me)
+	if d.run.guns.stations[slot].code==21:
+		send("launch_missile",[uid,id,a,b])
+		return
 	bursts.append_array(PackedFloat32Array([d.slot,slot,a.x,a.y,a.z,b.x,b.y,b.z]))
+
+@rpc("authority","reliable")
+func launch_missile(key:String,id:int,a:Vector3,b:Vector3) -> void:
+	if key!=uid or phase!=Phase.COMBAT or not crew.has(id) or not a.is_finite() or not b.is_finite(): return
+	if crew[id].run.guns.stations[0].code==21: game.fire_visual(0,a,b,crew[id].run,id==me)
 
 @rpc("authority","call_remote","unreliable_ordered",6)
 func salvo(key:String,data:PackedFloat32Array) -> void:

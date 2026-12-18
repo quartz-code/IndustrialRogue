@@ -22,6 +22,7 @@ func paint(id:int,at:Vector2,tint:Color,scale := 1.0) -> void:
 		9: capacitor()
 		10: plow()
 		11: dish()
+		18,19,20,21,22: weapon(id)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func stud(x:float,y:float) -> void:
@@ -189,3 +190,41 @@ func dish() -> void:
 func rod_line(x:float,y:float,x2:float,y2:float) -> void:
 	line(x,y,x2,y2,INK,18)
 	line(x,y,x2,y2,STEEL,11)
+
+func weapon(code:int) -> void:
+	if code==22:
+		polygon([-42,-27,-29,-38,37,-38,46,-28,46,26,34,36,-42,36],MILK,6)
+		box(-39,-17,82,44,GUN)
+		circle(-12,3,23,INK,4,STEEL)
+		circle(-12,3,14,CYAN)
+		circle(-17,-2,5,MILK)
+		for y in [-9,1,11]: box(17,y,14,5,GOLD)
+		return
+	polygon([-37,22,32,22,47,37,47,46,-48,46,-48,36],STEEL,6)
+	if code==21:
+		for x in [-47,1]:
+			for y in [-48,-8]:
+				box(x,y,46,39,INK)
+				circle(x+23,y+19,15,RUST,3,MILK)
+				circle(x+23,y+19,9,GUN)
+		return
+	var end:int=[75,107,56][code-18]
+	var r:=16 if code==20 else 9
+	box(20,-10-r,end-20,2*r,INK)
+	line(22,-12,end-4,-12,STEEL,r*.8)
+	if code==19:
+		box(76,-26,38,33,GUN)
+		for x in [80,90,100]: line(x,-19,x+4,0,MILK,4)
+	elif code==18:
+		for x in range(35,68,8): box(x,-19,4,18,MILK)
+	polygon([-56,-22,-43,-34,24,-34,37,-19,32,17,-47,17,-56,8],GUN,5)
+	box(-39,-30,59,11,MILK)
+	circle(-7,10,19,STEEL,4)
+	circle(-7,10,10,GOLD,3)
+	if code==20:
+		circle(-40,11,26,INK)
+		circle(-40,11,19,CYAN)
+		circle(-40,11,11,GUN)
+	elif code==18:
+		box(-25,-47,41,12,INK)
+		box(8,-45,6,9,CYAN)

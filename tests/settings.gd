@@ -34,7 +34,7 @@ func verify() -> void:
 	for bus in ["Engine","Ambient","UI","SFX","Music"]:
 		expect(AudioServer.get_bus_index(bus)>0,bus)
 	var sound := game.sound
-	expect(sound.clips.size()==27 and sound.room.playing,"workshop audio")
+	expect(sound.clips.size()==37 and sound.clips.has_all(["hornet","hammer","blizzard","hail","detonate","servo","mount","chip","cutoff","selector"]) and sound.room.playing,"workshop audio")
 	for clip: AudioStreamWAV in sound.clips.values():
 		if clip.get_length()<=0:
 			push_error("empty clip")

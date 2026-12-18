@@ -307,8 +307,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			focus()
 			interact(target)
 
+func service_height() -> float:
+	return 3.13+car.position.y
+
 func inspection_height() -> float:
 	var x := absf(actor.position.x)
+	if Input.is_key_pressed(KEY_SHIFT) and x>1.3 and x<2.8 and absf(actor.position.z+.28)<1.55:
+		return service_height()
 	var z := absf(actor.position.z+2.42)
 	return 1.64 + (.38+car.position.y)*(1.-smoothstep(.72,1.56,x))*(1.-smoothstep(.22,1.02,z)) if profile.hood_open else 1.64
 
@@ -380,6 +385,7 @@ func focus() -> void:
 			ui.marker=held>=0
 			key="E"
 			msg="Снять   /   "+site.title if held<0 else "Установить     •     Q  Вернуть"
+			if site.side=="roof": msg+="   •   Shift  Обзор крыши"
 		else:
 			key="—"
 			msg=site.title+"   /   Пусто"
@@ -543,6 +549,7 @@ func combat(delta: float) -> void:
 	run.guns.trigger=buttons()
 	run.tick(delta,actor)
 	run.guns.pose(actor,delta)
+	weapon_audio(delta)
 	if searching and run.found:
 		hud.note("Чертёж получен    /    Сканер доступен после вылазки")
 	hud.battle(run,actor)
@@ -651,9 +658,23 @@ func open_fleet() -> void:
 func buttons() -> int:
 	return int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))+2*int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
 
+func weapon_audio(dt:float) -> void:
+	var guns:=run.guns
+	guns.servo_delay-=dt
+	var powered:=true
+	for g in guns.stations:
+		if g.status==3: powered=false
+		if g.status==2 and guns.servo_delay<=0:
+			sound.at("servo",actor.position,-29)
+			guns.servo_delay=.42
+	if not powered and guns.prior_power: sound.cue("cutoff",-19)
+	guns.prior_power=powered
+
 func look_weapon() -> void:
+	var rest:=camera.basis
 	camera.rotation.y+=run.guns.look.x
 	camera.rotation.x+=run.guns.look.y
+	camera.get_node("InstrumentBinnacle").basis=camera.basis.inverse()*rest
 
 func weapon_key(key:int) -> bool:
 	var a:=run.guns
@@ -674,7 +695,7 @@ func fire_visual(i:int,a:Vector3,b:Vector3,r:Run,local:bool) -> void:
 	var g:=r.guns.stations[i]
 	if g.code<0: return
 	g.flash=.145 if g.code==19 else .053
-	sound.at(Parts.spec(g.code).mesh,a,-18)
+	sound.at(Parts.spec(g.code).mesh,a-Vector3.UP*.8,-18)
 	if local and g.code in [19,21]:
 		if session: session.sortie.own.drive.shock()
 		else: handling.shock()

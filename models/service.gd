@@ -26,12 +26,20 @@ static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 		part = art.module(root,Vector3.ZERO,serial)
 	else:
 		part = Vehicle.mesh_node(art,root,ASSETS[info.mesh],"module")
+	if info.kind=="gun":
+		var ring:=Vehicle.mesh_node(art,part,preload("res://assets/models/ring.res"),"module")
+		ring.name="Ring"
 	if preview:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://assets/shaders/fit.gdshader")
 		part.visible=false
 		part.material_override = mat
+		for child in part.get_children(): child.material_override=mat
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif info.kind=="gun":
+		var label:=art.sign3(part,Vector3(0,.224,.225),"ЗН  /  "+info.title.split(" ")[0],art.WHITE,.00028) as Label3D
+		label.double_sided=false
+		label.visibility_range_end=6.
 	elif info.kind=="motor":
 		var label:Label3D = art.sign3(part,Vector3(0,.04,-.192),"ЗЕНИТ  /  II" if serial==4 else "ЗЕНИТ  /  I",art.WHITE,.00027)
 		label.rotation.y=PI
@@ -141,10 +149,14 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 		if present:
 			var part := component(art,root,id)
 			part.set_meta("serial",available[id][0])
+			if profile.controls.has(available[id][0]):
+				component(art,part,22).position=Parts.adapter(id)
+				text+=" + СУО"
 			if available[id].size()>1: text+="  ×%d"%available[id].size()
 			part.position=pos
 			part.rotation.y=shelf_yaw(id)
 			if id>=18: part.scale=Vector3.ONE*.65
+			if id==22: part.position.y+=.034
 			if id==8:
 				part.scale=Vector3.ONE*.63
 			objects[Parts.storage(id)]=part
@@ -169,6 +181,12 @@ static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 		if part>=0 or show_ghost:
 			var model := component(art,root,profile.catalog(part if part>=0 else held),show_ghost)
 			model.position=site.pos
+			if site.kind=="control":
+				model.position=profile.mounts[index-3].pos+Parts.adapter(profile.catalog(profile.at(index-3)))
+			if show_ghost and profile.controls.has(held):
+				var controller:=component(art,model,22,true)
+				controller.position=Parts.adapter(profile.catalog(held))
+				controller.visible=true
 			model.rotation.y=site.yaw
 			objects[index]=model
 
@@ -193,6 +211,9 @@ static func preview(art,root,profile,car:Dictionary) -> void:
 		if id<0: continue
 		var part:=component(art,root,profile.catalog(id))
 		part.position=site.pos
+		if site.kind=="control":
+			var key:String=site.key.trim_suffix("_ai")
+			part.position=Parts.MOUNTS[40+Parts.GUNS.find(key)].pos+Parts.adapter(profile.catalog(car.mounted[key]))
 		part.rotation.y=site.yaw
 	local_materials(root)
 	preload("res://livery.gd").markings(art,root,model)

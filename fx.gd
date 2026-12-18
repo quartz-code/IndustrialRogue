@@ -77,6 +77,7 @@ func _add(k: int, point: Vector3, velocity: Vector3, size: Vector3, tint: Color,
 	p.life = duration
 	p.age = 0
 	_active.append(p)
+	peak_effects=maxi(peak_effects,_active.size())
 	_remaining[k] -= 1
 
 func _burst(center: Vector3, count: int, speed: float) -> void:
@@ -205,6 +206,7 @@ func tick(delta: float, actor: Node3D, speed: float) -> void:
 	for k in counts.size():
 		_batches[k].visible_instance_count = counts[k]
 
+var peak_effects:=0
 var flames:Array[Dictionary]=[]
 func launch_rocket(a:Vector3,b:Vector3) -> void:
 	if flames.size()<12: flames.append({pos=a,end=b})
@@ -212,6 +214,7 @@ func launch_rocket(a:Vector3,b:Vector3) -> void:
 func trail(dt:float) -> void:
 	for m in flames.duplicate():
 		m.pos=m.pos.move_toward(m.end,dt*34.)
-		_add(Kind.CLOUD,m.pos,Vector3.UP*.3,Vector3.ONE*.37,Color("c7bbac99"),.32)
+		_add(Kind.CLOUD,m.pos,Vector3.UP*.3,Vector3.ONE*.45,Color("71645db9"),.39)
+		_add(Kind.CLOUD,m.pos,Vector3.ZERO,Vector3.ONE*.32,ORANGE,.11)
 		_add(Kind.STREAK,m.pos,Vector3.ZERO,Vector3.ONE*.22,HOT,.055)
 		if m.pos==m.end: flames.erase(m)

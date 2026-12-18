@@ -8,9 +8,12 @@ var rockets:Array[Dictionary]=[]
 var look:=Vector2.ZERO
 var trigger:=0
 var selected:=0
+var servo_delay:=0.
+var prior_power:=true
 var hit_time:=0.
 var damage:=0
 var shots:=0
+var peak_rockets:=0
 signal shot(slot:int,start:Vector3,end:Vector3)
 signal explosion(point:Vector3)
 
@@ -37,7 +40,17 @@ static func sector(i:int,v:Vector3) -> bool:
 	if pitch<-.79 or pitch>.68: return false
 	if i==0: return true
 	var side:=1 if i==2 else -1
-	return v.x*side>=-.06*absf(v.z) and v.z<=absf(v.x)*.75
+	return v.x*side>=-.17*absf(v.z) and v.z<=absf(v.x)*.75
+
+# Conservative collision envelopes in vehicle coordinates. The muzzle may
+# clear the roof but still point back through the front edge of the cabin.
+const CAB:=AABB(Vector3(-.999,0,-1.415),Vector3(1.998,2.25,1.82))
+const BODY:=AABB(Vector3(-1.35,0,-2.015),Vector3(2.7,1.416,4.03))
+
+static func clear_path(i:int,ray:Vector3) -> bool:
+	var start:Vector3=Parts.MOUNTS[40+i].pos+Vector3.UP*.225
+	var end:=start+ray.normalized()*5.
+	return not CAB.intersects_segment(start,end) and not BODY.intersects_segment(start,end)
 
 static func wall(body:Node3D,a:Vector3,b:Vector3) -> Vector3:
 	if not body.is_inside_tree() or a.is_equal_approx(b): return b
@@ -54,6 +67,7 @@ static func contacts(bots:Array,a:Vector3,b:Vector3) -> Array:
 		var p:=center(bot)
 		var near:=Geometry3D.get_closest_point_to_segment(p,a,b)
 		if p.distance_squared_to(near)<(.95 if bot.heavy else .62):
+			if near==b and not wall(bot,near.lerp(a,.01),p).is_equal_approx(p): continue
 			result.append([a.distance_squared_to(near),bot])
 	result.sort_custom(func(x,y): return x[0]<y[0])
 	return result
@@ -65,6 +79,7 @@ func lock_on(r,body:Node3D,i:int,p:Vector3,reach:float):
 		var goal:=center(bot)
 		var gap:=p.distance_squared_to(goal)
 		if gap>=best or not sector(i,body.basis.inverse()*(goal-p)): continue
+		if not clear_path(i,body.basis.inverse()*(goal-p)): continue
 		if not wall(body,p,goal).is_equal_approx(goal): continue
 		best=gap
 		closest=bot
@@ -98,9 +113,9 @@ func missiles(dt:float,r,body:Node3D) -> void:
 func step(dt:float,r,body:Node3D) -> void:
 	hit_time=maxf(0.,hit_time-dt)
 	missiles(dt,r,body)
-	var eye:=body.to_global(Vector3(0,1.65,-.48))
+	var eye:=body.to_global(preload("res://chassis.gd").ZENIT.eye)
 	var axis:=body.basis*Basis.from_euler(Vector3(look.y,look.x,0))*Vector3.FORWARD
-	var aim:=wall(body,eye,eye+axis*72.)
+	var aim:=eye+axis*100.
 	var manual:=false
 	for i in stations.size():
 		var g:=stations[i]
@@ -112,7 +127,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		var goal:=aim
 		g.status=0
 		if g.auto:
-			if g.chip and not r.systems.weapon_load(dt*2.5,dt):
+			if g.chip and not r.systems.weapon_load(dt*Parts.spec(22).energy,dt*Parts.spec(22).thermal):
 				g.status=3
 				continue
 			g.scan-=dt
@@ -127,12 +142,13 @@ func step(dt:float,r,body:Node3D) -> void:
 				g.status=5
 				continue
 		elif not manual:
+			aim=wall(body,eye,aim)
 			var picks:=contacts(r.bots,eye,aim)
 			if not picks.is_empty(): aim=center(picks[0][1])
 			goal=aim
 			manual=true
 		var v:=body.basis.inverse()*(goal-pivot)
-		if not sector(i,v):
+		if not sector(i,v) or not clear_path(i,v):
 			g.status=1
 			continue
 		var yaw:=atan2(-v.x,-v.z)
@@ -146,7 +162,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		var muzzle:Vector3=pivot+dir*MUZZLE[g.code-18]
 		if g.code==21:
 			muzzle+=body.basis*Basis.from_euler(Vector3(g.pitch,g.yaw,0))*Vector3(.133 if g.cycle%2 else -.133,.22 if g.cycle%4>=2 else 0.,0)
-		if not wall(body,pivot,muzzle).is_equal_approx(muzzle) or (g.auto and not wall(body,muzzle,goal).is_equal_approx(goal)):
+		if not clear_path(i,body.basis.inverse()*dir) or not wall(body,pivot,muzzle).is_equal_approx(muzzle) or (g.auto and not wall(body,muzzle,goal).is_equal_approx(goal)):
 			g.status=4
 			continue
 		if r.systems.phase==4:
@@ -163,13 +179,14 @@ func step(dt:float,r,body:Node3D) -> void:
 		var power:=maxi(1,roundi(spec.damage*r.power*.1))
 		if spec.velocity>0:
 			rockets.append({pos=muzzle,dir=dir,speed=spec.velocity,left=reach,power=power,radius=spec.blast})
+			peak_rockets=maxi(peak_rockets,rockets.size())
 			shot.emit(i,muzzle,muzzle+dir*reach)
 			continue
-		var endpoint:Vector3=muzzle+dir*reach
+		var endpoint:Vector3=muzzle
 		for pellet in spec.pellets:
 			var jitter:Vector3=Vector3(randf_range(-1,1),randf_range(-1,1),0)*spec.spread
 			var ray:Vector3=(Basis.looking_at(dir)*jitter+dir).normalized()
-			if not sector(i,body.basis.inverse()*ray): continue
+			if not sector(i,body.basis.inverse()*ray) or not clear_path(i,body.basis.inverse()*ray): continue
 			var end:=wall(body,muzzle,muzzle+ray*reach)
 			var n:=0
 			for pair in contacts(r.bots,muzzle,end):
@@ -179,8 +196,8 @@ func step(dt:float,r,body:Node3D) -> void:
 				hit(r,pair[1],maxi(1,roundi(power*scale)),muzzle)
 				n+=1
 				if n>=spec.pierce: break
-			if n==0 and pellet==0: endpoint=end
-		shot.emit(i,muzzle,endpoint)
+			if n==0 and endpoint==muzzle: endpoint=end
+		if endpoint!=muzzle: shot.emit(i,muzzle,endpoint)
 
 func pose(body:Node3D,dt:float) -> void:
 	for i in stations.size():
@@ -191,10 +208,12 @@ func pose(body:Node3D,dt:float) -> void:
 		g.flash=maxf(0.,g.flash-dt)
 		var pivot:=Vector3.UP*.225
 		var frame:=Basis.from_euler(Vector3(g.pitch,g.yaw,0))
+		var ring:=node.get_node("Ring") as Node3D
 		node.basis=frame
 		node.position=Parts.MOUNTS[40+i].pos+pivot-frame*pivot+frame.z*g.flash*.55
+		ring.transform=node.transform.affine_inverse()*Transform3D(Basis(Vector3.UP,g.yaw),Parts.MOUNTS[40+i].pos)
 		if g.chip:
 			var chip:=body.get_node_or_null("Suspension/"+Parts.CONTROLS[i]) as Node3D
 			if chip:
 				chip.basis=frame
-				chip.position=node.position+frame*Vector3(0,.435,.14)
+				chip.position=node.position+frame*Parts.adapter(g.code)
