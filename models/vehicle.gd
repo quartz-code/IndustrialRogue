@@ -44,7 +44,7 @@ static func setup(art, root: Node3D, mobile := false, mounted:=Parts.BASE, layou
 	if mobile:
 		chassis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	if not mobile:
-		art.sign3(pose,Vector3(0,.72,1.87),"ЗН • 07",IVORY,.0021)
+		art.sign3(pose,Vector3(0,.72,1.87),"ЗЕНИТ",IVORY,.0021)
 	root.set_meta("motion",Vector3.ZERO)
 
 static func animate(root: Node3D, delta: float, speed: float, turn: float) -> void:

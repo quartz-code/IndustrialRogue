@@ -23,7 +23,7 @@ static func valid(data:Dictionary) -> bool:
 	for key in CHANNELS:
 		var value:Variant=data.get(key)
 		if not value is String: return false
-		if value!="" and (value.length()!=6 or not value.is_valid_hex_number(false)): return false
+		if value!="" and (value.length()!=6 or not Color.html_is_valid(value)): return false
 	if data.get("pattern")!="" and data.get("pattern") not in PATTERNS: return false
 	var plate:Variant=data.get("plate")
 	if not plate is String or not data.get("decals") is Array: return false

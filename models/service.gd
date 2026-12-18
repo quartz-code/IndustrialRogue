@@ -57,7 +57,7 @@ static func bay(art,car:Node3D,layout:Dictionary=Parts.MOUNTS,hinge:=Parts.HINGE
 		for j in range(-2,3):
 			b.plate(rear+Vector3(.024*j,0,-.041),Vector3(.012,.047,.009),b.TRIM,.002)
 	for side in [-1,1]:
-		b.plate(Vector3(.742*side,1.23,-1.67),Vector3(.055,.302,.52),art.GOLD)
+		b.plate(Vector3(.742*side,1.23,-1.67),Vector3(.055,.302,.52),b.WING)
 		var x:float=.326*side
 		b.plate(Vector3(x,1.147,-1.66),Vector3(.03,.143,.447),b.IRON)
 		for j in 2:

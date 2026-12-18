@@ -21,6 +21,8 @@ var car:Dictionary
 var model:Dictionary
 var stats:Dictionary
 var first:=0
+var editor:Control
+var clipboard:=""
 
 func open(host) -> void:
 	game=host
@@ -44,6 +46,19 @@ func open(host) -> void:
 	viewport.add_child(sun)
 	sun.rotation_degrees=Vector3(-50,-32,0)
 	sun.light_energy=.78
+	var fill:=DirectionalLight3D.new()
+	viewport.add_child(fill)
+	fill.rotation_degrees=Vector3(-28,142,0)
+	fill.light_color=Color("c4e1ff")
+	fill.light_energy=.45
+	var shadow:=MeshInstance3D.new()
+	var plane:=PlaneMesh.new()
+	plane.size=Vector2(4.5,5.7)
+	shadow.mesh=plane
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://assets/shaders/contact.gdshader")
+	shadow.material_override=mat
+	viewport.add_child(shadow)
 	browse(selected)
 
 func browse(id:int,shop:=false) -> void:
@@ -133,8 +148,28 @@ func rebuild() -> void:
 	button("Сводка" if details else "Подробнее",370,589,193,toggle,false)
 	button("Переименовать",583,589,230,edit,false)
 	button("В мастерскую" if selected==p.active else "Выбрать машину",839,589,373,choose)
+	button("Внешность",715,464,187,customize)
 	button("Вид сзади",375,464,158,angle.bind(true),false)
 	button("Спереди",549,464,150,angle.bind(false),false)
+
+func customize() -> void:
+	if purchase or editor or editing or confirm: return
+	editor=preload("res://ui/customization.gd").new()
+	controls.hide()
+	add_child(editor)
+	editor.open(self)
+	queue_redraw()
+
+func close_editor(saved:bool) -> void:
+	remove_child(editor)
+	editor.queue_free()
+	editor=null
+	viewport.size=Vector2i(890,510)
+	viewport.get_node("Camera").fov=36
+	angle(false)
+	controls.show()
+	message="Оформление сохранено" if saved else ""
+	queue_redraw()
 
 func toggle() -> void:
 	details=not details
@@ -183,6 +218,9 @@ func choose() -> void:
 		queue_redraw()
 
 func cancel() -> void:
+	if editor:
+		editor.back()
+		return
 	if editing or confirm:
 		editing=false
 		confirm=false
@@ -197,7 +235,7 @@ func _input(event:InputEvent) -> void:
 		if not event.echo: cancel()
 
 func _draw() -> void:
-	if car.is_empty(): return
+	if car.is_empty() or editor: return
 	var g:=Ink.new(self)
 	g.polygon([32,23,1251,23,1251,665,1220,695,32,695],g.INK,3,g.STEEL)
 	g.polygon([33,24,346,24,317,98,33,98],g.GOLD)
@@ -231,7 +269,11 @@ func _draw() -> void:
 			var hover:=Rect2(53,y,278,69).has_point(get_local_mouse_position())
 			var fg:=g.INK if chosen else g.MILK
 			g.polygon([53,y,331,y,331,y+53,315,y+69,53,y+69],g.GOLD if chosen else (g.STEEL if hover else g.GUN))
-			g.text(66,y+28,item.title,20,fg,247,g.LEFT,g.heavy)
+			var scheme:=preload("res://livery.gd").resolved(item.style,Chassis.TYPES[item.model])
+			g.box(264,y+11,48,20,g.INK)
+			for j in 3:
+				g.box(266+j*15,y+13,14,16,Color(scheme[preload("res://livery.gd").CHANNELS[j]]))
+			g.text(66,y+28,item.title,20,fg,192,g.LEFT,g.heavy)
 			var line:="В ЦЕХЕ" if item.id==p.active else "В ГАРАЖЕ"
 			line+="   /   "+("ГОТОВ" if Chassis.missing(item).is_empty() else "НА СБОРКЕ")
 			g.text(66,y+54,line,13,fg if chosen else g.CYAN,246,g.LEFT,g.heavy)
@@ -240,9 +282,6 @@ func _draw() -> void:
 	g.polygon([370,198,888,198,910,220,910,449,370,449],Color("c9b993"))
 	g.dots(376,206,Color(g.INK,.20))
 	g.stripes(730,421,11,20,g.RUST)
-	draw_set_transform(Vector2(640,392),0,Vector2(1,.17))
-	draw_circle(Vector2.ZERO,178,Color(g.INK,.32))
-	draw_set_transform(Vector2.ZERO)
 	draw_texture_rect(viewport.get_texture(),Rect2(370,168,540,310),false)
 	var missing:=Chassis.missing(car)
 	g.text(373,546,"ГОТОВ К ВЫЕЗДУ" if missing.is_empty() else "ПРОВЕРИТЬ   /   "+", ".join(missing),17,g.CYAN if missing.is_empty() else g.GOLD,536,g.LEFT,g.heavy)

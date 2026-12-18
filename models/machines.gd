@@ -51,6 +51,10 @@ func rover() -> void:
 		plate(Vector3(1.06*s,.8,-.04),Vector3(.44,.55,.86),WING,.06)
 		for j in 4:
 			plate(Vector3(1.293*s,.8,-.35+j*.21),Vector3(.044,.43,.09),DARK)
+		# Recessed fleet tag across the side guard, clear of the arch.
+		plate(Vector3(1.33*s,.803,-.04),Vector3(.034,.32,.646),RUBBER,.014)
+		for edge in [-1,1]:
+			plate(Vector3(1.35*s,.803,-.04+edge*.292),Vector3(.014,.25,.023),ACCENT,.005)
 		for z in [-1.22,.19]:
 			rod(Vector3(.93*s,1.27,z+.055),Vector3(.85*s,2.08,z),.063,BODY)
 		rod(Vector3(1.02*s,.92,.44),Vector3(1.02*s,2.24,.44),.085,DARK)
