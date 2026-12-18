@@ -87,7 +87,7 @@ func test() -> void:
 	migration()
 	await load_game()
 	var p:=game.profile
-	check(p.missing().is_empty() and p.mounted==Parts.BASE and p.inventory().size()==9,"fresh standard kit")
+	check(p.missing().is_empty() and p.mounted==Parts.BASE and p.inventory().size()==10,"fresh standard kit")
 	aim(Vector3(0,1.39,-1.75),Vector3(0,0,-6),-1)
 	aim(Vector3(-4.3,1.41,2),Vector3(-6,0,2),-1)
 	game.interact(8)
@@ -126,7 +126,7 @@ func test() -> void:
 	press(KEY_1)
 	press(KEY_1)
 	press(KEY_ESCAPE)
-	check(p.credits==281 and p.inventory().size()==16,"four purchases and no double debit")
+	check(p.credits==281 and p.inventory().size()==17,"four purchases and no double debit")
 	for id in [4,6,8,13,14,15,16]:
 		check(game.objects.has(Parts.storage(id)),"physical delivery %d"%id)
 	hit(20)

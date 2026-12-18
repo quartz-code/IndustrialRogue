@@ -148,8 +148,10 @@ func integration() -> void:
 	var p:=game.profile
 	p.path="user://engineering-%d.save"%Time.get_ticks_usec()
 	var old:=FileAccess.open(p.path,FileAccess.WRITE)
+	var original:=Game.Parts.BASE.merged({engine=4},true)
+	for k in Game.Parts.GUNS+Game.Parts.CONTROLS: original.erase(k)
 	old.store_var({v=2,credits=65,outings=3,owned=[true,true,false,true,true,true,false,false,false],
-		blueprint=true,inventory=[0,1,3,4,5,7,9,10,11,12],hood=false,mounted=Game.Parts.BASE.merged({engine=4},true)})
+		blueprint=true,inventory=[0,1,3,4,5,7,9,10,11,12],hood=false,mounted=original})
 	old.close()
 	root.add_child(game)
 	game.set_physics_process(false)

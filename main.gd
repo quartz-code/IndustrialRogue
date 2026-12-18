@@ -296,8 +296,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if leave_session.has_connections():
 					hud.button("Главное меню",193,238,238,leave_session.emit)
 		elif mode == Mode.STORE and key in [KEY_1,KEY_2,KEY_3]:
-			var id:=key-KEY_1+2+page*3
-			if id<Parts.PRICE.size(): purchase(id)
+			if key-KEY_1<Parts.SHOP[page].size(): purchase(Parts.SHOP[page][key-KEY_1])
 		elif key == KEY_E and mode == Mode.SHOP:
 			focus()
 			interact(target)

@@ -30,6 +30,10 @@ static func setup(art, root: Node3D, mobile := false, mounted:=Parts.BASE, layou
 	if mobile:
 		var lid := mesh_node(art,pose,preload("res://assets/models/hood.res"),"rover",not exterior)
 		lid.position=hinge
+	for site:Dictionary in layout.values():
+		if site.kind=="gun":
+			var plate:=mesh_node(art,pose,preload("res://assets/models/dock.res"),"module",mobile and not exterior)
+			plate.position=site.pos
 	var wheels:=[]
 	for site:Dictionary in layout.values():
 		if not mobile or site.kind!="wheel" or mounted[site.key]<0: continue

@@ -7,7 +7,7 @@ const CORAL:=Color("ff8368")
 const NAMES:={"speed":"Скорость, м/с","accel":"Разгон, м/с²","grip":"Сцепление, %","shield":"Откат Q, с","wave":"Откат F, с","interval":"Импульс, с","hull":"Корпус","radius":"Сбор, м",
 	"mass":"Масса, кг","power":"Мощность, л.с.","specific":"Удельная, л.с./т","max_heat":"Нагрев, °С/с",
 	"capacity":"Энергия, ед.","regen":"Заряд, ед/с","cooling":"Отвод, °С/с","turbo_draw":"Расход, ед/с","field_draw":"Расход, ед/с"}
-const ICONS:=[2,2,5,7,7,9,9,1,3,1,1,1]
+const ICONS:=[2,2,5,7,7,9,9,1,3,1,1,1,0,2,4,6,11]
 var rows:Array[Dictionary]=[]
 var serial:=-1
 var reference:=""
@@ -64,8 +64,10 @@ func describe(profile,id:int,index:int,taking:bool) -> void:
 		reference=Parts.LINKS[serial]
 	else:
 		reference="Снятие" if taking else "Установка"
+	if kind=="gun": config[key+"_ai"]=profile.controls.get(config[key],-1)
 	var current:Dictionary=profile.stats(config)
 	config[key]=-1 if taking and not compare else id
+	if kind=="gun": config[key+"_ai"]=profile.controls.get(config[key],-1)
 	var after:Dictionary=profile.stats(config)
 	var fields:Array
 	match kind:

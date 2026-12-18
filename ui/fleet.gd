@@ -316,4 +316,14 @@ func draw_specs(g:Ink) -> void:
 		if site.kind=="aux" and id>=0: modules.append(Parts.title(p.catalog(id)))
 	g.text(954,462,"МОДУЛИ",15,g.CYAN,250,g.LEFT,g.heavy)
 	g.text(954,490,"Нет" if modules.is_empty() else " + ".join(modules),17,g.MILK,248)
-	g.text(954,535,"Вылазки  %d     Победы  %d"%[h.outings,h.wins],15,g.PALE,250,g.LEFT,g.heavy)
+	var guns:=PackedStringArray()
+	var mass:=0
+	for key in Parts.GUNS:
+		var gun:int=car.mounted[key]
+		if gun<0: continue
+		var spec:=Parts.spec(p.catalog(gun))
+		var chip:bool=car.mounted[key+"_ai"]>=0
+		mass+=spec.mass+(15 if chip else 0)
+		guns.append(spec.title.split(" ")[0]+(" СУО" if chip else (" А" if spec.auto else " Р")))
+	g.text(954,517,"ОРУЖИЕ   %d/3     %d кг"%[guns.size(),mass],15,g.CYAN,250,g.LEFT,g.heavy)
+	g.text(954,542," · ".join(guns),14,g.PAPER,250)

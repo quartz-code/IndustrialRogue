@@ -39,6 +39,8 @@ func test() -> void:
 	existing.credits=220
 	# v0.3.1 fixture with no optional history.
 	var f:=FileAccess.open(path,FileAccess.WRITE)
+	for k in Parts.GUNS+Parts.CONTROLS: existing.mounted.erase(k)
+	existing.stock.erase(18)
 	f.store_var({"v":2,"mounted":existing.mounted,"inventory":existing.inventory(),"hood":false,
 		"owned":existing.owned,"credits":existing.credits,"outings":4,"blueprint":false})
 	f.close()

@@ -34,6 +34,8 @@ static func valid(c:Variant) -> bool:
 	for site:Dictionary in model.mounts.values():
 		var part:Variant=c.mounted.get(site.key)
 		if not code(part) or (part>=0 and not Chassis.accepts(site,part)): return false
+	for i in 3:
+		if c.mounted[Parts.CONTROLS[i]]>=0 and c.mounted[Parts.GUNS[i]] not in [19,20,21]: return false
 	return not c.cabin or available(c)
 
 static func available(c:Dictionary) -> bool:
@@ -51,6 +53,9 @@ static func transition(old:Dictionary,c:Dictionary,pos:Vector3) -> bool:
 		var a:int=old.mounted[site.key]
 		var b:int=c.mounted[site.key]
 		if a==b: continue
+		if site.kind=="control":
+			var key:String=site.key.trim_suffix("_ai")
+			if old.mounted[key]!=c.mounted[key]: continue
 		changes+=1
 		if changes>1 or c.hood!=old.hood or c.cabin or (site.side=="bay" and not c.hood): return false
 		if not ((a<0 and old.held==b and c.held<0) or (b<0 and old.held<0 and c.held==a)): return false

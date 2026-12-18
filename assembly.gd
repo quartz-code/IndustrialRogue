@@ -40,7 +40,7 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 		return
 	pending={index=index,id=id,taking=taking}
 	var kind:String=Parts.spec(game.profile.catalog(id)).kind
-	weight=1. if kind in ["motor","wheel"] else (.6 if kind=="armor" else .18)
+	weight=1. if kind in ["motor","wheel","gun"] else (.6 if kind=="armor" else .18)
 	var mount:bool = game.profile.mounts.has(index)
 	if taking:
 		moving=game.objects[index]
@@ -53,6 +53,11 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 		center=Vector2(1.03,-.62)
 		depth=.64
 		match kind:
+			"gun":
+				angle=Vector3(.12,.83,-.06)
+				depth=.86
+				span=.93
+				center=Vector2(.84,-.76)
 			"motor":
 				angle=Vector3(-.57,2.77,.035)
 				depth=.78
@@ -159,7 +164,10 @@ func aim(game) -> int:
 	for id in Parts.INSTANCES.size():
 		var p := Parts.shelf(id)
 		var size := Vector3(.74,.52,.56)
-		if id<3:
+		if id>=18:
+			p.y+=.135
+			size=Vector3(.94,.48,.8)
+		elif id<3:
 			p.y+=.25
 			size=Vector3(.84,.9,1.08)
 		elif Parts.spec(id).kind=="wheel":
@@ -173,6 +181,15 @@ func aim(game) -> int:
 		var p:Vector3=site.pos
 		var size:Vector3
 		match site.side:
+			"roof","flank":
+				if site.side=="flank" and eye.x*signf(p.x)<1.4: continue
+				if site.kind=="control":
+					if not game.profile.compatible(idx,game.held) and game.profile.at(idx)<0: continue
+					size=Vector3(.44,.21,.38)
+				else:
+					if game.held>=0 and game.profile.catalog(game.held)==22 and game.profile.compatible(idx+3,game.held): continue
+					p.y+=.14
+					size=Vector3(.85 if site.side=="roof" else .49,.4,.7)
 			"wheel":
 				if eye.x*signf(p.x)<1.39: continue
 				size=Vector3(.63,1.1,1.1)

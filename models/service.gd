@@ -4,6 +4,12 @@ const Parts = preload("res://parts.gd")
 const Vehicle = preload("res://models/vehicle.gd")
 const MeshBuilder = preload("res://models/machines.gd")
 const ASSETS := {
+	"hornet":preload("res://assets/models/hornet.res"),
+	"hammer":preload("res://assets/models/hammer.res"),
+	"blizzard":preload("res://assets/models/blizzard.res"),
+	"hail":preload("res://assets/models/hail.res"),
+	"mk1":preload("res://assets/models/mk1.res"),
+
 	"dual":preload("res://assets/models/dual.res"),
 	"engine":preload("res://assets/models/engine.res"), "mk2":preload("res://assets/models/mk2.res"),
 	"wheel":preload("res://assets/models/wheel.res"), "trail":preload("res://assets/models/trail.res"),
@@ -91,6 +97,14 @@ static func bay(art,car:Node3D,layout:Dictionary=Parts.MOUNTS,hinge:=Parts.HINGE
 
 static func shelves(art,world:Node3D) -> void:
 	var b := MeshBuilder.new()
+	art.solid(world,Vector3(1,.54,-5.62),Vector3(5.12,1.08,1.06),art.INK)
+	b.plate(Vector3(1,1.1,-5.62),Vector3(5.12,.08,1.1),b.IRON)
+	b.plate(Vector3(1,1.57,-6.094),Vector3(5.12,1.21,.07),b.DARK)
+	art.sign3(world,Vector3(1,1.97,-6.04),"ВООРУЖЕНИЕ    /    СУО",art.WHITE,.004)
+	for code in range(18,23):
+		var x:=Parts.shelf(code).x
+		b.plate(Vector3(x,1.01,-5.06),Vector3(.994,.163,.055),b.TRIM)
+		b.plate(Vector3(x,.66,-5.08),Vector3(.93,.46,.046),b.RUST)
 	art.solid(world,Vector3(-4.3,.49,-5.64),Vector3(5.52,.98,1.06),art.INK)
 	b.plate(Vector3(-4.3,1,-5.62),Vector3(5.53,.1,1.1),b.IRON)
 	b.plate(Vector3(-4.3,1.57,-6.094),Vector3(5.53,1.21,.07),b.DARK)
@@ -115,6 +129,7 @@ static func shelves(art,world:Node3D) -> void:
 	Vehicle.mesh_node(art,world,b.bake(),"workshop")
 
 static func shelf_yaw(id:int) -> float:
+	if id>=18: return PI
 	return PI/2 if id<3 else (PI if Parts.spec(id).kind=="wheel" else 0.)
 
 static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
@@ -129,6 +144,7 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			if available[id].size()>1: text+="  ×%d"%available[id].size()
 			part.position=pos
 			part.rotation.y=shelf_yaw(id)
+			if id>=18: part.scale=Vector3.ONE*.65
 			if id==8:
 				part.scale=Vector3.ONE*.63
 			objects[Parts.storage(id)]=part
@@ -136,7 +152,7 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			text+="  %d кр."%Parts.PRICE[Parts.spec(id).buy]
 		else:
 			text="В РУКАХ" if id==profile.catalog(held) else "НА МАШИНЕ"
-		var offset := Vector3(0,-.045,.435)
+		var offset := Vector3(0,-.13,.565) if id>=18 else Vector3(0,-.045,.435)
 		if id<3:
 			offset=Vector3(-.6,1.097,0)
 		if Parts.spec(id).kind=="wheel":

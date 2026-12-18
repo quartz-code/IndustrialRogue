@@ -60,7 +60,7 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 	for site:Dictionary in model.mounts.values():
 		var code:int=car.mounted[site.key]
 		if site.kind=="aux": slots.append(code)
-		if code>=0 and site.side=="back":
+		if code>=0 and site.side in ["back","roof","flank"]:
 			var part:=Service.component(art,body.get_node("Suspension"),code)
 			part.position=site.pos
 			part.rotation.y=site.yaw
