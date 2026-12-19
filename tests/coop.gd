@@ -218,30 +218,24 @@ func run() -> void:
 	var reversing_until:=181.
 	var next_probe:=180.
 	var previous:=battle.own.body.position
+	var route:=[Vector3(0,0,-23),Vector3(25,0,-24),Vector3(25,0,25),Vector3(-24,0,25),Vector3(-25,0,-22)]
+	var waypoint:=0
 	while is_instance_valid(battle) and battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
 		if rank==0:
 			var body:=battle.own.body
-			# Follow a wide arc and predict clearance along three possible steering paths.
-			var radial:=Vector3(body.position.x,0,body.position.z).normalized()
-			var goal:=radial.rotated(Vector3.UP,-.60)*27.-body.position
-			var a:=angle_difference(body.rotation.y,atan2(-goal.x,-goal.z))
-			var best:=-INF
-			var command:=1
-			for turn:int in [0,-1,1]:
-				var score:=-absf(a-turn*.68)
-				for j in range(1,6):
-					var route:=body.to_global(Vector3.FORWARD.rotated(Vector3.UP,turn*.13*j)*3.*j)
-					if not preload("res://models/scrapyard.gd").clear(Vector2(route.x,route.z),2.1):
-						score-=7.0/j
-				for bot in battle.field.bots:
-					var v:=body.to_local(bot.position)
-					if v.z>0 or v.length_squared()>400: continue
-					for j in range(1,6):
-						var path:=Vector3.FORWARD.rotated(Vector3.UP,turn*.13*j)*3.*j
-						score-=maxf(0.,5.5-v.distance_to(path))*(1.3-j*.14)
-				if score>best:
-					best=score
-					command=1|(4 if turn>0 else (8 if turn<0 else 0))
+			# Follow the open lanes from smoke.gd with keyboard steering.
+			if body.position.distance_to(route[waypoint])<11.:
+				waypoint=(waypoint+1)%route.size()
+			var local:=body.to_local(route[waypoint])
+			var angle:=atan2(-local.x,-local.z)
+			var command:=1|(4 if angle>.11 else (8 if angle<-.11 else 0))
+			var imminent:=false
+			for enemy in battle.field.bots:
+				if enemy.phase not in [2,1] or (enemy.phase==1 and enemy.remaining>.2): continue
+				var offset:=enemy.to_local(body.position)
+				if absf(offset.x)<3.5 and offset.z>0 and offset.z<10.:
+					imminent=true
+					break
 			# Recover from a blocked bumper. Steering alone cannot turn a stopped car.
 			if r.seconds<=next_probe and r.offers.is_empty():
 				if previous.distance_to(body.position)<1.5 and r.seconds<reversing_until-1.:
@@ -249,8 +243,8 @@ func run() -> void:
 				previous=body.position
 				next_probe=r.seconds-.65
 			battle.override_keys=6 if r.seconds>reversing_until else command
-			if r.threat_range<6. and r.reloads[0]<=0 and r.reloads[1]>0: battle.key_pressed(KEY_Q)
-			if r.threat_range<9. and r.reloads[1]<=0: battle.key_pressed(KEY_F)
+			if imminent and r.reloads[0]<=0 and r.reloads[1]>0: battle.key_pressed(KEY_Q)
+			if imminent and r.safe_drive<=0 and r.reloads[1]<=0: battle.key_pressed(KEY_F)
 			if r.offers.size()==3:
 				var chosen:=0
 				for option in [6,0,1,3,7,5,4]:
