@@ -1,10 +1,15 @@
-name: Driving Foundation checks
+
+name: Build and publish v0.4.2.1
+
 on:
   push:
     branches: [work/v0.4.2.1]
     paths: [.github/workflows/driving-check.yml]
+  workflow_dispatch:
+
 permissions:
-  contents: read
+  contents: write
+
 jobs:
   package:
     runs-on: ubuntu-latest
@@ -12,8 +17,9 @@ jobs:
     steps:
       - name: Fetch the driving branch and verify the build commit
         run: |
-          git clone --depth 2 --branch work/v0.4.2.1 https://github.com/quartz-code/IndustrialRogue.git .
+          git clone --branch work/v0.4.2.1 https://github.com/quartz-code/IndustrialRogue.git .
           git checkout --detach 760f047b3adeadcb88c6647aece33b230f9a2fdeeec6fd58bb12b74f47490a11
+
       - name: Install official Godot and templates with project SHA-512 checks
         run: |
           set -eu
@@ -30,6 +36,7 @@ jobs:
           templates="$HOME/.local/share/godot/export_templates/4.7.2.stable"
           mkdir -p "$templates"
           unzip -jq "$RUNNER_TEMP/"*.tpz 'templates/linux_*x86_64' 'templates/windows_*x86_64*.exe' templates/version.txt -d "$templates"
+
       - name: Export and check both packages
         run: |
           "$GODOT" --headless --import
@@ -46,5 +53,29 @@ jobs:
             sudo apt-get install -y xvfb libxtst6 libgl1-mesa-dri
           fi
           timeout 300 python3 tools/test_linux_export.py "$executable"
+
       - name: Cooperative regression
         run: tools/run_coop_tests.sh
+
+      - name: Upload game builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: IndustrialRogue-v0.4.2.1
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            .local-test/desktop.*/*.zip
+            .local-test/desktop.*/SHA256SUMS.txt
+
+      - name: Publish v0.4.2.1
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.4.2.1
+          name: IndustrialRogue v0.4.2.1
+          target_commitish: 760f047b3adeadcb88c6647aece33b230f9a2fdeeec6fd58bb12b74f47490a11
+          draft: false
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            .local-test/desktop.*/*.zip
+            .local-test/desktop.*/SHA256SUMS.txt
