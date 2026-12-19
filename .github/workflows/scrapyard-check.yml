@@ -1,13 +1,13 @@
-name: Build and publish v0.4.2.4
+name: Build and stage v0.4.2.5
 
 on:
   push:
-    branches: [work/scrapyard-v0.4.2.3]
+    branches: [work/v0.4.2.5]
     paths-ignore: ["docs/gameplay/**"]
   workflow_dispatch:
 
 concurrency:
-  group: scrapyard-release-v0.4.2.4
+  group: scrapyard-release-v0.4.2.5
   cancel-in-progress: false
 
 permissions:
@@ -15,12 +15,13 @@ permissions:
 
 jobs:
   package:
+    if: github.ref == 'refs/heads/work/v0.4.2.5'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Fetch the exact tested scrapyard commit
         run: |
-          git clone --branch work/scrapyard-v0.4.2.3 https://github.com/quartz-code/IndustrialRogue.git .
+          git clone --branch work/v0.4.2.5 https://github.com/quartz-code/IndustrialRogue.git .
           git checkout --detach "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
@@ -46,14 +47,17 @@ jobs:
           "$GODOT" --headless --import
           tools/run_tests.sh --skip-import --only tyre_contact
           tools/run_tests.sh --skip-import --only scrapyard
+          tools/run_tests.sh --skip-import --only enemy_combat
           tools/build_desktop.sh
           cd .local-test/desktop.*
           sha256sum -c SHA256SUMS.txt
           unzip -q *-Linux-*.zip -d unpacked
+          unzip -q *-Windows-*.zip -d unpacked
           cd unpacked
           test -x *-Linux-*/IndustrialRogue.x86_64
           executable=$(realpath *-Linux-*/IndustrialRogue.x86_64)
           cd "$GITHUB_WORKSPACE"
+          for pack in .local-test/desktop.*/unpacked/*/*.pck; do tools/test_arsenal_pack.sh "$pack"; done
           if ! command -v Xvfb || ! ldconfig -p | grep -q libXtst.so.6; then
             sudo apt-get update
             sudo apt-get install -y xvfb libxtst6 libgl1-mesa-dri
@@ -67,7 +71,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: IndustrialRogue-v0.4.2.4
+          name: IndustrialRogue-v0.4.2.5
           retention-days: 3
           include-hidden-files: true
           if-no-files-found: error
@@ -81,8 +85,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v0.4.2.4 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
-            for name in IndustrialRogue-v0.4.2.4-Linux-x86_64.zip IndustrialRogue-v0.4.2.4-Windows-x86_64.zip SHA256SUMS.txt; do
+          if gh release view v0.4.2.5 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
+            for name in IndustrialRogue-v0.4.2.5-Linux-x86_64.zip IndustrialRogue-v0.4.2.5-Windows-x86_64.zip SHA256SUMS.txt; do
               grep -Fxq "$name" "$RUNNER_TEMP/release-assets" || { echo "Existing release is missing $name; refusing a partial replacement" >&2; exit 1; }
             done
             echo 'publish=false' >> "$GITHUB_OUTPUT"
@@ -93,22 +97,15 @@ jobs:
             exit 1
           fi
 
-      - name: Publish v0.4.2.4
+      - name: Stage tested builds for external checksum verification
         if: steps.existing-release.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.2.4
-          name: IndustrialRogue v0.4.2.4 · Свалка 07
-          body: |
-            Тестовая сборка расширенной «Свалки 07». Стабильная ветка и старые релизы не менялись.
-
-            Площадка выросла с 90 × 90 до 126 × 126 м. Добавлены рельсовый двор с проездом под перегрузчиком, восточный гребень и западный отстойник. У хоста и гостей координаты работают за прежней границей.
-
-            [Видео геймплея и общий план](https://github.com/quartz-code/IndustrialRogue/tree/${{ github.sha }}/docs/gameplay/v0.4.2.4).
-
-            Распакуйте ZIP целиком и запустите IndustrialRogue.exe (Windows) или IndustrialRogue.x86_64 (Linux). Для кооператива у всех должна быть v0.4.2.4. См. PLAY.txt в архиве.
+          tag_name: v0.4.2.5
+          name: IndustrialRogue v0.4.2.5 — Enemy Combat
+          body_path: docs/gameplay/v0.4.2.5/RELEASE.md
           target_commitish: ${{ github.sha }}
-          draft: false
+          draft: true
           prerelease: true
           fail_on_unmatched_files: true
           files: |

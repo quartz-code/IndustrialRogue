@@ -1,6 +1,6 @@
 # Разработка IndustrialRogue
 
-Версия v0.4.2.1, основная ветка main, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
+Версия v0.4.2.5, ветка work/v0.4.2.5, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
 
 ## Codex Cloud
 
@@ -113,3 +113,7 @@ Godot распространяется по MIT, уведомления и ст�
 - В профиле v4 controls связывает серийные номера оружия и СУО, automatic хранит выбранные режимы. Связь проверяется при чтении и при перестановке. До успешной проверки старого профиля и создания резервной копии исходный файл не заменяется.
 
 Для управления используйте `tools/run_tests.sh --only driving` и `tools/capture_screenshots.sh --driving`. Заголовок IndustrialRogue задаётся в launch.gd. Сохраните config/name для совместимости пути профиля.
+
+### Enemy Combat
+
+`tools/run_tests.sh --only enemy_combat` проверяет фазы, урон, столкновения и кодек. Вторая вылазка `tools/run_coop_tests.sh` проверяет настоящий обмен фазами. `tools/capture_screenshots.sh --enemy` пишет PNG и последовательность JPEG в .local-test/enemy. При наличии FFmpeg также создаётся ролик без звука. Используйте отдельный каталог для нового захвата.
