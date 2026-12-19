@@ -98,6 +98,8 @@ func exercise() -> void:
 		await RenderingServer.frame_post_draw
 		var pic:=root.get_texture().get_image()
 		if pic.save_jpg(OS.get_environment("IR_TYRE_SHOT"),.92)!=OK: ok=false
+	game.sound.garage()
+	await create_timer(.5).timeout
 	game.queue_free()
 	await process_frame
 	await create_timer(.18).timeout

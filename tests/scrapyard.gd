@@ -102,4 +102,8 @@ func test() -> void:
 		cam.position=actor.position+Vector3(5,3.8,-5)
 		cam.look_at(actor.position+Vector3(-6,0,5))
 		await frame_capture(out+"/03-ridge.png")
+	game.sound.garage()
+	await create_timer(.5).timeout
+	game.queue_free()
+	await create_timer(.25).timeout
 	quit(1 if failures else 0)

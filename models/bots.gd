@@ -98,7 +98,7 @@ func separate(car:Node3D,origin:Vector3=Vector3.INF) -> bool:
 	var edge:=q.clamp(Vector2(-1.32,-2.02),Vector2(1.32,2.02))
 	var radius:=.82 if heavy else .61
 	var offset:=q-edge
-	if offset.length_squared()>radius*radius: return false
+	if offset.length_squared()>radius*radius+.00001: return false
 	if offset.is_zero_approx():
 		if 1.32-absf(q.x)<2.02-absf(q.y):
 			offset=Vector2.RIGHT if q.x>=0 else Vector2.LEFT
@@ -108,13 +108,25 @@ func separate(car:Node3D,origin:Vector3=Vector3.INF) -> bool:
 			edge.y=2.02*offset.y
 	q=edge+offset.normalized()*radius
 	var projected:=origin+car.basis*Vector3(q.x,p.y,q.y)
+	if yard and not Yard.clear(Vector2(projected.x,projected.z),.92):
+		# Against a wall, slide along the bumper to the nearest free corner.
+		var along_z:=absf(offset.x)>=absf(offset.y)
+		for n in range(1,11):
+			for side:int in [1,-1]:
+				var sign_x:=side*(1 if (edge.y if along_z else edge.x)>=0 else -1)
+				var corner:=Vector2(edge.x,sign_x*(2.02+radius)) if along_z else Vector2(sign_x*(1.32+radius),edge.y)
+				corner=corner.move_toward(Vector2(0,corner.y) if along_z else Vector2(corner.x,0),n*.24)
+				var alternate:=origin+car.basis*Vector3(corner.x,p.y,corner.y)
+				if maxf(absf(alternate.x),absf(alternate.z))<=Yard.EDGE and Yard.clear(Vector2(alternate.x,alternate.z),.92):
+					position=Yard.on_ground(alternate)
+					return true
 	position=Yard.fit_bot(position,projected) if yard else projected
 	return true
 
 enum Phase { CHASE, WINDUP, STRIKE, RECOVER }
 # Range in metres, times in seconds. A committed attack never steers.
-const DRONE:={range=6.6,wind=.45,speed=21.,duration=.39,rest=1.15,retreat=4.8,damage=10}
-const TRACK:={range=9.,wind=.85,speed=16.,duration=.72,rest=1.65,retreat=1.8,damage=18}
+const DRONE:={range=6.6,wind=.45,speed=21.,duration=.39,rest=1.5,retreat=10.,damage=10}
+const TRACK:={range=9.,wind=.85,speed=16.,duration=.72,rest=1.85,retreat=3.,damage=18}
 const STEP:=.36
 var phase:=Phase.CHASE
 var remaining:=0.
@@ -191,6 +203,7 @@ func advance(delta:float,target:Vector3,velocity:Vector3,pressure:float,car:Node
 	if locked_id and (stun>0 or not car or locked_id!=car.get_instance_id()): recover()
 	var travel:=Vector3.ZERO
 	var step_time:=delta
+	var striking:=phase==Phase.STRIKE
 	if stun<=0:
 		match phase:
 			Phase.CHASE:
@@ -209,7 +222,7 @@ func advance(delta:float,target:Vector3,velocity:Vector3,pressure:float,car:Node
 				remaining-=step_time
 			Phase.RECOVER:
 				remaining-=delta
-				travel=-transform.basis.z*config.retreat*maxf(0.,1.-(config.rest-remaining)*1.8)
+				travel=-transform.basis.z*config.retreat*maxf(0.,1.-(config.rest-remaining)*(1.8 if heavy else 1.))
 				if remaining<=0: phase=Phase.CHASE
 	if bodies.is_empty() and car: bodies=[car]
 	# Bound relative travel per collision sample, also when the car crosses a stationary bot.
@@ -232,7 +245,7 @@ func advance(delta:float,target:Vector3,velocity:Vector3,pressure:float,car:Node
 			var old:Vector3=previous.get(body.get_instance_id(),body.position)
 			var origin:=old.lerp(body.position,float(i+1)/count)
 			if not separate(body,origin): continue
-			if phase==Phase.STRIKE:
+			if striking and phase==Phase.STRIKE:
 				var toward:=origin-position
 				toward.y=0.
 				if body==car and transform.basis.z.dot(toward.normalized())>.25:
