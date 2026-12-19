@@ -13,6 +13,7 @@ const MAX_DROPS := 64
 
 signal struck(origin: Vector3, target: Vector3)
 signal destroyed(pos: Vector3)
+signal warning(pos:Vector3,crawler:bool)
 signal hurt(from_pos: Vector3)
 signal experienced()
 
@@ -167,6 +168,7 @@ func spawn(player: Node3D, health_scale:=1.) -> void:
 	var health := mini(Upgrades.POWER_CAP,24 + 6*tier) if heavy else 20 + 2*tier
 	add_child(bot)
 	bot.yard=yard
+	bot.winding.connect(warning.emit)
 	bot.setup(art,heavy,roundi(health*health_scale),spawned)
 	bot.set_meta("serial",spawned+1)
 	bot.position = _spawn_point(player)
@@ -267,7 +269,7 @@ func tick(delta: float, player: Node3D) -> void:
 	var pressure := 1.0 - seconds / LENGTH
 	for bot in bots:
 		if bot.advance(delta,player.position,velocity,pressure,player):
-			damage(18 if bot.heavy else 10,bot.position)
+			damage(bot.tuning().damage,bot.hit_point)
 		var distance := player.position.distance_to(bot.position)
 		if distance < threat_range:
 			threat_range = distance

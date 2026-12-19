@@ -291,7 +291,7 @@ func visuals(dt:float) -> void:
 		game.camera.look_at(target.position+Vector3.UP*.9-target.basis.z*3.)
 	else:
 		own.drive.view(dt,game.camera,game.prefs.values.shake)
-		game.view.update(dt,own.body,game.camera,r.guns)
+		game.view.update(dt,own.body,game.camera,r.guns,game.prefs.values.shake)
 	game.Vehicle.instruments(game.camera,dt,own.drive.speed,float(r.hp)/r.max_hp,float(r.xp)/r.need,r.safe_drive>0,r.reloads[1]>r.durations[1]-.5,r.safe>r.immunity-.24)
 
 var snapshot_count:=0
@@ -352,6 +352,7 @@ func init_battle() -> void:
 	field.yard=true
 	field.supplies(false,0)
 	replicas=Replicas.new(field)
+	field.warning.connect(game.enemy_warning)
 	if host:
 		sim=Battle.new()
 		arena.add_child(sim)
@@ -398,10 +399,7 @@ func show_effect(key:String,kind:int,id:int,a:Vector3,b:Vector3) -> void:
 		2,3:
 			game.fx.ability(kind-2,a,id==me)
 			game.sound.at("shield" if kind==2 else "wave",a,-13)
-		4:
-			if id==me:
-				game.sound.cue("damage",-12,"SFX")
-				own.drive.shock()
+		4: game.enemy_hit(a,id==me)
 		5: game.sound.cue("xp",-22)
 		6: game.detonate(a)
 

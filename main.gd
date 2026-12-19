@@ -519,7 +519,7 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	if mode==Mode.FIGHT: distance+=actor.position.distance_to(start)
 	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
-	view.update(delta,actor,camera,run.guns if mode==Mode.FIGHT else gate_view)
+	view.update(delta,actor,camera,run.guns if mode==Mode.FIGHT else gate_view,prefs.values.shake)
 	profile.chassis.generator.animate(actor,delta,speed,handling.steer)
 	fx.tick(delta,actor,speed)
 	if mode == Mode.DRIVE:
@@ -550,10 +550,10 @@ func launch() -> void:
 	run.destroyed.connect(func(pos: Vector3) -> void: sound.at("burst",pos))
 	run.struck.connect(func(_origin: Vector3,pos: Vector3) -> void: sound.at("pulse",pos,-20))
 	run.experienced.connect(func() -> void: sound.cue("xp",-22))
-	run.hurt.connect(func(_pos: Vector3) -> void: sound.cue("damage",-12,"SFX"))
+	run.warning.connect(enemy_warning)
+	run.hurt.connect(enemy_hit)
 	run.destroyed.connect(fx.blast)
 	run.struck.connect(fx.strike)
-	run.hurt.connect(func(_from: Vector3) -> void: handling.shock())
 	run.collected.connect(hud.note)
 	actor.position = Vector3(0,0,20)
 	actor.position.y=preload("res://models/scrapyard.gd").height(0.,20.)
@@ -565,6 +565,18 @@ func launch() -> void:
 	hud.hint.text = ""
 	view.center(run.guns)
 	hud.note("V   Вид камеры    •    C   Вперёд    •    Колесо   Дистанция")
+
+func enemy_warning(pos:Vector3,crawler:bool) -> void:
+	if actor.position.distance_squared_to(pos)<22.*22.:
+		sound.at("ignition" if crawler else "servo",pos,-10.)
+
+func enemy_hit(point:Vector3,own:=true) -> void:
+	fx.collision(point)
+	sound.at("crash",point-Vector3.UP*.8,-9.)
+	if own:
+		handling.shock()
+		view.impact=.22
+		if hud.gauges: hud.gauges.hit(point-actor.position)
 
 func combat(delta: float) -> void:
 	if mode != Mode.FIGHT:

@@ -45,12 +45,14 @@ func nearest(bot:Run.Bot,drivers:Array) -> Driver:
 	var chosen:Driver
 	var best:=INF
 	for d:Driver in drivers:
+		if d.picking>0: continue
+		if bot.locked_id==d.body.get_instance_id(): return d
 		var gap:=bot.position.distance_squared_to(d.body.position)
 		if targets.get(serial)==d.id: gap*=.68
 		if gap<best:
 			chosen=d
 			best=gap
-	targets[serial]=chosen.id
+	if chosen: targets[serial]=chosen.id
 	return chosen
 
 func attack(d:Driver,dt:float) -> void:
@@ -201,15 +203,16 @@ func step(dt:float) -> void:
 	if field._spread_delay<=0:
 		field._space_pack()
 		field._spread_delay=.1
+	var bodies:=drivers.map(func(driver): return driver.body)
 	for bot in field.bots:
 		if drivers.is_empty(): break
 		var d:=nearest(bot,drivers)
-		var contact:=bot.advance(dt,d.body.position,d.body.velocity,1.-field.seconds/Run.LENGTH,d.body)
-		for ally:Driver in drivers:
-			if ally!=d: bot.separate(ally.body)
-		if contact and d.picking<=0:
+		if not d:
+			bot.advance(dt,bot.position,Vector3.ZERO,0.,null,bodies)
+			continue
+		if bot.advance(dt,d.body.position,d.body.velocity,1.-field.seconds/Run.LENGTH,d.body,bodies):
 			var was:=d.run.hp
-			d.run.damage(18 if bot.heavy else 10,bot.position)
+			d.run.damage(bot.tuning().damage,bot.hit_point)
 			d.received+=was-d.run.hp
 			if d.run.hp<=0:
 				disable(d)

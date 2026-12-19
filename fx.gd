@@ -88,6 +88,11 @@ func _burst(center: Vector3, count: int, speed: float) -> void:
 		_add(Kind.STREAK,center+aim*.18,launch,Vector3(.048,.048,.53),
 			HOT if i%2 else YELLOW,_rng.randf_range(.14,.28),Basis.looking_at(aim))
 
+func collision(point:Vector3) -> void:
+	_burst(point,8+Rendering.level*2,7.)
+	_add(Kind.CLOUD,point,Vector3.UP*.65,Vector3.ONE*.95,HOT,.12)
+	_add(Kind.RING,point,Vector3.ZERO,Vector3.ONE*1.25,ORANGE,.19)
+
 func blast(pos: Vector3) -> void:
 	var center := pos + Vector3.UP
 	var count := 4 + Rendering.level*2

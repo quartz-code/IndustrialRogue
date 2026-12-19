@@ -11,6 +11,12 @@ var peak_bytes:=0
 func _init(world:Run) -> void:
 	field=world
 
+# 13 bits yaw, 2 phase, 8 hull, 1 stun, 7 timer (1/60 s). Same 12 B per bot.
+static func pack_bot(b:Run.Bot) -> int:
+	var yaw:=roundi((wrapf(b.rotation.y,-PI,PI)+PI)*1000.)
+	var timer:=clampi(roundi(b.remaining*60.),0,127)
+	return yaw|(b.phase<<13)|(b.hp<<15)|(int(b.stun>0)<<23)|(timer<<24)
+
 func sync(link) -> void:
 	var state:=int(field.plan!=null)<<3
 	for i in 3:
@@ -24,7 +30,7 @@ func sync(link) -> void:
 		if not bots.has(id):
 			bots[id]=b
 			changes.append_array([id,int(b.heavy),point(b.position)])
-		wave.append_array([id,point(b.position),roundi((b.rotation.y+PI)*1000.)|(b.hp<<16)|(int(b.stun>0)<<24)])
+		wave.append_array([id,point(b.position),pack_bot(b)])
 	for id in bots.keys():
 		if not seen.has(id):
 			changes.append_array([-id,0,0])
@@ -96,9 +102,16 @@ func update(wave:PackedInt32Array,gears:PackedInt32Array) -> void:
 		if not b: continue
 		var data:=wave[i+2]
 		b.set_meta("dest",unpack(wave[i+1]))
-		b.set_meta("yaw",(data&65535)*.001-PI)
-		b.stun=float((data>>24)&1)
-		var hp:=(data>>16)&255
+		var yaw:=(data&8191)*.001-PI
+		var stage:=(data>>13)&3
+		if stage==Run.Bot.Phase.WINDUP and b.phase!=stage:
+			field.warning.emit(b.position,b.heavy)
+		b.phase=stage
+		b.remaining=float((data>>24)&127)/60.
+		b.set_meta("yaw",yaw)
+		if stage!=Run.Bot.Phase.CHASE: b.rotation.y=yaw
+		b.stun=float((data>>23)&1)
+		var hp:=(data>>15)&255
 		if b.hp>hp: b.impact()
 		b.hp=hp
 	for i in range(0,gears.size(),2):
@@ -110,8 +123,9 @@ func animate(dt:float,eye:Vector3) -> void:
 	var w:=1.-exp(-dt*20.)
 	for b:Run.Bot in bots.values():
 		var before:=b.position
-		b.position=before.lerp(b.get_meta("dest",before),w)
-		if field.yard: b.position=Yard.on_ground(b.position)
+		var destination:Vector3=b.get_meta("dest",before)
+		var next:=before.lerp(destination,w if b.phase!=Run.Bot.Phase.STRIKE else 1.)
+		b.position=Yard.fit_bot(before,next) if field.yard else next
 		b.rotation.y=lerp_angle(b.rotation.y,b.get_meta("yaw",b.rotation.y),w)
 		b.replica(dt,b.position.distance_to(before),eye.distance_to(b.position))
 	for g:Node3D in loot.values():

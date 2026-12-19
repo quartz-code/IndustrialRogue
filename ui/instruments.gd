@@ -4,11 +4,21 @@ const Ink = preload("res://ui/ink.gd")
 const Run = preload("res://run.gd")
 var run:Run
 var bearing := Vector2.ZERO
+var hit_direction:=Vector3.ZERO
+var hit_time:=0.
+
+func hit(offset:Vector3) -> void:
+	hit_direction=offset
+	hit_direction.y=0.
+	hit_time=.55
+	queue_redraw()
+
 var pickup := 0.0
 var xp := 0
 
 func update(next:Run,actor:Node3D) -> void:
 	if next!=run:
+		hit_time=0.
 		xp = next.xp
 		pickup = 0
 	run = next
@@ -22,6 +32,9 @@ func update(next:Run,actor:Node3D) -> void:
 	queue_redraw()
 
 func _process(delta:float) -> void:
+	if hit_time>0:
+		hit_time=maxf(0.,hit_time-delta)
+		queue_redraw()
 	if pickup>0:
 		pickup = maxf(0,pickup-delta)
 		queue_redraw()
@@ -71,7 +84,19 @@ func _draw() -> void:
 	g.text(size.x-123,48,"+%d КР."%(run.kills*3 if run.team_credits<0 else run.team_credits),18,g.MILK,90,g.LEFT,g.heavy)
 	ability(g,23,size.y-84,0,run.surge,"Маховик")
 	ability(g,size.x-247,size.y-84,1,run.suction,"Сборщик")
-	if bearing.length_squared()>.01:
+	if hit_time>0 and get_viewport().get_camera_3d():
+		var cam:=get_viewport().get_camera_3d()
+		var relative:=cam.global_basis.inverse()*hit_direction
+		var direction:=Vector2(relative.x,relative.z).normalized()
+		var angle:=direction.angle()
+		var fade:=minf(1.,hit_time*4.)
+		for i in 3:
+			var radius:=size.y*(.17+.025*i)
+			draw_arc(size*.5,radius,angle-.44,angle+.44,22,Color(1.,.18,.06,fade*(1.-.3*i)),9.-i*2,true)
+		draw_set_transform(size*.5+direction*size.y*.235,angle+PI/2)
+		draw_colored_polygon(PackedVector2Array([Vector2(-16,7),Vector2(0,-11),Vector2(16,7)]),Color(1.,.88,.45,fade))
+		draw_set_transform(Vector2.ZERO)
+	elif bearing.length_squared()>.01:
 		var point := size*.5+bearing*Vector2(size.x*.37,size.y*.22)
 		draw_set_transform(point,bearing.angle()+PI/2)
 		g.polygon([-17,9,0,-13,17,9,0,2],g.RED,3)

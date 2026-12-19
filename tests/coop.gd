@@ -215,7 +215,10 @@ func run() -> void:
 		Engine.max_physics_steps_per_frame=32
 	# Drive the surviving car around the perimeter and choose repair or offensive upgrades.
 	var limit:=Time.get_ticks_msec()+120000
-	while battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
+	var reversing_until:=181.
+	var next_probe:=180.
+	var previous:=battle.own.body.position
+	while is_instance_valid(battle) and battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
 		if rank==0:
 			var body:=battle.own.body
 			# Follow a wide arc and predict clearance along three possible steering paths.
@@ -239,7 +242,13 @@ func run() -> void:
 				if score>best:
 					best=score
 					command=1|(4 if turn>0 else (8 if turn<0 else 0))
-			battle.override_keys=command
+			# Recover from a blocked bumper. Steering alone cannot turn a stopped car.
+			if r.seconds<=next_probe and r.offers.is_empty():
+				if previous.distance_to(body.position)<1.5 and r.seconds<reversing_until-1.:
+					reversing_until=r.seconds-.85
+				previous=body.position
+				next_probe=r.seconds-.65
+			battle.override_keys=6 if r.seconds>reversing_until else command
 			if r.threat_range<6. and r.reloads[0]<=0 and r.reloads[1]>0: battle.key_pressed(KEY_Q)
 			if r.threat_range<9. and r.reloads[1]<=0: battle.key_pressed(KEY_F)
 			if r.offers.size()==3:
@@ -252,6 +261,10 @@ func run() -> void:
 		await process_frame
 	Engine.time_scale=1.
 	Engine.physics_ticks_per_second=60
+	if not is_instance_valid(battle):
+		check(false,"session lost during endurance test")
+		await finish()
+		return
 	check(battle.phase==P.RESULTS and battle.summary.win,"victory")
 	if count==2: check(battle.summary.time>=179.99,"180 seconds")
 	var p1=app.game.profile
@@ -279,6 +292,25 @@ func run() -> void:
 		battle.own.drive.reset(battle.own.body)
 	await wait_for(func(): return driver(0).body.position.distance_to(outer)<.5,"outer-sector pose sync")
 	await barrier("outer synced")
+	# The second sortie remains a defeat. Observe one complete host attack first.
+	var origin:=driver(0).body.position
+	var initial:=driver(0).run.hp
+	if rank==0:
+		battle.own.run.attack_delay=3.
+		battle.field.spawn(battle.own.body)
+		var attacker=battle.field.bots.back()
+		attacker.position=preload("res://models/scrapyard.gd").on_ground(outer-Vector3.BACK*6.3)
+	var phases:=0
+	var deadline:=Time.get_ticks_msec()+4000
+	while Time.get_ticks_msec()<deadline and phases!=14:
+		for enemy in (battle.field.bots if rank==0 else battle.replicas.bots.values()):
+			if enemy.position.distance_to(origin)<10. and enemy.phase!=0:
+				phases|=1<<enemy.phase
+				if enemy.phase==1 and enemy.basis.z.z<=.96: check(false,"windup bearing")
+		await process_frame
+	check(phases==14,"remote windup strike recovery")
+	await wait_for(func(): return driver(0).run.hp<initial,"confirmed enemy hit")
+	await barrier("attack replicated")
 	if rank==0:
 		for d:Match.Driver in battle.crew.values(): battle.sim.disable(d)
 	await wait_for(func(): return battle.phase==P.RESULTS,"defeat")
