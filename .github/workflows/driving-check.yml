@@ -1,4 +1,3 @@
-
 name: Build and publish v0.4.2.1
 
 on:
@@ -6,6 +5,10 @@ on:
     branches: [work/v0.4.2.1]
     paths: [.github/workflows/driving-check.yml]
   workflow_dispatch:
+
+concurrency:
+  group: driving-release-v0.4.2.1
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -27,65 +30,7 @@ jobs:
           for suffix in linux.x86_64.zip export_templates.tpz; do
             file="Godot_v4.7.2-stable_$suffix"
             digest=$(awk -v key="$suffix" '$2=="fetch" && $3==key {print substr($4,1,128)}' tools/setup_environment.sh)
-            curl --retry 10 --retry-all-errors --retry-delay 5 --connect-timeout 30 -fLsS "$base/$file" -o "$RUNNER_TEMP/$file"
-            echo "$digest  $RUNNER_TEMP/$file" | sha512sum -c -
-          done
-          unzip -p "$RUNNER_TEMP/"*linux.x86_64.zip Godot_v4.7.2-stable_linux.x86_64 > "$RUNNER_TEMP/godot"
-          chmod +x "$RUNNER_TEMP/godot"
-          echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
-          templates="$HOME/.local/share/godot/export_templates/4.7.2.stable"
-          mkdir -p "$templates"
-          unzip -jq "$RUNNER_TEMP/"*.tpz 'templates/linux_*x86_64' 'templates/windows_*x86_64*.exe' templates/version.txt -d "$templates"
-
-      - name: Export and check both packages
-        run: |
-          "$GODOT" --headless --import
-          tools/build_desktop.sh
-          cd .local-test/desktop.*
-          sha256sum -c SHA256SUMS.txt
-          unzip -q *-Linux-*.zip -d unpacked
-          cd unpacked
-          test -x *-Linux-*/IndustrialRogue.x86_64
-          executable=$(realpath *-Linux-*/IndustrialRogue.x86_64)
-          cd "$GITHUB_WORKSPACE"
-          if ! command -v Xvfb || ! ldconfig -p | grep -q libXtst.so.6; then
-            sudo apt-get update
-            sudo apt-get install -y xvfb libxtst6 libgl1-mesa-dri
-          fi
-          timeout 300 python3 tools/test_linux_export.py "$executable"
-
-      - name: Cooperative regression
-        run: tools/run_coop_tests.sh
-
-name: Build and publish v0.4.2.1
-
-on:
-  push:
-    branches: [work/v0.4.2.1]
-    paths: [.github/workflows/driving-check.yml]
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  package:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Fetch the driving branch and verify the build commit
-        run: |
-          git clone --branch work/v0.4.2.1 https://github.com/quartz-code/IndustrialRogue.git .
-          git checkout --detach 760f047b3adeadcb88c6647aece33b230f9a2fdeeec6fd58bb12b74f47490a11
-
-      - name: Install official Godot and templates with project SHA-512 checks
-        run: |
-          set -eu
-          base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
-          for suffix in linux.x86_64.zip export_templates.tpz; do
-            file="Godot_v4.7.2-stable_$suffix"
-            digest=$(awk -v key="$suffix" '$2=="fetch" && $3==key {print substr($4,1,128)}' tools/setup_environment.sh)
-            curl --retry 10 --retry-all-errors --retry-delay 5 --connect-timeout 30 -fLsS "$base/$file" -o "$RUNNER_TEMP/$file"
+            curl --retry 5 --retry-connrefused --connect-timeout 30 -fLsS "$base/$file" -o "$RUNNER_TEMP/$file"
             echo "$digest  $RUNNER_TEMP/$file" | sha512sum -c -
           done
           unzip -p "$RUNNER_TEMP/"*linux.x86_64.zip Godot_v4.7.2-stable_linux.x86_64 > "$RUNNER_TEMP/godot"
@@ -116,8 +61,7 @@ jobs:
         run: tools/run_coop_tests.sh
 
       - name: Upload game builds
-        if: always()
-        uses: actions/upload-artifact@v4 
+        uses: actions/upload-artifact@v4
         with:
           name: IndustrialRogue-v0.4.2.1
           include-hidden-files: true
@@ -126,28 +70,26 @@ jobs:
             .local-test/desktop.*/*.zip
             .local-test/desktop.*/SHA256SUMS.txt
 
-      - name: Publish v0.4.2.1
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.4.2.1
-          name: IndustrialRogue v0.4.2.1
-          target_commitish: 760f047b3adeadcb88c6647aece33b230f9a2fdeeec6fd58bb12b74f47490a11
-          draft: false
-          prerelease: true
-          fail_on_unmatched_files: true
-          files: |
-            .local-test/desktop.*/*.zip
-            .local-test/desktop.*/SHA256SUMS.txt
-
-        with:
-          name: IndustrialRogue-v0.4.2.1
-          include-hidden-files: true
-          if-no-files-found: error
-          path: |
-            .local-test/desktop.*/*.zip
-            .local-test/desktop.*/SHA256SUMS.txt
+      - name: Check existing release assets
+        id: existing-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v0.4.2.1 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
+            for name in IndustrialRogue-v0.4.2.1-Linux-x86_64.zip IndustrialRogue-v0.4.2.1-Windows-x86_64.zip SHA256SUMS.txt; do
+              grep -Fxq "$name" "$RUNNER_TEMP/release-assets" || { echo "Existing release is missing $name; refusing a partial replacement" >&2; exit 1; }
+            done
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          elif grep -Fqi 'release not found' "$RUNNER_TEMP/release-error"; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            cat "$RUNNER_TEMP/release-error" >&2
+            exit 1
+          fi
 
       - name: Publish v0.4.2.1
+        if: steps.existing-release.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.4.2.1
