@@ -13,6 +13,7 @@ while (($#)); do
       --engineering) scene=engineering_capture; out=.local-test/shots-v032; shift ;;
       --fleet) scene=fleet_capture; out=.local-test/shots-v033; shift ;;
       --customization) scene=customization_capture; out=.local-test/shots-v034; shift ;;
+      --enemy) scene=enemy_capture; out=.local-test/enemy; shift ;;
       --driving) scene=driving_capture; out=.local-test/driving; shift ;;
       --arsenal) scene=arsenal_capture; out=.local-test/shots-v042; shift ;;
       --coop) scene=coop; out=.local-test/shots-v041; shift ;;
@@ -65,9 +66,14 @@ fi
 # Изолированный профиль для каждого запуска. Ничего в user:// игрока не меняется.
 fps=4
 if [[ $scene == driving_capture ]]; then fps=60; fi
-timeout 600 "$godot" --path . --windowed --audio-driver Dummy --fixed-fps "$fps" \
+extra=()
+if [[ $scene == enemy_capture ]]; then fps=60; extra=(--disable-render-loop); fi
+timeout 600 "$godot" "${extra[@]}" --path . --windowed --audio-driver Dummy --fixed-fps "$fps" \
     --script "res://tests/$scene.gd" -- "$out" "$resolution" "$shots" 2>&1 | tee "$out/capture.log"
 if grep -Ei 'ERROR|Invalid (access|assignment)|Resource not found|shader compilation failed' "$out/capture.log"; then exit 1; fi
 grep -q '^CAPTURE OK' "$out/capture.log"
 if [[ $scene == arsenal_capture && -z ${IR_SOLO_ONLY:-} ]]; then IR_ARSENAL=1 "$0" --coop --out "$out"; fi
 if [[ $scene == driving_capture ]]; then IR_DRIVING=1 IR_CAPTURE_SIZE=2 IR_ARSENAL=1 "$0" --coop --out "$out"; fi
+if [[ $scene == enemy_capture ]] && command -v ffmpeg >/dev/null; then
+    ffmpeg -loglevel error -y -framerate 20 -i "$out/clip%03d.jpg" -c:v libx264 -pix_fmt yuv420p -crf 19 -movflags +faststart "$out/enemy.mp4"
+fi
