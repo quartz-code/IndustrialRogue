@@ -40,7 +40,7 @@ func update(dt:float,body:CharacterBody3D,cam:Camera3D,guns) -> void:
 		q.shape=spring
 		q.transform.origin=body.to_global(PIVOT)
 		q.exclude=[body.get_rid()]
-		q.collision_mask=1
+		q.collision_mask=5
 		q.motion=body.basis*frame.z*reach
 		var safe:=reach*body.get_world_3d().direct_space_state.cast_motion(q)[0]
 		# Arena collision walls are lower than the camera. Keep the boom inside their footprint.

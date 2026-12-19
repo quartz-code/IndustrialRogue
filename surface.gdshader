@@ -47,7 +47,21 @@ void fragment(){
 	float rim = smoothstep(.71,.91,glancing)*(1.-smoothstep(8.,24.,dist));
 	float spec = .1;
 	vec3 emission = vec3(0.);
-	if(f==6 || f==7){
+	if(f==11){
+		uv=local.xz;
+		float road=min(abs(uv.x+5.*sin(uv.y*.08)),abs(uv.y+18.-.22*uv.x));
+		float dust=texture(grit,uv*.063).r;
+		float pebble=detail>0 ? texture(grit,uv*.93).r : .5;
+		vec3 soil=mix(vec3(.24,.144,.097),vec3(.39,.268,.170),smoothstep(.20,2.9,height)*.58+dust*.42);
+		vec3 asphalt=mix(vec3(.105,.126,.140),vec3(.197,.174,.160),dust);
+		float edge=smoothstep(3.0,5.8,road+(dust-.5)*.8);
+		float wheel=1.-smoothstep(.16,.47,abs(road-1.42));
+		float fleck=smoothstep(.70,.80,pebble)*.12-smoothstep(.68,.77,1.-pebble)*.14;
+		base=mix(asphalt*(1.-wheel*.25),soil,edge)*(1.+fleck);
+		float paint_dash=step(.49,fract(uv.y*.235))*(1.-smoothstep(.044,.094,abs(uv.x+5.*sin(uv.y*.08))));
+		base=mix(base,vec3(.45,.32,.115),paint_dash*.74*smoothstep(.28,.62,pebble));
+		spec=0.;
+	}else if(f==6 || f==7){
 		// Darken wheel runs and introduce long, wind-streaked dunes between them.
 		float soil = texture(grit,uv*vec2(.016,.039)).r;
 		vec2 bay = grid ? mod(uv,14.)-7. : uv;

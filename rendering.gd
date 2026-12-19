@@ -3,7 +3,7 @@ extends RefCounted
 # One material per palette entry, including every instance of the same enemy.
 const FINISH := {
 	"paint": 1, "metal": 2, "rubber": 3, "glass": 4, "plastic": 5,
-	"concrete": 6, "concrete_grid": 6, "yard": 7, "rock": 8, "display": 9, "indicator": 10
+	"concrete": 6, "concrete_grid": 6, "yard": 7, "rock": 8, "display": 9, "indicator": 10, "scrapyard_ground": 11
 }
 const OUTLINED := ["painted_mesh","rover","module","drone","crawler","cog",
 	"kit0","kit1","kit2","kit3","paint","metal","rubber","glass","plastic"]

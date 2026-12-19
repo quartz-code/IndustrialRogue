@@ -51,12 +51,46 @@ static func setup(art, root: Node3D, mobile := false, mounted:=Parts.BASE, layou
 		art.sign3(pose,Vector3(0,.72,1.87),"ЗЕНИТ",IVORY,.0021)
 	root.set_meta("motion",Vector3.ZERO)
 
+const Yard=preload("res://models/scrapyard.gd")
+# Rounded contact envelope of the stock and Barkhan meshes in vehicle.py.
+# At 12 degree intervals the missed arc height is <4 mm; the pads include that tolerance.
+const TREAD_BANDS := [Vector2(0.,.587),Vector2(.222,.575),Vector2(.277,.521)]
+static var tread_contact:=PackedVector3Array()
+
+static func tyre_height(hub:Vector3,wheel_yaw:float) -> float:
+	if tread_contact.is_empty():
+		for band:Vector2 in TREAD_BANDS:
+			for side:float in ([-1.,1.] if band.x>0 else [1.]):
+				for i in range(-4,5):
+					var angle:=deg_to_rad(float(i)*12.)
+					tread_contact.append(Vector3(band.x*side,-band.y*cos(angle),band.y*sin(angle)))
+	var basis:=Basis(Vector3.UP,wheel_yaw)
+	var lift:=-INF
+	for offset in tread_contact:
+		var sample:=basis*offset
+		lift=maxf(lift,Yard.height(hub.x+sample.x,hub.z+sample.z)-sample.y)
+	return lift+.004
+
+static func underbody_pad(pose:Node3D) -> float:
+	# Bumpers, rails and the center of the chassis, in the tilted visual frame.
+	var lift:=0.
+	for x in [-1.22,0.,1.22]:
+		for z in [-1.94,-1.,0.,1.,1.94]:
+			var p:=pose.to_global(Vector3(x,.26,z))
+			lift=maxf(lift,Yard.height(p.x,p.z)+.045-p.y)
+	return lift
+
 static func animate(root: Node3D, delta: float, speed: float, turn: float) -> void:
 	var state: Vector3 = root.get_meta("motion",Vector3.ZERO)
 	state.x += speed * delta
 	state.y = lerpf(state.y,turn,minf(1,delta*8))
 	var acceleration := clampf((speed-state.z)/maxf(delta,.001),-25,25)
 	state.z = speed
+	var yard:=root.get_parent().has_meta("scrapyard")
+	var front:=Vector2.ZERO
+	var rear:=Vector2.ZERO
+	var left:=Vector2.ZERO
+	var right:=Vector2.ZERO
 	var wheels:Array=root.get_meta("axles")
 	for i in wheels.size():
 		var site:Dictionary=wheels[i]
@@ -65,10 +99,26 @@ static func animate(root: Node3D, delta: float, speed: float, turn: float) -> vo
 		var yaw:float = site.yaw + (state.y*.4 if site.get("steer",false) else 0.0)
 		wheel.basis = Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,-side*state.x/site.pos.y)
 		wheel.position.y = site.pos.y + sin(state.x*3.1+i)*minf(.022,absf(speed)*.0012)
+		if yard:
+			var pad:=tyre_height(wheel.global_position,root.global_rotation.y+yaw)
+			wheel.position.y=pad-root.global_position.y
+			var support:=Vector2(wheel.position.y-float(site.pos.y),1.)
+			if site.pos.z<0: front+=support
+			else: rear+=support
+			if side<0: left+=support
+			else: right+=support
 	var pose := root.get_node("Suspension") as Node3D
-	pose.rotation.z = state.y*speed*.002
-	pose.rotation.x = lerpf(pose.rotation.x,acceleration*.0015,minf(1,delta*6))
-	pose.position.y = sin(state.x*2.7)*minf(.018,absf(speed)*.001)
+	var bed_pitch:=0.
+	var bed_roll:=0.
+	var heave:=0.
+	if yard and front.y>0 and rear.y>0 and left.y>0 and right.y>0:
+		bed_pitch=atan2(front.x/front.y-rear.x/rear.y,2.25)
+		bed_roll=atan2(right.x/right.y-left.x/left.y,2.18)
+		heave=(front.x+rear.x)/(front.y+rear.y)
+	pose.rotation.z = state.y*speed*.002+bed_roll
+	pose.rotation.x = lerpf(pose.rotation.x,bed_pitch+acceleration*.0015,minf(1,delta*9))
+	pose.position.y = heave+sin(state.x*2.7)*minf(.018,absf(speed)*.001)
+	if yard: pose.position.y+=underbody_pad(pose)
 	root.set_meta("motion",state)
 
 static func lamp(parent: Node3D, base: MeshInstance3D, color: Color) -> void:

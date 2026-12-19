@@ -155,7 +155,7 @@ func leave() -> void:
 
 func complete_shift() -> void:
 	# Follow the same circuit regardless of load-dependent speed and steering.
-	var corners:=[Vector3(-25,0,24),Vector3(-25,0,-24),Vector3(25,0,-24),Vector3(25,0,24)]
+	var corners:=[Vector3(0,0,-23),Vector3(25,0,-24),Vector3(25,0,25),Vector3(-24,0,25),Vector3(-25,0,-22)]
 	var waypoint:=0
 	var current := game.run
 	for step in 11000:
@@ -167,11 +167,11 @@ func complete_shift() -> void:
 			if idx<0: idx = current.offers.find(0)
 			if idx<0: idx = current.offers.find(1)
 			game.pick(maxi(idx,0),current.generation)
-		if game.actor.position.distance_to(corners[waypoint])<15:
+		if game.actor.position.distance_to(corners[waypoint])<10:
 			waypoint=(waypoint+1)%corners.size()
 		var local:=game.actor.to_local(corners[waypoint])
 		var steer:=clampf(atan2(-local.x,-local.z)*2.,-1.,1.)
-		game.drive(1.0/60,1,steer,false)
+		game.drive(1.0/60,.77 if absf(steer)>.62 else 1.,steer,false)
 		if current.bots.size()>4:
 			press(KEY_F)
 		if current.safe>0.5 or current.threat_range<3.:

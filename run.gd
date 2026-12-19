@@ -1,5 +1,6 @@
 extends Node3D
 
+const Yard=preload("res://models/scrapyard.gd")
 const Art = preload("res://art.gd")
 const Profile = preload("res://profile.gd")
 const Engineering = preload("res://engineering.gd")
@@ -41,6 +42,7 @@ var spawn_delay := 0.0
 var guns:=preload("res://arsenal.gd").new()
 var attack_delay := 0.0
 var spawned := 0
+var yard:=false
 var plan: Node3D
 var found := false
 
@@ -59,7 +61,7 @@ var extra := 0.0
 var rerolls := 1
 
 func cache_at(id: int, pos: Vector3) -> Node3D:
-	var crate := art.model(self,"kit"+str(id),pos)
+	var crate := art.model(self,"kit"+str(id),Yard.on_ground(pos) if yard else pos)
 	var title := art.sign3(crate,Vector3(0,3.04,0),"ЧЕРТЁЖ" if id==3 else SUPPLIES[id],Art.WHITE,.007)
 	title.outline_size = 16
 	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -129,6 +131,12 @@ func supplies(has_plan:bool, outings:int) -> void:
 		cases.append(cache_at(i,locations[(start+i)%3]))
 
 func _spawn_point(player: Node3D) -> Vector3:
+	if yard:
+		var first:=Yard.portal_for(player.position,spawned)
+		for j in 6:
+			var p:=Yard.portal_for(player.position,spawned+j)
+			if not bots.any(func(other:Bot) -> bool: return p.distance_squared_to(other.position)<4.): return p
+		return first
 	var early := spawned < 10
 	var angle := player.rotation.y + (sin(spawned*5.0)*.71 if early else spawned*2.4)
 	var distance := randf_range(10,12) if early else randf_range(14,22)
@@ -158,6 +166,7 @@ func spawn(player: Node3D, health_scale:=1.) -> void:
 	var tier := int((LENGTH - seconds)/60.0)
 	var health := mini(Upgrades.POWER_CAP,24 + 6*tier) if heavy else 20 + 2*tier
 	add_child(bot)
+	bot.yard=yard
 	bot.setup(art,heavy,roundi(health*health_scale),spawned)
 	bot.set_meta("serial",spawned+1)
 	bot.position = _spawn_point(player)

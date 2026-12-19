@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Yard=preload("res://models/scrapyard.gd")
 const Run=preload("res://run.gd")
 const Handling=preload("res://handling.gd")
 const Spec=preload("res://net/spec.gd")
@@ -53,6 +54,7 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 	hit.shape=shape
 	hit.position.y=shape.height*.5+.02
 	destination=Vector3([-2.,2.,-6.,6.][slot],0,20.-[0.,2.,4.,5.][slot])
+	destination=Yard.on_ground(destination)
 	body.position=destination
 	var art=run.art
 	model.generator.setup(art,body,true,car.mounted,model.mounts,model.hinge,true)
@@ -102,7 +104,7 @@ func move(dt:float, predict:=false) -> void:
 func interpolate(dt:float) -> void:
 	var w:=1.-exp(-dt*18.)
 	gap+=dt
-	body.position=body.position.lerp(destination-Vector3.BACK.rotated(Vector3.UP,yaw)*drive.speed*minf(gap,.09),w)
+	body.position=Yard.on_ground(body.position.lerp(destination-Vector3.BACK.rotated(Vector3.UP,yaw)*drive.speed*minf(gap,.09),w))
 	body.rotation.y=lerp_angle(body.rotation.y,yaw,w)
 
 func show_damage() -> void:
@@ -150,13 +152,14 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 		g.auto=a[j+3]>=8
 	run.guns.hit_time=a[i+40]
 	seq=int(a[i+1])
-	destination=Vector3(a[i+2],0,a[i+3])
+	destination=Yard.on_ground(Vector3(a[i+2],0,a[i+3]))
 	yaw=a[i+4]
 	gap=0.
 	if local:
 		# Compare at estimated delivery time. Preserve unacknowledged steering.
 		var ahead:=Vector3.FORWARD.rotated(Vector3.UP,yaw)*a[i+5]*lag
 		correction=destination+ahead-body.position
+		correction.y=0.
 		angle_error=angle_difference(body.rotation.y,yaw)
 		if correction.length()>4.:
 			body.position=destination

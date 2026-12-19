@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Yard=preload("res://models/scrapyard.gd")
 const EYE := Vector3(0, 1.65, -.48)
 const BRAKE := 38.0
 const BASE := 2.25 # distance between Zenit axles
@@ -52,6 +53,8 @@ func step(delta: float, actor: CharacterBody3D, throttle: float, turn: float, br
 	actor.velocity = (forward * speed + right * side_speed).limit_length(v)
 	var incoming := actor.velocity
 	actor.move_and_slide()
+	if actor.get_parent().has_meta("scrapyard"):
+		actor.position=Yard.on_ground(actor.position)
 	bump = 0.0
 	for index in actor.get_slide_collision_count():
 		var normal := actor.get_slide_collision(index).get_normal()

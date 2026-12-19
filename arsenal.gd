@@ -55,7 +55,7 @@ static func clear_path(i:int,ray:Vector3) -> bool:
 
 static func wall(body:Node3D,a:Vector3,b:Vector3) -> Vector3:
 	if not body.is_inside_tree() or a.is_equal_approx(b): return b
-	var q:=PhysicsRayQueryParameters3D.create(a,b,1)
+	var q:=PhysicsRayQueryParameters3D.create(a,b,5)
 	if body is CollisionObject3D: q.exclude=[body.get_rid()]
 	return body.get_world_3d().direct_space_state.intersect_ray(q).get("position",b)
 

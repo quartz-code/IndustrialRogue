@@ -110,7 +110,7 @@ func build(key:String) -> void:
 	game.cooperative.free()
 	game.cooperative=null
 	game.clear_world()
-	game.hud.menu("ЗАГРУЗКА   /   ПРОМЫШЛЕННЫЙ СЕКТОР")
+	game.hud.menu("ЗАГРУЗКА   /   СВАЛКА 07")
 	game.sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	game.sun.directional_shadow_max_distance=68
 	game.sun.light_color=Color("ffe6be")
@@ -348,6 +348,7 @@ func init_battle() -> void:
 	overlay.battle=self
 	field=Run.new()
 	arena.add_child(field)
+	field.yard=true
 	field.supplies(false,0)
 	replicas=Replicas.new(field)
 	if host:

@@ -1,5 +1,6 @@
 extends Node3D
 
+const Yard=preload("res://models/scrapyard.gd")
 const Art = preload("res://art.gd")
 const Builder = preload("res://models/mesh_builder.gd")
 const EDGE := 43.0
@@ -7,6 +8,7 @@ const IDLE := Color("ffcb51")
 const ALERT := Color("ff4f2d")
 const STOP := Color("81c4b8")
 
+var yard:=false
 var hp: int
 var heavy: bool
 var stun := 0.0
@@ -79,7 +81,11 @@ func push_away(from: Vector3) -> void:
 	away.y = 0
 	if away.is_zero_approx():
 		away = Vector3.FORWARD.rotated(Vector3.UP,_phase)
-	position = (position + away.normalized()*8.0).clampf(-EDGE,EDGE)
+	var next:Vector3=position
+	for i in 8:
+		var point:Vector3=(next + away.normalized()).clampf(-EDGE,EDGE)
+		next=Yard.fit_bot(next,point) if yard else point
+	position=next
 	stun = 2.0
 
 # Project a circular footprint out of the oriented chassis, including corners.
@@ -98,37 +104,47 @@ func separate(car:Node3D) -> bool:
 			offset=Vector2.DOWN if q.y>=0 else Vector2.UP
 			edge.y=2.02*offset.y
 	q=edge+offset.normalized()*radius
-	position=car.position+car.basis*Vector3(q.x,p.y,q.y)
+	var projected:=car.position+car.basis*Vector3(q.x,p.y,q.y)
+	position=Yard.fit_bot(position,projected) if yard else projected
 	return true
 
 func advance(delta: float, target: Vector3, velocity: Vector3, pressure: float, car:Node3D=null) -> bool:
 	var to_target := target-position
+	to_target.y=0.
 	var d := to_target.length()
 	stun = maxf(0,stun-delta)
 	_phase += delta * (3.3 if heavy else 5.2)
 	_born = minf(1.0,_born + delta * 4)
 	var contact := separate(car) if car else d < (2.18 if heavy else 1.75)
 	var aim := to_target
+	var detour:=1.
 	if stun <= 0.0:
 		# Tracked units intercept. Drones break sideways at range and close in head on.
 		aim += velocity * minf(.68 if heavy else .21, maxf(0,d-3)*.07)
+		if yard:
+			var next:=Yard.steer(Vector2(position.x,position.z),Vector2(position.x+aim.x,position.z+aim.z),1. if heavy else -1.)
+			if next.distance_squared_to(Vector2(position.x+aim.x,position.z+aim.z))>.001:
+				detour=clampf(1.-absf(angle_difference(rotation.y,atan2(next.x-position.x,next.y-position.z)))*.32,.22,1.)
+			aim=Vector3(next.x-position.x,0,next.y-position.z)
 		aim = aim.normalized()
-		if not heavy:
+		if not heavy and detour>.96:
 			aim = aim.rotated(Vector3.UP,.49 * sin(_phase*.62)*smoothstep(2.0,7.0,d))
 		if not aim.is_zero_approx():
 			rotation.y = rotate_toward(rotation.y, atan2(aim.x,aim.z),delta * (2.9 if heavy else 7.6))
-	var desired := (3.15 if heavy else 4.65) * (1.0 + pressure*.23)
+	var desired := (3.15 if heavy else 4.65) * (1.0 + pressure*.23)*detour
 	if contact or stun>0:
 		desired = 0
 	_speed = move_toward(_speed,desired,delta * (12 if heavy else 29))
 	var travel := transform.basis.z * _speed + separation
-	position = (position + travel*delta).clampf(-EDGE,EDGE)
+	var candidate:Vector3=(position + travel*delta).clampf(-EDGE,EDGE)
+	position=Yard.fit_bot(position,candidate) if yard else candidate
 	_distance += _speed * delta
 	_animate(delta,d)
 	if car: contact=separate(car) or contact
 	if contact and car and velocity.length_squared()>16.:
 		var side:=car.basis.x
-		position+=side*signf((position-car.position).dot(side)+.0001)*delta*velocity.length()*.75
+		var escape:=position+side*signf((position-car.position).dot(side)+.0001)*delta*velocity.length()*.75
+		position=Yard.fit_bot(position,escape) if yard else escape
 		separate(car)
 	return contact and stun<=0
 
@@ -140,7 +156,8 @@ func _animate(delta: float, d: float) -> void:
 	_body.rotation.x = flash * 1.16
 	_body.rotation.z = .19 if stun>0 else (.025 if heavy else .17)*sin(_phase)
 	_body.position.y = .035*sin(_distance*6.8) if heavy else .145*sin(_phase) - (.27 if stun>0 else 0.0)
-	_body.position.y -= (1.0-_born)**2 * (1.3 if heavy else -2.0)
+	if not yard:
+		_body.position.y -= (1.0-_born)**2 * (1.3 if heavy else -2.0)
 	_optic.material_override = _glow(STOP if stun>0 else (ALERT if d<6 else IDLE))
 	if d>26:
 		return

@@ -1,5 +1,6 @@
 extends RefCounted
 # Reliable membership changes, separate replaceable position batches.
+const Yard=preload("res://models/scrapyard.gd")
 const Run=preload("res://run.gd")
 var bots:Dictionary={}
 var loot:Dictionary={}
@@ -75,6 +76,7 @@ func change(state:int,changes:PackedInt32Array) -> void:
 			continue
 		if store.has(id) or store.size()>=(Run.MAX_DROPS if item else Run.LIMIT): continue
 		var p:=unpack(changes[i+2])
+		if field.yard: p=Yard.on_ground(p)
 		if item:
 			var gear:=field.art.model(field,"cog",p+Vector3.UP*.58)
 			gear.rotation.z=PI/4
@@ -82,6 +84,7 @@ func change(state:int,changes:PackedInt32Array) -> void:
 		else:
 			var b:=Run.Bot.new()
 			field.add_child(b)
+			b.yard=field.yard
 			b.setup(field.art,changes[i+1]==1,20,id-1)
 			b.position=p
 			bots[id]=b
@@ -99,13 +102,16 @@ func update(wave:PackedInt32Array,gears:PackedInt32Array) -> void:
 		if b.hp>hp: b.impact()
 		b.hp=hp
 	for i in range(0,gears.size(),2):
-		if loot.has(gears[i]): loot[gears[i]].set_meta("dest",unpack(gears[i+1])+Vector3.UP*.58)
+		if loot.has(gears[i]):
+			var p:=unpack(gears[i+1])
+			loot[gears[i]].set_meta("dest",Yard.on_ground(p,.58) if field.yard else p+Vector3.UP*.58)
 
 func animate(dt:float,eye:Vector3) -> void:
 	var w:=1.-exp(-dt*20.)
 	for b:Run.Bot in bots.values():
 		var before:=b.position
 		b.position=before.lerp(b.get_meta("dest",before),w)
+		if field.yard: b.position=Yard.on_ground(b.position)
 		b.rotation.y=lerp_angle(b.rotation.y,b.get_meta("yaw",b.rotation.y),w)
 		b.replica(dt,b.position.distance_to(before),eye.distance_to(b.position))
 	for g:Node3D in loot.values():

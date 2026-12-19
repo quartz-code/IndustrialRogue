@@ -530,6 +530,8 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 func launch() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 68
+	sun.light_color=Color("ffe1c1")
+	sun.light_energy=.78
 	world.remove_child(actor)
 	clear_world()
 	world.add_child(actor)
@@ -537,6 +539,7 @@ func launch() -> void:
 	distance=0.
 	run = Run.new()
 	world.add_child(run)
+	run.yard=true
 	run.setup(profile)
 	run.guns.shot.connect(fire_visual.bind(run,true))
 	run.guns.explosion.connect(detonate)
@@ -553,6 +556,7 @@ func launch() -> void:
 	run.hurt.connect(func(_from: Vector3) -> void: handling.shock())
 	run.collected.connect(hud.note)
 	actor.position = Vector3(0,0,20)
+	actor.position.y=preload("res://models/scrapyard.gd").height(0.,20.)
 	actor.rotation = Vector3.ZERO
 	speed = 0
 	handling.reset(actor)

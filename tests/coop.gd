@@ -143,6 +143,9 @@ func run() -> void:
 		sim.field.plan.position=battle.own.body.position
 		sim.loot(.01,sim.active())
 		check(sim.field.found,"scanner plan")
+		# The host waits in place for the client's full card timer before the SOS scenario.
+		# Live players can keep moving here; keep this scripted fixture alive.
+		battle.own.run.safe=25.
 		sim.gain(sim.field.need-sim.field.xp)
 	await wait_for(func(): return battle.own.picking>0 and battle.own.run.offers.size()==3,"private offer")
 	var r:=battle.own.run
@@ -174,6 +177,13 @@ func run() -> void:
 			d.body.position=Vector3(-2+4*(d.slot%2),0,18-5*int(d.slot/2))
 			d.drive.reset(d.body)
 		victim.body.position=Vector3(2,0,18)
+		# Isolate the staged rescue assertions from a cluster left by the preceding wave.
+		var rescue_site:=victim.body.position
+		for bot in battle.field.bots.duplicate():
+			if bot.position.distance_to(rescue_site)>14.: continue
+			battle.field.bots.erase(bot)
+			bot.queue_free()
+		battle.field.spawn_delay=8.
 		battle.sim.disable(victim)
 	await wait_for(func(): return victim.down>0,"disabled")
 	if rank==0:
@@ -196,7 +206,9 @@ func run() -> void:
 		battle.key_pressed(KEY_TAB)
 		check(old!=0 and (count==2 or old!=battle.watching),"spectator")
 	await barrier("spectate")
-	if rank==0 and count==4: battle.field.seconds=2.
+	if rank==0:
+		battle.own.run.safe=0.
+		if count==4: battle.field.seconds=2.
 	if count==2:
 		Engine.time_scale=4.
 		Engine.physics_ticks_per_second=240
@@ -207,13 +219,17 @@ func run() -> void:
 		if rank==0:
 			var body:=battle.own.body
 			# Follow a wide arc and predict clearance along three possible steering paths.
-			var radial:=body.position.normalized()
-			var goal:=radial.rotated(Vector3.UP,-.48)*32.-body.position
+			var radial:=Vector3(body.position.x,0,body.position.z).normalized()
+			var goal:=radial.rotated(Vector3.UP,-.60)*27.-body.position
 			var a:=angle_difference(body.rotation.y,atan2(-goal.x,-goal.z))
 			var best:=-INF
 			var command:=1
 			for turn:int in [0,-1,1]:
 				var score:=-absf(a-turn*.68)
+				for j in range(1,6):
+					var route:=body.to_global(Vector3.FORWARD.rotated(Vector3.UP,turn*.13*j)*3.*j)
+					if not preload("res://models/scrapyard.gd").clear(Vector2(route.x,route.z),2.1):
+						score-=7.0/j
 				for bot in battle.field.bots:
 					var v:=body.to_local(bot.position)
 					if v.z>0 or v.length_squared()>400: continue

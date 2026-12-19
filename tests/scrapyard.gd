@@ -1,0 +1,96 @@
+extends SceneTree
+
+const Yard=preload("res://models/scrapyard.gd")
+const Run=preload("res://run.gd")
+const Game=preload("res://main.gd")
+const Driver=preload("res://net/driver.gd")
+const Art=preload("res://art.gd")
+var failures:=0
+
+func _initialize() -> void:
+	test.call_deferred()
+
+func check(ok:bool,msg:String) -> void:
+	if not ok:
+		failures+=1
+		push_error(msg)
+	else: print("OK: ",msg)
+
+func frame_capture(file:String) -> void:
+	for i in 12: await process_frame
+	await RenderingServer.frame_post_draw
+	var img:=root.get_texture().get_image()
+	check(img!=null and img.save_png(file)==OK,file)
+
+func test() -> void:
+	var game:Game=load("res://main.tscn").instantiate()
+	root.add_child(game)
+	await process_frame
+	game.set_physics_process(false)
+	game.board()
+	game.launch()
+	game.set_physics_process(false)
+	await physics_frame
+	check(game.run.yard and game.world.has_meta("scrapyard"),"solo route enters scrapyard")
+	check(Yard.height(-23,-10)>3.4 and Yard.height(0,-2)<-.5,"ridge and basin")
+	check(Yard.clear(Vector2(0,20),2.) and not Yard.clear(Vector2(-13,-3)),"entry clear, scrap blocks")
+	for item:Vector2 in Yard.PORTALS:
+		check(Yard.clear(item,1.3),"open robot entry %s"%item)
+	var actor:=game.actor
+	actor.position=Yard.on_ground(Vector3(21,0,31))
+	actor.rotation=Vector3.ZERO
+	game.handling.reset(actor)
+	var min_y:=actor.position.y
+	var max_y:=min_y
+	for i in 95:
+		game.drive(1./60.,1.,0.,false)
+		min_y=minf(min_y,actor.position.y)
+		max_y=maxf(max_y,actor.position.y)
+	check(max_y-min_y>.65 and is_equal_approx(actor.position.y,Yard.height(actor.position.x,actor.position.z)),"vehicle follows a driveable rise")
+	actor.position=Yard.on_ground(Vector3(-13,0,11))
+	actor.rotation=Vector3.ZERO
+	game.handling.reset(actor)
+	for i in 105: game.drive(1./60.,1.,0.,false)
+	check(actor.position.z>4. and actor.position.z<9.,"solid scrap stops vehicle")
+	var ray:=PhysicsRayQueryParameters3D.create(Vector3(22,9,-14),Vector3(22,-4,-14),4)
+	var hit:=game.world.get_world_3d().direct_space_state.intersect_ray(ray)
+	check(not hit.is_empty() and absf(hit.position.y-Yard.height(22,-14))<.035,"visible mesh, sight-lines and sampled height agree")
+	game.run.spawn(actor)
+	var spawned:Run.Bot=game.run.bots.back()
+	check(Yard.clear(Vector2(spawned.position.x,spawned.position.z)) and is_equal_approx(spawned.position.y,Yard.height(spawned.position.x,spawned.position.z)),"bot appears on surface in a valid entry")
+	var bot:=Run.Bot.new()
+	game.run.add_child(bot)
+	bot.yard=true
+	bot.setup(game.art,true,30,3)
+	bot.position=Yard.on_ground(Vector3(-13,0,11))
+	bot.rotation.y=PI
+	var target:=Yard.on_ground(Vector3(-13,0,-12))
+	var min_gap:=INF
+	for i in 1100:
+		bot.advance(1./60.,target,Vector3.ZERO,.6)
+		min_gap=minf(min_gap,bot.position.distance_to(target))
+		if not Yard.clear(Vector2(bot.position.x,bot.position.z),.9):
+			check(false,"bot entered scrap footprint")
+			break
+	check(min_gap<4.2,"crawler rounds a central obstruction")
+	bot.queue_free()
+	if "--capture-yard" in OS.get_cmdline_user_args():
+		var out:=OS.get_environment("IR_SHOTS")
+		var cam:=Camera3D.new()
+		game.world.add_child(cam)
+		cam.current=true
+		cam.fov=65.
+		game.hud.hide()
+		cam.position=Vector3(30,46,46)
+		cam.look_at(Vector3(-1,0,-3))
+		await frame_capture(out+"/01-overview.png")
+		actor.position=Yard.on_ground(Vector3(1,0,12))
+		cam.position=actor.position+Vector3(0,4.0,7)
+		cam.look_at(actor.position+Vector3(0,.8,-5))
+		await frame_capture(out+"/02-service-road.png")
+		actor.position=Yard.on_ground(Vector3(22,0,-8))
+		actor.rotation.y=2.24
+		cam.position=actor.position+Vector3(5,3.8,-5)
+		cam.look_at(actor.position+Vector3(-6,0,5))
+		await frame_capture(out+"/03-ridge.png")
+	quit(1 if failures else 0)

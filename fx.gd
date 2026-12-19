@@ -127,9 +127,12 @@ func ability(id: int, pos: Vector3, local:=true) -> void:
 			_add(Kind.CLOUD,pos+dir*1.82+Vector3.UP*.27,dir*17,
 				Vector3(1.94,.97,1.94),Color("d8af7da3"),.51)
 
+const Yard=preload("res://models/scrapyard.gd")
+
 func _wheels(delta: float, actor: Node3D, speed: float) -> void:
 	var axle := actor.global_position + actor.global_basis.z*1.1
-	axle.y = .036
+	var yard:=actor.get_parent().has_meta("scrapyard")
+	axle.y = Yard.height(axle.x,axle.z)+.036 if yard else .036
 	var right := actor.global_basis.x
 	if _direction.is_zero_approx() or _last_axle.distance_to(axle)>2.0:
 		_last_axle = axle
@@ -138,6 +141,9 @@ func _wheels(delta: float, actor: Node3D, speed: float) -> void:
 		for side: int in [-1,1]:
 			var a := _last_axle + _direction*(side*1.09)
 			var b := axle + right*(side*1.09)
+			if yard:
+				a=Yard.on_ground(a,.036)
+				b=Yard.on_ground(b,.036)
 			if a.distance_squared_to(b)>.0001:
 				_add(Kind.TRACK,(a+b)*.5,Vector3.ZERO,Vector3(.387,.002,b.distance_to(a)+.045),
 					Color("371f154e"),2.4,Basis.looking_at(b-a))
@@ -148,6 +154,7 @@ func _wheels(delta: float, actor: Node3D, speed: float) -> void:
 		_dust_time = .132 - Rendering.level*.031
 		for side: int in [-1,1]:
 			var start := axle+right*(1.09*side)
+			if yard: start=Yard.on_ground(start,.038)
 			var drift := actor.global_basis.z*speed*.185+Vector3.UP*.86+right*side*.769
 			_add(Kind.CLOUD,start,drift,Vector3.ONE*_rng.randf_range(.86,1.44),Color("eac28c6b"),.64)
 
