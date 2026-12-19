@@ -44,9 +44,10 @@ func update(dt:float,body:CharacterBody3D,cam:Camera3D,guns) -> void:
 		q.motion=body.basis*frame.z*reach
 		var safe:=reach*body.get_world_3d().direct_space_state.cast_motion(q)[0]
 		# Arena collision walls are lower than the camera. Keep the boom inside their footprint.
+		var edge:=preload("res://models/scrapyard.gd").WALL-1.2 if body.get_parent().has_meta("scrapyard") else 43.8
 		for axis in [0,2]:
 			var step:float=q.motion[axis]/reach
-			if absf(step)>.001: safe=minf(safe,maxf(0.,(43.8*signf(step)-body.position[axis])/step))
+			if absf(step)>.001: safe=minf(safe,maxf(0.,(edge*signf(step)-body.position[axis])/step))
 		boom=minf(safe,lerpf(boom,reach,1.-exp(-dt*8.)))
 		if boom>2.9:
 			guns.boom=boom

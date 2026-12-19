@@ -124,12 +124,12 @@ func run() -> void:
 	for i in 45:
 		game.run.spawn(game.actor)
 	check(game.run.bots.size()==40,"robot limit")
-	game.actor.position=Vector3(0,0,-43)
+	game.actor.position=Vector3(0,0,-61)
 	await physics_frame
 	for i in 50:
 		game.drive(1.0/60,1,0,false)
 	print("wall ",game.actor.position)
-	check(game.actor.position.z > -44 and game.actor.position.z < -43,"arena collision")
+	check(game.actor.position.z > -62 and game.actor.position.z < -61,"arena collision")
 	game.drive(1.0,0,0,true)
 	check(game.speed==0,"braking")
 	var bad := FileAccess.open(path,FileAccess.WRITE)

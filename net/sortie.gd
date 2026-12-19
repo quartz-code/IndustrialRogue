@@ -15,6 +15,7 @@ var loaded:Dictionary={}
 var crew:Dictionary={}
 var own:Driver
 var countdown:=0.
+const Yard=preload("res://models/scrapyard.gd")
 var arena:Node3D
 var tick:=0
 var input_seq:=0
@@ -286,7 +287,7 @@ func visuals(dt:float) -> void:
 	if watching:
 		if not crew[watching].active(): watch_next()
 		var target:Node3D=crew[watching].body
-		game.camera.position=(target.position+target.basis.z*6.).clampf(-43.,43.)+Vector3.UP*4.
+		game.camera.position=(target.position+target.basis.z*6.).clampf(-Yard.EDGE,Yard.EDGE)+Vector3.UP*4.
 		game.camera.look_at(target.position+Vector3.UP*.9-target.basis.z*3.)
 	else:
 		own.drive.view(dt,game.camera,game.prefs.values.shake)
@@ -311,7 +312,7 @@ func frame(key:String,f:PackedFloat32Array) -> void:
 		if not is_finite(v) or absf(v)>1000000.: return
 	if f[1]<0 or f[1]>180 or f[3]<1 or f[4]<1: return
 	for i in range(6,f.size(),Driver.STRIDE):
-		if f[i+11]<0 or f[i+11]>4 or f[i+8]<1 or absf(f[i+2])>48 or absf(f[i+3])>48: return
+		if f[i+11]<0 or f[i+11]>4 or f[i+8]<1 or absf(f[i+2])>Yard.LIMIT or absf(f[i+3])>Yard.LIMIT: return
 	last_frame=int(f[0])
 	snapshot_count+=1
 	var lag:=clampf(s.peer.get_peer(1).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)*.0005,0,.12)

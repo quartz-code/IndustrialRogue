@@ -73,6 +73,15 @@ func test() -> void:
 			check(false,"bot entered scrap footprint")
 			break
 	check(min_gap<4.2,"crawler rounds a central obstruction")
+	var replicas:=preload("res://net/replicas.gd")
+	for sample:Vector3 in [Vector3(-59.127,0,58.991),Vector3(57.34,0,-59.27)]:
+		check(replicas.unpack(replicas.point(sample)).distance_to(sample)<.009,"network coordinates beyond the old perimeter")
+	check(Yard.height(48,-4)>5.4 and Yard.height(-47,0)<-2.1,"ridge and settling basin are distinct routes")
+	actor.position=Yard.on_ground(Vector3(0,0,-26))
+	actor.rotation=Vector3.ZERO
+	game.handling.reset(actor)
+	for i in 156: game.drive(1./60.,1.,0.,false)
+	check(actor.position.z< -54. and actor.position.z> -62.,"drive through loader into the rail yard")
 	bot.queue_free()
 	if "--capture-yard" in OS.get_cmdline_user_args():
 		var out:=OS.get_environment("IR_SHOTS")

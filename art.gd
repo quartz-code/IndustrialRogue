@@ -200,7 +200,7 @@ func sky(env: Environment) -> void:
 
 func arena(root: Node3D) -> void:
 	root.set_meta("scrapyard",true)
-	scenery(root)
+	model(root,"quarry").scale=Vector3(1.43,1.,1.43)
 	preload("res://models/scrapyard.gd").build(self,root)
 
 func robot(root: Node3D, heavy: bool) -> void:

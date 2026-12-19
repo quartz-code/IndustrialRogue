@@ -82,8 +82,9 @@ func push_away(from: Vector3) -> void:
 	if away.is_zero_approx():
 		away = Vector3.FORWARD.rotated(Vector3.UP,_phase)
 	var next:Vector3=position
+	var bound:=Yard.EDGE if yard else EDGE
 	for i in 8:
-		var point:Vector3=(next + away.normalized()).clampf(-EDGE,EDGE)
+		var point:Vector3=(next + away.normalized()).clampf(-bound,bound)
 		next=Yard.fit_bot(next,point) if yard else point
 	position=next
 	stun = 2.0
@@ -136,7 +137,8 @@ func advance(delta: float, target: Vector3, velocity: Vector3, pressure: float, 
 		desired = 0
 	_speed = move_toward(_speed,desired,delta * (12 if heavy else 29))
 	var travel := transform.basis.z * _speed + separation
-	var candidate:Vector3=(position + travel*delta).clampf(-EDGE,EDGE)
+	var bound:=Yard.EDGE if yard else EDGE
+	var candidate:Vector3=(position + travel*delta).clampf(-bound,bound)
 	position=Yard.fit_bot(position,candidate) if yard else candidate
 	_distance += _speed * delta
 	_animate(delta,d)

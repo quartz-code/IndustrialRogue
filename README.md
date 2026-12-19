@@ -1,5 +1,7 @@
 # IndustrialRogue · Зенит
 
+**Тестовая «Свалка 07» v0.4.2.4:** [Linux и Windows](https://github.com/quartz-code/IndustrialRogue/releases/tag/v0.4.2.4) · [видео и обзор карты](docs/gameplay/v0.4.2.4). Для кооператива у всех нужна одна версия.
+
 **Тестовая альфа v0.4.2.1 · Windows и Linux x86-64**
 [Скачать игру на GitHub Releases](https://github.com/quartz-code/IndustrialRogue/releases/tag/v0.4.2.1) · [Как играть с друзьями](MULTIPLAYER.md) · [Что изменилось](CHANGELOG.md)
 

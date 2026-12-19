@@ -100,14 +100,14 @@ func handling(game: Game) -> void:
 	var all_walls := true
 	for i in 4:
 		body.rotation.y = i*PI/2
-		body.position = -body.basis.z*37
+		body.position = -body.basis.z*55
 		controller.reset(body)
 		var impact := false
 		for j in 100:
 			controller.step(DT,body,1,0,false,22)
 			impact = impact or controller.bump>3
 		var distance := body.position.length()
-		all_walls = all_walls and impact and distance>42 and distance<44
+		all_walls = all_walls and impact and distance>60 and distance<62
 		for j in 50:
 			controller.step(DT,body,-1,0,false,22)
 		all_walls = all_walls and body.position.length()<distance-2

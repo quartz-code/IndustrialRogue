@@ -19,7 +19,7 @@ func exercise() -> void:
 	if OS.get_environment("IR_PACK_TEST")!="1" or FileAccess.file_exists("user://profile.save"):
 		quit(1)
 		return
-	check(ProjectSettings.get_setting("application/config/version")=="0.4.2.3","version")
+	check(ProjectSettings.get_setting("application/config/version")=="0.4.2.4","version")
 	for model in ["hornet","hammer","blizzard","hail","mk1","ring","dock"]:
 		check(load("res://assets/models/"+model+".res") is ArrayMesh,model)
 	for path in ["surface","sky","assets/shaders/fit","assets/shaders/cabin","assets/shaders/ink"]:

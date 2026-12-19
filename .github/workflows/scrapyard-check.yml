@@ -1,12 +1,13 @@
-name: Build and publish v0.4.2.3
+name: Build and publish v0.4.2.4
 
 on:
   push:
     branches: [work/scrapyard-v0.4.2.3]
+    paths-ignore: ["docs/gameplay/**"]
   workflow_dispatch:
 
 concurrency:
-  group: scrapyard-release-v0.4.2.3
+  group: scrapyard-release-v0.4.2.4
   cancel-in-progress: false
 
 permissions:
@@ -66,7 +67,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: IndustrialRogue-v0.4.2.3
+          name: IndustrialRogue-v0.4.2.4
           retention-days: 3
           include-hidden-files: true
           if-no-files-found: error
@@ -80,8 +81,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v0.4.2.3 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
-            for name in IndustrialRogue-v0.4.2.3-Linux-x86_64.zip IndustrialRogue-v0.4.2.3-Windows-x86_64.zip SHA256SUMS.txt; do
+          if gh release view v0.4.2.4 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
+            for name in IndustrialRogue-v0.4.2.4-Linux-x86_64.zip IndustrialRogue-v0.4.2.4-Windows-x86_64.zip SHA256SUMS.txt; do
               grep -Fxq "$name" "$RUNNER_TEMP/release-assets" || { echo "Existing release is missing $name; refusing a partial replacement" >&2; exit 1; }
             done
             echo 'publish=false' >> "$GITHUB_OUTPUT"
@@ -92,18 +93,20 @@ jobs:
             exit 1
           fi
 
-      - name: Publish v0.4.2.3
+      - name: Publish v0.4.2.4
         if: steps.existing-release.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.2.3
-          name: IndustrialRogue v0.4.2.3 · Свалка 07
+          tag_name: v0.4.2.4
+          name: IndustrialRogue v0.4.2.4 · Свалка 07
           body: |
-            Отдельная тестовая сборка ветки work/scrapyard-v0.4.2.3. Стабильная ветка не менялась.
+            Тестовая сборка расширенной «Свалки 07». Стабильная ветка и старые релизы не менялись.
 
-            Свалка с проезжаемыми холмами, завалами, краном и боковыми проездами. Роботы выходят из проездов. В этой версии исправлен контакт шин со склоном, кузов опирается на четыре колеса.
+            Площадка выросла с 90 × 90 до 126 × 126 м. Добавлены рельсовый двор с проездом под перегрузчиком, восточный гребень и западный отстойник. У хоста и гостей координаты работают за прежней границей.
 
-            Распакуйте ZIP целиком и запустите IndustrialRogue.exe (Windows) или IndustrialRogue.x86_64 (Linux). Для кооператива у всех должна быть v0.4.2.3. См. PLAY.txt в архиве.
+            [Видео геймплея и общий план](https://github.com/quartz-code/IndustrialRogue/tree/${{ github.sha }}/docs/gameplay/v0.4.2.4).
+
+            Распакуйте ZIP целиком и запустите IndustrialRogue.exe (Windows) или IndustrialRogue.x86_64 (Linux). Для кооператива у всех должна быть v0.4.2.4. См. PLAY.txt в архиве.
           target_commitish: ${{ github.sha }}
           draft: false
           prerelease: true

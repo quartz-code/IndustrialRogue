@@ -50,9 +50,9 @@ func sync(link) -> void:
 		link.send("positions",[link.uid,wave,gears])
 
 static func point(p:Vector3) -> int:
-	return (roundi((p.x+50.)*100)<<16)|roundi((p.z+50.)*100)
+	return (roundi((clampf(p.x,-Yard.WALL,Yard.WALL)+Yard.LIMIT)*100)<<16)|roundi((clampf(p.z,-Yard.WALL,Yard.WALL)+Yard.LIMIT)*100)
 static func unpack(v:int) -> Vector3:
-	return Vector3(clampf((v>>16)*.01-50.,-45.,45.),0,clampf((v&65535)*.01-50.,-45.,45.))
+	return Vector3(clampf((v>>16)*.01-Yard.LIMIT,-Yard.WALL,Yard.WALL),0,clampf((v&65535)*.01-Yard.LIMIT,-Yard.WALL,Yard.WALL))
 
 func change(state:int,changes:PackedInt32Array) -> void:
 	if state<0 or state>15 or changes.size()%3 or changes.size()>312: return

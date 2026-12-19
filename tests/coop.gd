@@ -273,6 +273,12 @@ func run() -> void:
 	check(not app.game.run and battle.crew.is_empty() and not net.members[net.local_id].ready,"clean")
 	await barrier("back")
 	await again("second")
+	var outer:=preload("res://models/scrapyard.gd").on_ground(Vector3(48.5,0,-51.5))
+	if rank==0:
+		battle.own.body.position=outer
+		battle.own.drive.reset(battle.own.body)
+	await wait_for(func(): return driver(0).body.position.distance_to(outer)<.5,"outer-sector pose sync")
+	await barrier("outer synced")
 	if rank==0:
 		for d:Match.Driver in battle.crew.values(): battle.sim.disable(d)
 	await wait_for(func(): return battle.phase==P.RESULTS,"defeat")

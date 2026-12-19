@@ -62,9 +62,9 @@ func exercise() -> void:
 		g.weapon_key(KEY_V)
 		var saved:=preload("res://driving_view.gd").new()
 		check(saved.outside==g.view.outside and saved.distance==9.,"local preferences")
-	g.actor.position.z=43.
+	g.actor.position.z=61.
 	g.drive(.016,0,0,false)
-	check(g.camera.global_position.z<44.,"camera wall")
+	check(g.camera.global_position.z<62.,"camera wall")
 	g.sound.garage()
 	g.queue_free()
 	await create_timer(.4).timeout

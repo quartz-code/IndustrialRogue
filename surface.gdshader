@@ -49,7 +49,12 @@ void fragment(){
 	vec3 emission = vec3(0.);
 	if(f==11){
 		uv=local.xz;
-		float road=min(abs(uv.x+5.*sin(uv.y*.08)),abs(uv.y+18.-.22*uv.x));
+		float core=min(abs(uv.x+5.*sin(uv.y*.08)),abs(uv.y+18.-.22*uv.x));
+		float north=length(vec2(uv.x,max(0.,abs(uv.y+43.)-18.)));
+		float ridge=length(vec2(uv.x-45.-2.8*cos((uv.y+4.)*.093),max(0.,abs(uv.y)-42.)));
+		float basin=length(vec2(uv.x+45.-4.0*sin(uv.y*.105),max(0.,abs(uv.y)-32.)));
+		float bypass=length(vec2(uv.y-38.+.09*uv.x,max(0.,abs(uv.x)-49.)));
+		float road=min(min(core,north),min(min(ridge,basin),bypass));
 		float dust=texture(grit,uv*.063).r;
 		float pebble=detail>0 ? texture(grit,uv*.93).r : .5;
 		vec3 soil=mix(vec3(.24,.144,.097),vec3(.39,.268,.170),smoothstep(.20,2.9,height)*.58+dust*.42);
