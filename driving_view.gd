@@ -3,6 +3,7 @@ extends RefCounted
 const PATH:="user://driving.cfg"
 const PIVOT:=Vector3(0,3.38,0)
 var impact:=0.
+var recoil:=0.
 var outside:=true
 var distance:=7.5
 var boom:=7.5
@@ -33,6 +34,7 @@ func toggle(guns) -> void:
 
 func update(dt:float,body:CharacterBody3D,cam:Camera3D,guns,shake:=0.) -> void:
 	impact=maxf(0.,impact-dt)
+	recoil*=exp(-dt*17.)
 	var dash:=cam.get_node("InstrumentBinnacle") as Node3D
 	var frame:=Basis.from_euler(Vector3(guns.look.y,guns.look.x,0))
 	guns.boom=0.
@@ -58,9 +60,12 @@ func update(dt:float,body:CharacterBody3D,cam:Camera3D,guns,shake:=0.) -> void:
 	dash.visible=not external
 	if external:
 		cam.transform=Transform3D(frame,PIVOT+frame.z*boom)
+		cam.rotate_object_local(Vector3.RIGHT,recoil*.067*shake)
 		if impact>0:
 			cam.rotate_object_local(Vector3.FORWARD,impact*.12*sin(impact*63.)*shake)
 	else:
+		cam.position+=frame.z*recoil*.35*shake
+		cam.rotate_object_local(Vector3.RIGHT,recoil*.08*shake)
 		var rest:=cam.basis
 		cam.basis=frame*rest
 		dash.basis=cam.basis.inverse()*rest

@@ -112,7 +112,9 @@ func update(wave:PackedInt32Array,gears:PackedInt32Array) -> void:
 		if stage!=Run.Bot.Phase.CHASE: b.rotation.y=yaw
 		b.stun=float((data>>23)&1)
 		var hp:=(data>>15)&255
-		if b.hp>hp: b.impact()
+		if b.hp>hp:
+			b.impact()
+			field.spark.emit(b.position)
 		b.hp=hp
 	for i in range(0,gears.size(),2):
 		if loot.has(gears[i]):

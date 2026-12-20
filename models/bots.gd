@@ -73,8 +73,8 @@ static func _rollers() -> ArrayMesh:
 	return b.bake()
 
 func impact() -> void:
-	flash = .105
-	_body.material_overlay = _glow(Color("fff3bb7a"))
+	flash = .14
+	_body.material_overlay = _glow(Color("fff3bbbc"))
 
 func push_away(from: Vector3) -> void:
 	var away := position - from
@@ -270,7 +270,8 @@ func _animate(delta: float, d: float) -> void:
 		flash = maxf(0,flash-delta)
 		if flash==0:
 			_body.material_overlay = null
-	_body.rotation.x = flash * 1.16
+	var flinch:=flash/.14
+	_body.rotation.x = flinch*(.135 if heavy else .24)*cos((1.-flinch)*5.)
 	_body.rotation.z = .19 if stun>0 else (.025 if heavy else .17)*sin(_phase)
 	_body.position.y = .035*sin(_distance*6.8) if heavy else .145*sin(_phase) - (.27 if stun>0 else 0.0)
 	if not yard:
@@ -299,6 +300,7 @@ func _animate(delta: float, d: float) -> void:
 		_body.position.z=-.2*recoil
 		_optic.material_override=_glow(STOP)
 	else: _body.position.z=0.
+	_body.position.z-=flinch*flinch*(.09 if heavy else .19)
 	if d>26:
 		return
 	if heavy:

@@ -172,6 +172,21 @@ func battle() -> void:
 	before=a.damage
 	for i in 8: a.step(.016,r,body)
 	check(a.damage-before>120 and a.stations[0].delay<.28,"card scaling")
+	a.configure({roof=19})
+	a.stations[0].yaw=.24
+	before=a.shots
+	a.trigger=1
+	a.step(.016,r,body)
+	check(a.shots==before and a.stations[0].status==2,"no shot before alignment")
+	a.trigger=0
+	for i in 30: a.step(.016,r,body)
+	check(a.shots==before+1,"tap survives short manual traverse once")
+	a.stations[0].yaw=1.
+	a.trigger=1
+	a.step(.016,r,body)
+	a.trigger=0
+	for i in 30: a.step(.016,r,body)
+	check(a.shots==before+1,"expired tap cannot fire later")
 	r.free()
 	body.free()
 

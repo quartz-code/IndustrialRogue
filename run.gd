@@ -11,6 +11,7 @@ const Bot = preload("res://models/bots.gd")
 const Upgrades = preload("res://upgrades.gd")
 const MAX_DROPS := 64
 
+signal spark(pos:Vector3)
 signal struck(origin: Vector3, target: Vector3)
 signal destroyed(pos: Vector3)
 signal warning(pos:Vector3,crawler:bool)
@@ -196,6 +197,7 @@ func strike(bot: Bot, origin: Vector3,amount:=-1) -> void:
 	if bot.hp<=0: return
 	if amount<0: attack_delay = cooldown*(.5 if surge>0 else 1.0)
 	bot.hp -= power if amount<0 else amount
+	if bot.flash<.09: spark.emit(bot.position)
 	bot.impact()
 	if amount<0: struck.emit(origin,bot.position)
 	if bot.hp<=0:

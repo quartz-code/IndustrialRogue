@@ -8,6 +8,9 @@ var rockets:Array[Dictionary]=[]
 var boom:=0.
 var look:=Vector2.ZERO
 var trigger:=0
+var taps:=0
+const STROKE:=[.055,.165,.112,.085]
+const RECOVERY:=[.095,.235,.17,.19]
 var selected:=0
 var servo_delay:=0.
 var prior_power:=true
@@ -24,13 +27,14 @@ func configure(config:Dictionary,modes:=0) -> void:
 		var code:int=config.get(Parts.GUNS[i],-1)
 		var chip:bool=config.get(Parts.CONTROLS[i],-1)==22
 		var active:=code==18 or (chip and bool(modes&(1<<i)))
-		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,flash=0.})
+		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,flash=0.,request=0.,pressed=false})
 		if code>=0 and stations[selected].code<0: selected=i
 
 func toggle(slot:int) -> bool:
 	if slot<0 or slot>=3 or not stations[slot].chip: return false
 	var g:=stations[slot]
 	g.auto=not g.auto
+	g.request=0.
 	g.target=null
 	g.scan=0.
 	return true
@@ -128,6 +132,11 @@ func step(dt:float,r,body:Node3D) -> void:
 	for i in stations.size():
 		var g:=stations[i]
 		if g.code<0: continue
+		var pressed:=bool(trigger & (1 if i==0 else 2))
+		# A brief click can finish traversing, but never queues a second round.
+		g.request=maxf(0.,g.request-dt)
+		if pressed and not g.pressed and not g.auto and g.delay<=.09: g.request=.095
+		g.pressed=pressed
 		g.delay=maxf(0.,g.delay-dt)
 		var spec:=Parts.spec(g.code)
 		var pivot:Vector3=body.to_global(Parts.MOUNTS[40+i].pos+Vector3.UP*.225)
@@ -161,8 +170,9 @@ func step(dt:float,r,body:Node3D) -> void:
 			continue
 		var yaw:=atan2(-v.x,-v.z)
 		var pitch:=asin(v.normalized().y)
-		g.yaw=rotate_toward(g.yaw,yaw,dt*spec.slew)
-		g.pitch=move_toward(g.pitch,pitch,dt*spec.slew)
+		var travel:float=dt*spec.slew*(1. if g.auto else 1.65)
+		g.yaw=rotate_toward(g.yaw,yaw,travel)
+		g.pitch=move_toward(g.pitch,pitch,travel)
 		if absf(angle_difference(g.yaw,yaw))>.018 or absf(g.pitch-pitch)>.018:
 			g.status=2
 			continue
@@ -179,9 +189,10 @@ func step(dt:float,r,body:Node3D) -> void:
 		if spec.energy>0 and (r.systems.depleted or r.systems.energy<spec.energy):
 			g.status=3
 			continue
-		if g.delay>0 or r.attack_delay>0 or (not g.auto and not (trigger & (1 if i==0 else 2))): continue
+		if g.delay>0 or r.attack_delay>0 or (not g.auto and not pressed and g.request<=0): continue
 		if not r.systems.weapon_load(spec.energy,spec.thermal): continue
 		g.delay=spec.period*r.cooldown/.64*(.5 if r.surge>0 else 1.)*(1.5 if r.systems.phase>=3 else 1.)
+		g.request=0.
 		g.cycle+=1
 		shots+=1
 		var power:=maxi(1,roundi(spec.damage*r.power*.1))
@@ -218,7 +229,7 @@ func pose(body:Node3D,dt:float) -> void:
 		var frame:=Basis.from_euler(Vector3(g.pitch,g.yaw,0))
 		var ring:=node.get_node("Ring") as Node3D
 		node.basis=frame
-		node.position=Parts.MOUNTS[40+i].pos+pivot-frame*pivot+frame.z*g.flash*.55
+		node.position=Parts.MOUNTS[40+i].pos+pivot-frame*pivot+frame.z*STROKE[g.code-18]*pow(g.flash/RECOVERY[g.code-18],2.)
 		ring.transform=node.transform.affine_inverse()*Transform3D(Basis(Vector3.UP,g.yaw),Parts.MOUNTS[40+i].pos)
 		if g.chip:
 			var chip:=body.get_node_or_null("Suspension/"+Parts.CONTROLS[i]) as Node3D

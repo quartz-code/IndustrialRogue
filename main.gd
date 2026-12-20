@@ -237,6 +237,9 @@ func resume(next: Mode) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if mode==Mode.DRIVE or (mode==Mode.FIGHT and run and run.hp>0 and (not session or session.sortie.own.picking<=0)):
 		var aim:Variant=gate_view if mode==Mode.DRIVE else run.guns
+		if mode==Mode.FIGHT and event is InputEventMouseButton and event.pressed:
+			if event.button_index==MOUSE_BUTTON_LEFT: aim.taps|=1
+			if event.button_index==MOUSE_BUTTON_RIGHT: aim.taps|=2
 		if event is InputEventMouseMotion:
 			var v:Vector2=aim.look-event.relative*.0025*prefs.values.sensitivity
 			aim.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
@@ -551,6 +554,7 @@ func launch() -> void:
 	run.struck.connect(func(_origin: Vector3,pos: Vector3) -> void: sound.at("pulse",pos,-20))
 	run.experienced.connect(func() -> void: sound.cue("xp",-22))
 	run.warning.connect(enemy_warning)
+	run.spark.connect(weapon_hit)
 	run.hurt.connect(enemy_hit)
 	run.destroyed.connect(fx.blast)
 	run.struck.connect(fx.strike)
@@ -692,7 +696,9 @@ func open_fleet() -> void:
 	view.open(self)
 
 func buttons() -> int:
-	return int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))+2*int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+	var taps:=run.guns.taps
+	run.guns.taps=0
+	return taps | int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) | (int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))<<1)
 
 func weapon_audio(dt:float) -> void:
 	var guns:=run.guns
@@ -725,17 +731,15 @@ func weapon_key(key:int) -> bool:
 func fire_visual(i:int,a:Vector3,b:Vector3,r:Run,local:bool) -> void:
 	var g:=r.guns.stations[i]
 	if g.code<0: return
-	g.flash=.145 if g.code==19 else .053
-	sound.at(Parts.spec(g.code).mesh,a-Vector3.UP*.8,-18)
-	if local and g.code in [19,21]:
-		if session: session.sortie.own.drive.shock()
-		else: handling.shock()
-	fx._burst(a,4,2.)
-	if g.code==21: fx.launch_rocket(a,b)
+	var kind:int=g.code-18
+	g.flash=r.guns.RECOVERY[kind]
+	var clip:String=Parts.spec(g.code).mesh
+	if local:
+		sound.cue(clip,[-13.,-8.,-11.,-10.][kind],"SFX")
+		view.recoil=maxf(view.recoil,r.guns.STROKE[kind])
 	else:
-		fx.strike(a-Vector3.UP,b-Vector3.UP)
-		if g.code==20:
-			for n in 4: fx.strike(a-Vector3.UP,b-Vector3.UP+Vector3(randf_range(-1,1),randf_range(-1,1),0))
+		sound.at(clip,a-Vector3.UP*.8,-14.)
+	fx.gunfire(a,b,kind)
 
 func detonate(p:Vector3) -> void:
 	for m in fx.flames.duplicate():
@@ -743,3 +747,7 @@ func detonate(p:Vector3) -> void:
 	fx.blast(p-Vector3.UP)
 	fx._burst(p,18,8.)
 	sound.at("detonate",p)
+
+func weapon_hit(pos:Vector3) -> void:
+	fx._burst(pos+Vector3.UP*.95,8,7.)
+	sound.at("latch",pos,-20)

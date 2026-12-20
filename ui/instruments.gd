@@ -150,9 +150,11 @@ func weapons(g:Ink) -> void:
 		var c:=size*.5
 		var col:=g.RED if gun.status in [1,3,4,6] else (g.GOLD if gun.status==2 or gun.delay>0 else g.CYAN)
 		draw_circle(c,2.4,g.MILK)
-		var r:float=9.+spec.spread*108.
+		var r:float=9.+spec.spread*108.+gun.flash*40.
 		for j in 4:
 			draw_arc(c,r,j*PI*.5-.28,j*PI*.5+.28,7,col,2,true)
 			if a.hit_time>0:
 				var axis:=Vector2.ONE.rotated(j*PI*.5)
-				draw_line(c+axis*4,c+axis*9,g.MILK,2)
+				var gap:float=4.+a.hit_time*23.
+				draw_line(c+axis*gap,c+axis*(gap+6.),g.INK,4)
+				draw_line(c+axis*gap,c+axis*(gap+6.),g.MILK,2)

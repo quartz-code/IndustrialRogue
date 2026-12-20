@@ -7,7 +7,7 @@ const HOT := Color("fff3c1")
 const ORANGE := Color("f46529")
 const SHIELD := Color("66dacc")
 enum Kind { STREAK, CLOUD, SHARD, TRACK, RING, TRACE }
-const BUDGET := [96,72,48,184,5,8]
+const BUDGET := [96,72,48,184,5,32]
 
 class Particle:
 	var kind: int
@@ -108,6 +108,31 @@ func blast(pos: Vector3) -> void:
 			Vector3.UP*1.4,Vector3.ONE*(1.9-i*.24),ORANGE if i%2 else HOT,.205)
 	_add(Kind.RING,pos+Vector3.UP*.13,Vector3.ZERO,Vector3(2.4,1.8,2.4),YELLOW,.31)
 
+func gunfire(a:Vector3,b:Vector3,kind:int) -> void:
+	var ray:=b-a
+	if ray.length_squared()<.001: return
+	var dir:=ray.normalized()
+	var frame:=Basis.looking_at(dir)
+	var radius:float=[.22,.55,.44,.38][kind]
+	_add(Kind.CLOUD,a+dir*.14,dir*2.,Vector3(radius,radius,radius*1.65),HOT,.075,frame)
+	_burst(a,3+kind,3.)
+	if kind!=0:
+		_add(Kind.CLOUD,a+dir*.24,Vector3.UP*.8+dir*1.4,Vector3.ONE*radius*1.8,Color("96877780"),.27)
+	if kind==3:
+		launch_rocket(a,b)
+		return
+	var count:=6 if kind==2 else 1
+	for j in count:
+		var path:=ray
+		if j>0:
+			var theta:=TAU*j/5.+_rng.randf_range(-.25,.25)
+			path+=frame*Vector3(cos(theta),sin(theta),0)*ray.length()*_rng.randf_range(.065,.16)
+		var width:float=[.039,.078,.026][kind]
+		var life:float=[.065,.105,.076][kind]
+		var segment:=Basis.looking_at(path.normalized())
+		_add(Kind.TRACE,a+path*.5,Vector3.ZERO,Vector3(width,width,path.length()),HOT,life,segment)
+		_add(Kind.TRACE,a+path*.5,Vector3.ZERO,Vector3(width*2.7,width*2.7,path.length()),Color("ff942c88"),life*.85,segment)
+
 func strike(origin: Vector3, end: Vector3) -> void:
 	var delta := end-origin
 	if delta.length_squared()<.02:
@@ -185,7 +210,12 @@ func tick(delta: float, actor: Node3D, speed: float) -> void:
 		var tint := p.color
 		var scale_factor := p.size
 		match k:
-			Kind.TRACK, Kind.TRACE:
+			Kind.TRACE:
+				# Retract the tail towards the recorded endpoint without overshooting.
+				p.point-=p.frame.z*p.size.z*.5*delta/p.life
+				scale_factor.z*=1.-t
+				tint.a *= 1.-t*t
+			Kind.TRACK:
 				tint.a *= 1.-t
 			Kind.CLOUD:
 				tint.a *= 1.-t*t

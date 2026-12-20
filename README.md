@@ -1,6 +1,8 @@
 # IndustrialRogue · Зенит
 
-**v0.4.2.5 · Enemy Combat** — [Windows и Linux](https://github.com/quartz-code/IndustrialRogue/releases/tag/v0.4.2.5) · [видео атак](docs/gameplay/v0.4.2.5/enemy.mp4) · [кадры и проверки](REPORT_V0.4.2.5.md) · [кооператив](MULTIPLAYER.md)
+**v0.4.2.6 · Gunplay** — [Windows и Linux](https://github.com/quartz-code/IndustrialRogue/releases/tag/v0.4.2.6) · [видео атак](docs/gameplay/v0.4.2.5/enemy.mp4) · [бой с роботами](REPORT_V0.4.2.5.md) · [кооператив](MULTIPLAYER.md)
+
+В [обновлении стрельбы](docs/gameplay/v0.4.2.6/RELEASE.md) ускорена ручная доводка. ЛКМ управляет крышей, ПКМ — бортами.
 
 На Свалке 07 следите за оптикой и стрелками на земле. Дрон замирает на 0,45 с перед выпадом. Гусеничный робот готовит таран 0,85 с. Когда направление зафиксировано, уходите поперёк линии удара. Восстановление после промаха даёт время на ответный огонь. Красная дуга показывает, откуда пришёл удар.
 

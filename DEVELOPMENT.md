@@ -1,6 +1,6 @@
 # Разработка IndustrialRogue
 
-Версия v0.4.2.5, ветка work/v0.4.2.5, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
+Версия v0.4.2.6, ветка work/v0.4.2.6, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
 
 ## Codex Cloud
 

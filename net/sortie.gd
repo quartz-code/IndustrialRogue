@@ -353,6 +353,7 @@ func init_battle() -> void:
 	field.supplies(false,0)
 	replicas=Replicas.new(field)
 	field.warning.connect(game.enemy_warning)
+	field.spark.connect(game.weapon_hit)
 	if host:
 		sim=Battle.new()
 		arena.add_child(sim)

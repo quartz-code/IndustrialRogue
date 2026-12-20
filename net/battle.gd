@@ -27,6 +27,7 @@ func setup(parent) -> void:
 	field.need=roundi(9*EXPERIENCE[connected])
 	for d:Driver in crew.values():
 		d.run.guns.shot.connect(parent.fire_event.bind(d.id))
+		d.run.spark.connect(parent.game.weapon_hit)
 		d.run.guns.explosion.connect(func(p): parent.effect(6,d.id,p,p))
 		d.run.bots=field.bots
 		d.run.drops=field.drops

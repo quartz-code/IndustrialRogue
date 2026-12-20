@@ -1,13 +1,13 @@
-name: Build and stage v0.4.2.5
+name: Build and stage v0.4.2.6
 
 on:
   push:
-    branches: [work/v0.4.2.5]
+    branches: [work/v0.4.2.6]
     paths-ignore: ["docs/gameplay/**"]
   workflow_dispatch:
 
 concurrency:
-  group: scrapyard-release-v0.4.2.5
+  group: scrapyard-release-v0.4.2.6
   cancel-in-progress: false
 
 permissions:
@@ -15,13 +15,13 @@ permissions:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/work/v0.4.2.5'
+    if: github.ref == 'refs/heads/work/v0.4.2.6'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Fetch the exact tested scrapyard commit
         run: |
-          git clone --branch work/v0.4.2.5 https://github.com/quartz-code/IndustrialRogue.git .
+          git clone --branch work/v0.4.2.6 https://github.com/quartz-code/IndustrialRogue.git .
           git checkout --detach "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
@@ -48,6 +48,7 @@ jobs:
           tools/run_tests.sh --skip-import --only tyre_contact
           tools/run_tests.sh --skip-import --only scrapyard
           tools/run_tests.sh --skip-import --only enemy_combat
+          tools/run_tests.sh --skip-import --only arsenal
           tools/build_desktop.sh
           cd .local-test/desktop.*
           sha256sum -c SHA256SUMS.txt
@@ -71,7 +72,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: IndustrialRogue-v0.4.2.5
+          name: IndustrialRogue-v0.4.2.6
           retention-days: 3
           include-hidden-files: true
           if-no-files-found: error
@@ -85,8 +86,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v0.4.2.5 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
-            for name in IndustrialRogue-v0.4.2.5-Linux-x86_64.zip IndustrialRogue-v0.4.2.5-Windows-x86_64.zip SHA256SUMS.txt; do
+          if gh release view v0.4.2.6 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
+            for name in IndustrialRogue-v0.4.2.6-Linux-x86_64.zip IndustrialRogue-v0.4.2.6-Windows-x86_64.zip SHA256SUMS.txt; do
               grep -Fxq "$name" "$RUNNER_TEMP/release-assets" || { echo "Existing release is missing $name; refusing a partial replacement" >&2; exit 1; }
             done
             echo 'publish=false' >> "$GITHUB_OUTPUT"
@@ -101,9 +102,9 @@ jobs:
         if: steps.existing-release.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.2.5
-          name: IndustrialRogue v0.4.2.5 — Enemy Combat
-          body_path: docs/gameplay/v0.4.2.5/RELEASE.md
+          tag_name: v0.4.2.6
+          name: IndustrialRogue v0.4.2.6 — Gunplay
+          body_path: docs/gameplay/v0.4.2.6/RELEASE.md
           target_commitish: ${{ github.sha }}
           draft: true
           prerelease: true
