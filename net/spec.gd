@@ -24,7 +24,7 @@ static func valid(c:Variant) -> bool:
 	if not c.get("perks") is Array or c.perks.size()!=2 or not c.perks[0] is bool or not c.perks[1] is bool: return false
 	if not c.get("model") is String or not Chassis.TYPES.has(c.model) or not title(c.get("title")): return false
 	if not c.get("hood") is bool or not c.get("cabin") is bool or not code(c.get("held")): return false
-	if c.linked and c.held not in [19,20,21]: return false
+	if c.linked and c.held not in [18,19,20,21]: return false
 	if not c.get("style") is Dictionary or c.style.size()!=7 or not c.style.get("decals") is Array or not c.style.decals.is_empty(): return false
 	if not c.style.get("pattern") is String or c.style.pattern not in Coat.PATTERNS: return false
 	for k in Coat.CHANNELS:
@@ -37,7 +37,7 @@ static func valid(c:Variant) -> bool:
 		if not code(part) or (part>=0 and not Chassis.accepts(site,part)): return false
 	for i in 3:
 		if c.modes&(1<<i) and c.mounted[Parts.CONTROLS[i]]<0: return false
-		if c.mounted[Parts.CONTROLS[i]]>=0 and c.mounted[Parts.GUNS[i]] not in [19,20,21]: return false
+		if c.mounted[Parts.CONTROLS[i]]>=0 and c.mounted[Parts.GUNS[i]] not in [18,19,20,21]: return false
 	return not c.cabin or available(c)
 
 static func available(c:Dictionary) -> bool:

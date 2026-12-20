@@ -147,7 +147,7 @@ func weapons(g:Ink) -> void:
 		x+=34
 		g.box(x,y,4,30,tint)
 		g.text(x+11,y+20,"%d  %s"%[i+1,spec.title.split(" ")[0]],16,tint,91,g.LEFT,g.heavy)
-		g.text(x+101,y+20,"АВТО" if gun.auto and not (gun.code==18 and a.trigger & (1 if i==0 else 2)) else "РУЧ",14,g.CYAN,48,g.LEFT,g.heavy)
+		g.text(x+101,y+20,"АВТО" if gun.auto else "РУЧ",14,g.CYAN,48,g.LEFT,g.heavy)
 		g.text(x+147,y+20,state,14,g.MILK,105,g.RIGHT)
 		g.box(x+5,y+27,254*clampf(1.-gun.delay/spec.period,0,1),2,tint)
 		if a.selected!=i: continue

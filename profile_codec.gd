@@ -111,7 +111,7 @@ static func validate(p) -> bool:
 	for gun in p.controls:
 		var chip:Variant=p.controls[gun]
 		if not gun is int or not chip is int or not p.owns(gun) or not p.owns(chip): return false
-		if p.catalog(gun) not in [19,20,21] or p.catalog(chip)!=22 or attached.has(chip): return false
+		if p.catalog(gun) not in [18,19,20,21] or p.catalog(chip)!=22 or attached.has(chip): return false
 		if not p.automatic.get(gun) is bool: return false
 		attached[chip]=true
 	var used:={}

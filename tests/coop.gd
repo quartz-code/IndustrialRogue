@@ -68,6 +68,12 @@ func run() -> void:
 	if rank%2:
 		check(p.fit(0,0) and p.buy(3) and p.save(),"turbo and armor")
 	if count==4 or shots: equip(p)
+	else:
+		check(p.buy(20),"PT controller")
+		p.held=p.shelves()[22][0]
+		check(p.commit_mount(43,p.held,false),"PT mount")
+		p.automatic[p.at(40)]=true
+		check(p.save(),"PT automation selected")
 	var before:=p.credits
 	app.begin(rank==0)
 	await wait_for(func(): return app.game!=null,"joined")
@@ -97,7 +103,7 @@ func run() -> void:
 	check(battle.own.run.seconds==0 and battle.crew.size()==count,"loaded")
 	if count==4:
 		for d:Match.Driver in battle.crew.values():
-			check(d.run.guns.stations[0].code==[21,19,18,19][d.slot] and d.run.guns.stations[0].auto==(d.slot!=3),"gun sync")
+			check(d.run.guns.stations[0].code==[21,19,18,19][d.slot] and d.run.guns.stations[0].auto==(d.slot in [0,1]),"gun sync")
 	if rank==0:
 		for d:Match.Driver in battle.crew.values(): d.run.attack_delay=2.
 	await wait_for(func(): return battle.phase==P.COMBAT,"combat")

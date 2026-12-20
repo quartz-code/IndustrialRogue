@@ -154,7 +154,14 @@ try:
  for instance in [host,client]:
   drive(instance,'w',True)
   drive(instance,'a',True)
- time.sleep(6)
+ for _,display in [host,client]:
+  t.XTestFakeButtonEvent(display,1,1,0)
+  x.XFlush(display)
+ time.sleep(5)
+ for _,display in [host,client]:
+  t.XTestFakeButtonEvent(display,1,0,0)
+  x.XFlush(display)
+ time.sleep(1)
  # Exercise host extraction through the actual pause menu.
  d=host[1]
  for down in (1,0):

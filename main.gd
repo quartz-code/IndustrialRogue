@@ -728,7 +728,7 @@ func weapon_key(key:int) -> bool:
 	elif key==KEY_R:
 		var g:=a.stations[a.selected]
 		if not g.chip:
-			hud.note("Встроенная автоматика" if g.code==18 else "Требуется СУО МК-I")
+			hud.note("Требуется СУО МК-I")
 			return true
 		if session and not session.sortie.host: session.sortie.switch_mode.rpc_id(1,session.sortie.uid,a.selected)
 		else: a.toggle(a.selected)

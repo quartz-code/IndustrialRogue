@@ -141,9 +141,12 @@ func electrical() -> void:
 	var before:=run.bots[0].hp
 	run.bots[0].position=Vector3(0,0,-12)
 	run.bots[0].hp=100
+	run.guns.look.y=-.065
+	run.guns.trigger=1
 	for i in 12: run.tick(.01,run)
 	check(sys.depleted and run.bots[0].hp==100 and sys.speed_limit()>0,"unpowered PT stops, mobility retained")
 	# Since 0.4.2 a mechanical manual gun is the empty-battery fallback.
+	run.guns.trigger=0
 	run.guns.configure({roof=19})
 	run.guns.look.y=-.065
 	for i in 12: run.tick(.01,run)

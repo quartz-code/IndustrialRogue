@@ -98,7 +98,7 @@ func capture() -> void:
 	await save_frame("08_quarry")
 	# Зафиксированная расстановка для воспроизводимой проверки силуэтов обеих моделей.
 	var run := game.run
-	for i in 3:
+	while run.bots.size()<4:
 		run.spawn(game.actor)
 	for i in run.bots.size():
 		var bot := run.bots[i]
@@ -110,6 +110,7 @@ func capture() -> void:
 	for i in 12:
 		run.spawn(game.actor)
 	for i in 40:
+		run.guns.taps=1
 		game.combat(1.0/60)
 	game.fx.tick(.016,game.actor,game.speed)
 	await save_frame("10_combat")

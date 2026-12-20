@@ -21,11 +21,11 @@ const TYPES := [
 	{kind="wheel", title="Штатное колесо", buy=-1, mesh="wheel", mass=25, grip=25},
 	{kind="wheel", title="Колесо «Бархан»", buy=6, mesh="trail", mass=38, grip=33},
 	{kind="cooler", title="Радиатор Р-8", buy=9, mesh="dual", mass=70, cooling=8, interval=.64},
-	{kind="gun",title=NAMES[16],buy=16,mesh="hornet",mass=55,damage=4,period=.066,reach=32.,spread=.012,slew=7.5,energy=.14,thermal=.14,auto=true,pellets=1,pierce=1,velocity=0.,blast=0.,description="Автотурель непрерывной поддержки"},
+	{kind="gun",title=NAMES[16],buy=16,mesh="hornet",mass=55,damage=4,period=.066,reach=32.,spread=.012,slew=7.5,energy=.14,thermal=.14,auto=false,pellets=1,pierce=1,velocity=0.,blast=0.,description="Пулемёт непрерывной поддержки"},
 	{kind="gun",title=NAMES[17],buy=17,mesh="hammer",mass=145,damage=21,period=.24,burst=3,gap=.11,reach=55.,spread=.004,slew=2.2,energy=0.,thermal=1.6,auto=false,pellets=1,pierce=3,velocity=0.,blast=0.,description="Очередь по три • пробитие до трёх целей"},
 	{kind="gun",title=NAMES[18],buy=18,mesh="blizzard",mass=70,damage=8,period=.72,reach=14.,spread=.21,slew=3.7,energy=0.,thermal=2.6,auto=false,pellets=8,pierce=1,velocity=0.,blast=0.,description="Дробовик • урон падает с расстоянием"},
 	{kind="gun",title=NAMES[19],buy=19,mesh="hail",mass=180,damage=62,period=1.05,reach=60.,spread=.002,slew=1.6,energy=5.,thermal=6.,auto=false,pellets=1,pierce=1,velocity=34.,blast=5.,description="Четыре контейнера • взрыв в радиусе 5 м"},
-	{kind="control",title=NAMES[20],buy=20,mesh="mk1",mass=15,energy=2.5,thermal=1.,description="Автонаведение для АП-30, ДР-12 и РК-4"}]
+	{kind="control",title=NAMES[20],buy=20,mesh="mk1",mass=15,energy=2.5,thermal=1.,description="Автоогонь для любого орудия • клавиша R"}]
 const INSTANCES := [0,1,2,3,4,5,6,7,8,9,9,9,9,10,10,10,10,11,12,13,14,15,16]
 const BENCH := [3,4,5,6,7,17,8]
 const HINGE := Vector3(0,1.43,-1.412)

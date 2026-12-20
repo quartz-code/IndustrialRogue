@@ -15,6 +15,15 @@ func check(ok: bool, title: String) -> void:
 	else:
 		print("OK  ",title)
 
+func equip_test_driver() -> void:
+	var p:=game.profile
+	p.credits+=Game.Parts.PRICE[20]
+	check(p.buy(20),"test driver controller")
+	p.held=p.shelves()[22][0]
+	check(p.commit_mount(43,p.held,false),"mount PT controller")
+	p.automatic[p.at(40)]=true
+	game.refresh()
+
 func run() -> void:
 	seed(42)
 	game = preload("res://main.tscn").instantiate()
@@ -34,6 +43,7 @@ func run() -> void:
 	Action.use(game,3)
 	check(game.profile.speed()==16,"detach")
 	Action.store(game)
+	equip_test_driver()
 	Action.use(game,1)
 	Action.use(game,4)
 	Action.use(game,5)

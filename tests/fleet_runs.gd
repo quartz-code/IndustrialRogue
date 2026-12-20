@@ -30,6 +30,7 @@ func run() -> void:
 	Action.use(game,7)
 	Action.use(game,1)
 	Action.use(game,3)
+	equip_test_driver()
 	var before:=p.credits
 	leave()
 	check(not game.switch_car(2) and p.active==1,"locked in arena")
@@ -48,6 +49,7 @@ func run() -> void:
 	game.finish(true)
 	check(p.credits==before+h.earned and p.cars[1].history==h,"no double reward or stats")
 	check(game.switch_car(2) and p.current.history.outings==0,"fresh history")
+	equip_test_driver()
 	Action.use(game,2)
 	Action.use(game,4)
 	await physics_frame

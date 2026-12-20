@@ -26,7 +26,7 @@ func configure(config:Dictionary,modes:=0) -> void:
 	for i in 3:
 		var code:int=config.get(Parts.GUNS[i],-1)
 		var chip:bool=config.get(Parts.CONTROLS[i],-1)==22
-		var active:=code==18 or (chip and bool(modes&(1<<i)))
+		var active:=chip and bool(modes&(1<<i))
 		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,burst=0,flash=0.,request=0.,pressed=false})
 		if code>=0 and stations[selected].code<0: selected=i
 
@@ -136,9 +136,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		var pressed:=bool(trigger & (1 if i==0 else 2))
 		# A brief click can finish traversing, but never queues a second round.
 		g.request=maxf(0.,g.request-dt)
-		# The built-in turret returns to tracking when the driver lets go.
-		var automatic:bool=g.auto and not (g.code==18 and pressed)
-		if pressed and not g.pressed and not automatic and g.delay<=.09: g.request=.095
+		if pressed and not g.pressed and not g.auto and g.delay<=.09: g.request=.095
 		g.pressed=pressed
 		g.delay=maxf(0.,g.delay-dt)
 		var spec:=Parts.spec(g.code)
@@ -146,7 +144,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		var reach:float=spec.reach+r.reach-19.
 		var goal:=aim
 		g.status=0
-		if automatic:
+		if g.auto:
 			if g.chip and not r.systems.weapon_load(dt*Parts.spec(22).energy,dt*Parts.spec(22).thermal):
 				g.status=3
 				continue
@@ -173,7 +171,7 @@ func step(dt:float,r,body:Node3D) -> void:
 			continue
 		var yaw:=atan2(-v.x,-v.z)
 		var pitch:=asin(v.normalized().y)
-		var travel:float=dt*spec.slew*(1. if automatic else 2.1)
+		var travel:float=dt*spec.slew*(1. if g.auto else 2.1)
 		g.yaw=rotate_toward(g.yaw,yaw,travel)
 		g.pitch=move_toward(g.pitch,pitch,travel)
 		if absf(angle_difference(g.yaw,yaw))>.018 or absf(g.pitch-pitch)>.018:
@@ -183,7 +181,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		var muzzle:Vector3=pivot+dir*MUZZLE[g.code-18]
 		if g.code==21:
 			muzzle+=body.basis*Basis.from_euler(Vector3(g.pitch,g.yaw,0))*Vector3(.133 if g.cycle%2 else -.133,.22 if g.cycle%4>=2 else 0.,0)
-		if not clear_path(i,body.basis.inverse()*dir) or not wall(body,pivot,muzzle).is_equal_approx(muzzle) or (automatic and not wall(body,muzzle,goal).is_equal_approx(goal)):
+		if not clear_path(i,body.basis.inverse()*dir) or not wall(body,pivot,muzzle).is_equal_approx(muzzle) or (g.auto and not wall(body,muzzle,goal).is_equal_approx(goal)):
 			g.status=4
 			continue
 		if r.systems.phase==4:
@@ -192,7 +190,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		if spec.energy>0 and (r.systems.depleted or r.systems.energy<spec.energy):
 			g.status=3
 			continue
-		if not automatic and not pressed and g.request<=0:
+		if not g.auto and not pressed and g.request<=0:
 			if g.delay<=0: g.burst=0
 			continue
 		if g.delay>.000001 or r.attack_delay>0: continue

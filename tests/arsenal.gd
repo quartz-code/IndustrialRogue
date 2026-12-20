@@ -50,7 +50,11 @@ func fleet() -> void:
 	p.path=path
 	for product in [16,17,18,19,20,18]: check(p.buy(product),"purchase %d"%product)
 	check(p.shelves()[20].size()==2 and p.shelves()[20][0]!=p.shelves()[20][1],"serials")
-	check(not p.compatible(41,19) and not p.compatible(42,21) and not p.compatible(43,22),"constraints")
+	check(not p.compatible(41,19) and not p.compatible(42,21) and p.compatible(43,22) and not p.compatible(44,22),"constraints")
+	p.held=22
+	check(p.commit_mount(43,22,false) and p.restore() and p.fire_modes()==0 and Spec.valid(Spec.snapshot(p)),"manual PT with installed chip")
+	check(p.commit_mount(43,22,true),"PT unlink")
+	p.held=-1
 	check(p.commit_mount(40,18,true) and not p.missing().is_empty(),"disarmed")
 	p.held=19
 	check(p.commit_mount(40,19,false) and p.missing().is_empty(),"cannon")
@@ -126,6 +130,10 @@ func battle() -> void:
 	check(not a.toggle(0) and not a.toggle(1),"no arbitrary automation")
 	check(not a.sector(1,Vector3.RIGHT) and not a.sector(2,Vector3.LEFT) and not a.sector(0,Vector3.UP),"angles")
 	check(not a.clear_path(0,Vector3(0,-1,-1)) and not a.clear_path(1,Vector3.RIGHT),"body")
+	for i in 12: a.step(.016,r,body)
+	check(a.shots==0,"starter waits for input")
+	a.configure({roof=18,roof_ai=22})
+	check(not a.stations[0].auto and a.toggle(0),"PT automation requires R and chip")
 	var wall:=r.art.solid(r,Vector3(0,2,-5),Vector3(7,4,.5),Color.WHITE)
 	await physics_frame
 	for i in 15: a.step(.016,r,body)
@@ -193,8 +201,9 @@ func battle() -> void:
 	for code in [18,19,20,21]:
 		a.configure({roof=code})
 		a.trigger=0
-		if code!=18:
-			for i in 40: a.step(1./60.,r,body)
+		var idle:=a.shots
+		for i in 40: a.step(.016,r,body)
+		check(a.shots==idle and not a.stations[0].auto,"manual default %d"%code)
 		r.systems.energy=100
 		r.systems.temperature=20.
 		a.trigger=1
@@ -210,7 +219,7 @@ func battle() -> void:
 		a.trigger=0
 		before=a.shots
 		for i in 70: a.step(1./60.,r,body)
-		check(a.shots==before if code!=18 else a.shots>before,"release or turret reacquire %d"%code)
+		check(a.shots==before,"release %d"%code)
 	r.seconds=26.
 	r.spawn_delay=0.
 	check(not r.waves(.25,body) and r.spawn_delay==0.,"breather")

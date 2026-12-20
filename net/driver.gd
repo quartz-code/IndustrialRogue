@@ -135,7 +135,7 @@ func show_damage() -> void:
 const STRIDE:=41
 func pack() -> PackedFloat32Array:
 	var sys=run.systems
-	var data:=PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,run.guns.trigger,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
+	var data:=PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,picking,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
 	for g in run.guns.stations: data.append_array(PackedFloat32Array([g.yaw,g.pitch,g.delay,g.status+8*int(g.auto)]))
 	data.append(run.guns.hit_time)
 	return data
@@ -181,7 +181,6 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 	run.surge=a[i+17]
 	run.suction=a[i+18]
 	run.safe=a[i+19]
-	run.guns.trigger=int(a[i+20])&3
 	down=a[i+21]
 	progress=a[i+22]
 	run.kills=int(a[i+23])

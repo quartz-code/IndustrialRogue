@@ -125,6 +125,7 @@ func stress(game: Game) -> void:
 		reachable = reachable and not body.test_move(body.transform,Vector3(.1,0,.1))
 	expect(reachable,"items and blueprint clear of collision geometry")
 	body.position = Vector3.ZERO
+	run.guns.configure({roof=18,roof_ai=22},1)
 	for i in 55:
 		run.spawn(body)
 	var bounded := run.bots.size()==40
