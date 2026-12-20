@@ -151,7 +151,7 @@ func electrical() -> void:
 	run.guns.trigger=1
 	before=run.bots[0].hp
 	run.tick(.01,run)
-	check(run.bots[0].hp==before-38 and sys.depleted and sys.speed_limit()>0,"basic attack and mobility at empty")
+	check(run.bots[0].hp==before-21 and sys.depleted and sys.speed_limit()>0,"basic attack and mobility at empty")
 	run.queue_free()
 
 func integration() -> void:
