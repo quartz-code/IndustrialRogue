@@ -88,13 +88,13 @@ static func clear(p:Vector2,padding:=.9) -> bool:
 static func crossing(box:AABB,from:Vector2,to:Vector2) -> Variant:
 	return box.intersects_segment(Vector3(from.x,0,from.y),Vector3(to.x,0,to.y))
 
-static func steer(origin:Vector2,target:Vector2,side:float) -> Vector2:
+static func steer(origin:Vector2,target:Vector2,side:float,padding:=1.30) -> Vector2:
 	# Solve the short visibility graph around the first blocking hull.
 	var nearest:=INF
 	var rect:=Rect2()
 	var hull:=AABB()
 	for item:Vector4 in BLOCKS:
-		var r:=footprint(item,1.30)
+		var r:=footprint(item,padding)
 		var box:=AABB(Vector3(r.position.x,-1,r.position.y),Vector3(r.size.x,2,r.size.y))
 		var hit:Variant=crossing(box,origin,target)
 		if hit==null: continue
@@ -104,6 +104,16 @@ static func steer(origin:Vector2,target:Vector2,side:float) -> Vector2:
 			hull=box
 			rect=r
 	if nearest==INF: return target
+	# A car can hug cover more closely than a large attacker. Route to the
+	# nearest reachable side instead of rejecting every path to that car.
+	if rect.has_point(target):
+		var v:=target-rect.get_center()
+		var edge:=rect.size*.5
+		if edge.x-absf(v.x)<edge.y-absf(v.y):
+			target.x=rect.get_center().x+signf(v.x+.0001)*(edge.x+.1)
+		else:
+			target.y=rect.get_center().y+signf(v.y+.0001)*(edge.y+.1)
+		if crossing(hull,origin,target)==null: return target
 	var skirt:=rect.grow(1.05)
 	var corners:Array[Vector2]=[skirt.position,Vector2(skirt.end.x,skirt.position.y),skirt.end,Vector2(skirt.position.x,skirt.end.y)]
 	var best:=target
@@ -123,11 +133,11 @@ static func steer(origin:Vector2,target:Vector2,side:float) -> Vector2:
 				best=corner
 	return best
 
-static func fit_bot(previous:Vector3,candidate:Vector3) -> Vector3:
+static func fit_bot(previous:Vector3,candidate:Vector3,padding:=.92) -> Vector3:
 	var p:=Vector2(candidate.x,candidate.z)
-	if not clear(p,.92):
-		if clear(Vector2(candidate.x,previous.z),.92): p.y=previous.z
-		elif clear(Vector2(previous.x,candidate.z),.92): p.x=previous.x
+	if not clear(p,padding):
+		if clear(Vector2(candidate.x,previous.z),padding): p.y=previous.z
+		elif clear(Vector2(previous.x,candidate.z),padding): p.x=previous.x
 		else: p=Vector2(previous.x,previous.z)
 	return on_ground(Vector3(p.x,0,p.y))
 

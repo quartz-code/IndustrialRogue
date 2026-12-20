@@ -8,6 +8,11 @@ var systems:Engineering
 const LIMIT := 40
 const WAVE_TIME := 30.0
 const REST := 4.0
+const Thistle=preload("res://models/thistle.gd")
+var boss_wave:=0
+var boss_arrivals:=0
+signal boss_arrived(rank:int)
+signal boss_fired(pos:Vector3)
 const Bot = preload("res://models/bots.gd")
 const Upgrades = preload("res://upgrades.gd")
 const MAX_DROPS := 64
@@ -133,12 +138,14 @@ func supplies(has_plan:bool, outings:int) -> void:
 	for i in 3:
 		cases.append(cache_at(i,locations[(start+i)%3]))
 
-func _spawn_point(player: Node3D) -> Vector3:
+func _spawn_point(player: Node3D,padding:=.92) -> Vector3:
 	if yard:
 		var first:=Yard.portal_for(player.position,spawned)
 		for j in 6:
 			var p:=Yard.portal_for(player.position,spawned+j)
-			if not bots.any(func(other:Bot) -> bool: return p.distance_squared_to(other.position)<4.): return p
+			if not Yard.clear(Vector2(p.x,p.z),padding): continue
+			first=p
+			if not bots.any(func(other:Bot) -> bool: return p.distance_squared_to(other.position)<(padding+other.footprint+.26)**2): return p
 		return first
 	var early := spawned < 10
 	var angle := player.rotation.y + (sin(spawned*5.0)*.71 if early else spawned*2.4)
@@ -208,17 +215,19 @@ func strike(bot: Bot, origin: Vector3,amount:=-1) -> void:
 		for j in 2:
 			reloads[j] = maxf(0,reloads[j]-recovery)
 		destroyed.emit(bot.position)
+		var value:=5 if bot is Thistle else 1
 		var place := bot.position + Vector3.UP*.58
 		if drops.size() < MAX_DROPS:
 			var drop := art.model(self,"cog",place)
 			drop.rotation.z = PI/4
+			drop.set_meta("count",value)
 			drops.append(drop)
 		else:
 			var closest := drops[0]
 			for existing in drops:
 				if existing.position.distance_squared_to(place) < closest.position.distance_squared_to(place):
 					closest = existing
-			closest.set_meta("count",int(closest.get_meta("count",1)) + 1)
+			closest.set_meta("count",int(closest.get_meta("count",1)) + value)
 			closest.scale = Vector3.ONE*1.35
 		bots.erase(bot)
 		bot.queue_free()
@@ -231,9 +240,10 @@ func _space_pack() -> void:
 		for j in i:
 			var other := bots[j]
 			var off := bot.position-other.position
-			if off.length_squared()>=6.25:
+			if off.length_squared()>=36.:
 				continue
 			var spread := 2.45 if bot.heavy or other.heavy else 2.0
+			if bot is Thistle or other is Thistle: spread=bot.footprint+other.footprint+.9
 			var len := off.length()
 			if len < spread:
 				var away := off / len if len>.001 else Vector3.RIGHT
@@ -249,12 +259,49 @@ func wave_number() -> int:
 func pressure() -> float:
 	return minf(1.,seconds/180.)
 
-func waves(dt:float,point:Node3D,intensity:=1.,health_scale:=1.) -> bool:
+func _boss_wave(point:Node3D,players:int,phase:float) -> void:
+	var wave:=wave_number()
+	if wave%Thistle.INTERVAL!=0: return
+	if wave!=boss_wave:
+		boss_wave=wave
+		boss_arrivals=0
+	var rank:=floori(float(wave)/Thistle.INTERVAL)
+	var due:=2 if rank>=3 and phase>=10. else 1
+	if boss_arrivals>=due: return
+	boss_arrivals+=1
+	var alive:=0
+	var farthest:Bot
+	for enemy in bots:
+		if enemy is Thistle:
+			alive+=1
+		elif not farthest or point.position.distance_squared_to(enemy.position)>point.position.distance_squared_to(farthest.position):
+			farthest=enemy
+	if alive>=2: return
+	# A saturated pack yields one slot without crediting a kill.
+	if bots.size()>=LIMIT:
+		bots.erase(farthest)
+		farthest.queue_free()
+	var boss:=Thistle.new()
+	add_child(boss)
+	boss.yard=yard
+	boss.deploy(art,rank,players)
+	boss.winding.connect(warning.emit)
+	boss.fired.connect(boss_fired.emit)
+	boss.position=_spawn_point(point,boss.clearance)
+	var aim:=point.position-boss.position
+	boss.rotation.y=atan2(aim.x,aim.z)
+	spawned+=1
+	boss.set_meta("serial",spawned)
+	bots.append(boss)
+	boss_arrived.emit(boss.rank)
+
+func waves(dt:float,point:Node3D,intensity:=1.,health_scale:=1.,players:=1) -> bool:
 	seconds+=dt
 	var phase:=fmod(seconds,WAVE_TIME)
 	if phase>=WAVE_TIME-REST:
 		spawn_delay=0.
 		return false
+	_boss_wave(point,players,phase)
 	spawn_delay-=dt
 	if spawn_delay>0: return false
 	var stage:=wave_number()-1

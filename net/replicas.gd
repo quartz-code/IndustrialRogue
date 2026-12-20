@@ -16,7 +16,12 @@ func _init(world:Run) -> void:
 static func pack_bot(b:Run.Bot) -> int:
 	var yaw:=roundi((wrapf(b.rotation.y,-PI,PI)+PI)*1000.)
 	var timer:=clampi(roundi(b.remaining*60.),0,127)
-	return yaw|(b.phase<<13)|(b.hp<<15)|(int(b.stun>0)<<23)|(timer<<24)
+	# Boss hull is a ratio. The sign bit distinguishes gun fire from a ram.
+	var hull:=b.hp
+	if b is Run.Thistle:
+		hull=ceili(255.*b.hp/b.hull)
+		if b.shooting: yaw|=1<<31
+	return yaw|(b.phase<<13)|(hull<<15)|(int(b.stun>0)<<23)|(timer<<24)
 
 func sync(link) -> void:
 	var state:=int(field.plan!=null)<<3
@@ -24,18 +29,23 @@ func sync(link) -> void:
 		if field.cases[i]: state|=1<<i
 	var wave:=PackedInt32Array()
 	var changes:=PackedInt32Array()
+	var removed:=PackedInt32Array()
 	var seen:={}
 	for b in field.bots:
 		var id:int=b.get_meta("serial")
 		seen[id]=true
 		if not bots.has(id):
 			bots[id]=b
-			changes.append_array([id,int(b.heavy),point(b.position)])
+			var kind:=int(b.heavy)
+			if b is Run.Thistle: kind=2+(b.rank-1)*4+b.crew-1
+			changes.append_array([id,kind,point(b.position)])
 		wave.append_array([id,point(b.position),pack_bot(b)])
 	for id in bots.keys():
 		if not seen.has(id):
-			changes.append_array([-id,0,0])
+			removed.append_array([-id,0,0])
 			bots.erase(id)
+	# Free slots before adding replacements at the population cap.
+	changes=removed+changes
 	seen.clear()
 	var gears:=PackedInt32Array()
 	for obj in field.drops:
@@ -89,10 +99,16 @@ func change(state:int,changes:PackedInt32Array) -> void:
 			gear.rotation.z=PI/4
 			loot[id]=gear
 		else:
-			var b:=Run.Bot.new()
+			var kind:=changes[i+1]
+			if kind<0 or kind>=2+4*Run.Thistle.MAX_RANK: continue
+			var b:Run.Bot=Run.Thistle.new() if kind>=2 else Run.Bot.new()
 			field.add_child(b)
 			b.yard=field.yard
-			b.setup(field.art,changes[i+1]==1,20,id-1)
+			if b is Run.Thistle:
+				b.deploy(field.art,1+((kind-2)>>2),1+(kind-2)%4)
+				field.boss_arrived.emit(b.rank)
+			else:
+				b.setup(field.art,kind==1,20,id-1)
 			b.position=p
 			bots[id]=b
 
@@ -107,12 +123,17 @@ func update(wave:PackedInt32Array,gears:PackedInt32Array) -> void:
 		var stage:=(data>>13)&3
 		if stage==Run.Bot.Phase.WINDUP and b.phase!=stage:
 			field.warning.emit(b.position,b.heavy)
+		if b is Run.Thistle:
+			b.shooting=(data & (1<<31))!=0
+			if b.shooting and stage==Run.Bot.Phase.STRIKE and stage!=b.phase:
+				field.boss_fired.emit(b.position)
 		b.phase=stage
 		b.remaining=float((data>>24)&127)/60.
 		b.set_meta("yaw",yaw)
 		if stage!=Run.Bot.Phase.CHASE: b.rotation.y=yaw
 		b.stun=float((data>>23)&1)
 		var hp:=(data>>15)&255
+		if b is Run.Thistle: hp=roundi(hp*b.hull/255.)
 		if b.hp>hp:
 			b.impact()
 			field.spark.emit(b.position)
@@ -128,7 +149,7 @@ func animate(dt:float,eye:Vector3) -> void:
 		var before:=b.position
 		var destination:Vector3=b.get_meta("dest",before)
 		var next:=before.lerp(destination,w if b.phase!=Run.Bot.Phase.STRIKE else 1.)
-		b.position=Yard.fit_bot(before,next) if field.yard else next
+		b.position=Yard.fit_bot(before,next,b.clearance) if field.yard else next
 		b.rotation.y=lerp_angle(b.rotation.y,b.get_meta("yaw",b.rotation.y),w)
 		b.replica(dt,b.position.distance_to(before),eye.distance_to(b.position))
 	for g:Node3D in loot.values():

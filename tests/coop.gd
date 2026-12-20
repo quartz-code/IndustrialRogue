@@ -317,6 +317,12 @@ func run() -> void:
 	check(phases==14,"remote windup strike recovery")
 	await wait_for(func(): return driver(0).run.hp<initial,"confirmed enemy hit")
 	await barrier("attack replicated")
+	if rank==0: battle.field.seconds=119.99
+	await wait_for(func():
+		for enemy in (battle.field.bots if rank==0 else battle.replicas.bots.values()):
+			if enemy is App.Game.Run.Thistle and enemy.crew==count and enemy.hp>255: return true
+		return false,"boss with scaled hull replicated")
+	await barrier("boss replicated")
 	if rank==0:
 		for d:Match.Driver in battle.crew.values(): battle.sim.disable(d)
 	await wait_for(func(): return battle.phase==P.RESULTS,"defeat")

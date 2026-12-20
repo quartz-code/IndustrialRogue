@@ -9,6 +9,8 @@ const ALERT := Color("ff4f2d")
 const STOP := Color("81c4b8")
 
 var yard:=false
+var footprint:=.82
+var clearance:=.92
 var hp: int
 var heavy: bool
 var stun := 0.0
@@ -85,10 +87,13 @@ func push_away(from: Vector3) -> void:
 	var bound:=Yard.EDGE if yard else EDGE
 	for i in 8:
 		var point:Vector3=(next + away.normalized()).clampf(-bound,bound)
-		next=Yard.fit_bot(next,point) if yard else point
+		next=Yard.fit_bot(next,point,clearance) if yard else point
 	position=next
 	stun = 2.0
 	recover()
+
+func contact_radius(_origin:Vector3) -> float:
+	return footprint if heavy else .61
 
 # Project a circular footprint out of the oriented chassis, including corners.
 func separate(car:Node3D,origin:Vector3=Vector3.INF) -> bool:
@@ -96,7 +101,7 @@ func separate(car:Node3D,origin:Vector3=Vector3.INF) -> bool:
 	var p:=car.basis.inverse()*(position-origin)
 	var q:=Vector2(p.x,p.z)
 	var edge:=q.clamp(Vector2(-1.32,-2.02),Vector2(1.32,2.02))
-	var radius:=.82 if heavy else .61
+	var radius:=contact_radius(origin)
 	var offset:=q-edge
 	if offset.length_squared()>radius*radius+.00001: return false
 	if offset.is_zero_approx():
@@ -108,7 +113,7 @@ func separate(car:Node3D,origin:Vector3=Vector3.INF) -> bool:
 			edge.y=2.02*offset.y
 	q=edge+offset.normalized()*radius
 	var projected:=origin+car.basis*Vector3(q.x,p.y,q.y)
-	if yard and not Yard.clear(Vector2(projected.x,projected.z),.92):
+	if yard and not Yard.clear(Vector2(projected.x,projected.z),clearance):
 		# Against a wall, slide along the bumper to the nearest free corner.
 		var along_z:=absf(offset.x)>=absf(offset.y)
 		for n in range(1,11):
@@ -117,10 +122,10 @@ func separate(car:Node3D,origin:Vector3=Vector3.INF) -> bool:
 				var corner:=Vector2(edge.x,sign_x*(2.02+radius)) if along_z else Vector2(sign_x*(1.32+radius),edge.y)
 				corner=corner.move_toward(Vector2(0,corner.y) if along_z else Vector2(corner.x,0),n*.24)
 				var alternate:=origin+car.basis*Vector3(corner.x,p.y,corner.y)
-				if maxf(absf(alternate.x),absf(alternate.z))<=Yard.EDGE and Yard.clear(Vector2(alternate.x,alternate.z),.92):
+				if maxf(absf(alternate.x),absf(alternate.z))<=Yard.EDGE and Yard.clear(Vector2(alternate.x,alternate.z),clearance):
 					position=Yard.on_ground(alternate)
 					return true
-	position=Yard.fit_bot(position,projected) if yard else projected
+	position=Yard.fit_bot(position,projected,clearance) if yard else projected
 	return true
 
 enum Phase { CHASE, WINDUP, STRIKE, RECOVER }
@@ -172,7 +177,7 @@ func _chase(delta:float,aim:Vector3,velocity:Vector3,pressure:float,d:float) -> 
 	var detour:=1.
 	aim += velocity * minf(.68 if heavy else .21, maxf(0,d-3)*.07)
 	if yard:
-		var next:=Yard.steer(Vector2(position.x,position.z),Vector2(position.x+aim.x,position.z+aim.z),1. if heavy else -1.)
+		var next:=Yard.steer(Vector2(position.x,position.z),Vector2(position.x+aim.x,position.z+aim.z),1. if heavy else -1.,clearance+.38)
 		if next.distance_squared_to(Vector2(position.x+aim.x,position.z+aim.z))>.001:
 			detour=clampf(1.-absf(angle_difference(rotation.y,atan2(next.x-position.x,next.y-position.z)))*.32,.22,1.)
 		aim=Vector3(next.x-position.x,0,next.y-position.z)
@@ -236,11 +241,11 @@ func advance(delta:float,target:Vector3,velocity:Vector3,pressure:float,car:Node
 	var landed:=false
 	for i in count:
 		var next:=position+movement/count
-		if absf(next.x)>bound or absf(next.z)>bound or (yard and not Yard.clear(Vector2(next.x,next.z),.92)):
+		if absf(next.x)>bound or absf(next.z)>bound or (yard and not Yard.clear(Vector2(next.x,next.z),clearance)):
 			if phase==Phase.STRIKE: recover()
 			if phase!=Phase.CHASE: movement=Vector3.ZERO
 			next=next.clampf(-bound,bound) if phase==Phase.CHASE else position
-		position=Yard.fit_bot(position,next) if yard else next
+		position=Yard.fit_bot(position,next,clearance) if yard else next
 		for body:Node3D in bodies:
 			var old:Vector3=previous.get(body.get_instance_id(),body.position)
 			var origin:=old.lerp(body.position,float(i+1)/count)
@@ -250,13 +255,13 @@ func advance(delta:float,target:Vector3,velocity:Vector3,pressure:float,car:Node
 				toward.y=0.
 				if body==car and transform.basis.z.dot(toward.normalized())>.25:
 					landed=true
-					hit_point=position+toward.normalized()*(.82 if heavy else .61)+Vector3.UP*.94
+					hit_point=position+toward.normalized()*contact_radius(origin)+Vector3.UP*.94
 				recover()
 				movement=Vector3.ZERO
 			if span>delta*4.:
 				var side:=body.basis.x
 				var escape:=position+side*signf((position-origin).dot(side)+.0001)*span/count*.75
-				position=Yard.fit_bot(position,escape) if yard else escape
+				position=Yard.fit_bot(position,escape,clearance) if yard else escape
 				separate(body,origin)
 	for body:Node3D in bodies:
 		previous[body.get_instance_id()]=body.position
