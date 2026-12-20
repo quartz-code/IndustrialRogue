@@ -6,7 +6,8 @@ const Profile = preload("res://profile.gd")
 const Engineering = preload("res://engineering.gd")
 var systems:Engineering
 const LIMIT := 40
-const LENGTH := 180.0
+const WAVE_TIME := 30.0
+const REST := 4.0
 const Bot = preload("res://models/bots.gd")
 const Upgrades = preload("res://upgrades.gd")
 const MAX_DROPS := 64
@@ -25,7 +26,7 @@ var _slots: Array[int] = []
 var art := Art.new()
 var bots: Array[Bot] = []
 var drops: Array[Node3D] = []
-var seconds := LENGTH
+var seconds := 0.
 var hp: int
 var max_hp: int
 var radius: float
@@ -165,12 +166,12 @@ func spawn(player: Node3D, health_scale:=1.) -> void:
 		return
 	var bot := Bot.new()
 	var heavy := spawned % 4 == 3
-	var tier := int((LENGTH - seconds)/60.0)
+	var tier := floori(seconds/60.)
 	var health := mini(Upgrades.POWER_CAP,24 + 6*tier) if heavy else 20 + 2*tier
 	add_child(bot)
 	bot.yard=yard
 	bot.winding.connect(warning.emit)
-	bot.setup(art,heavy,roundi(health*health_scale),spawned)
+	bot.setup(art,heavy,mini(255,roundi((health+maxi(0,tier-2)*4)*health_scale)),spawned)
 	bot.set_meta("serial",spawned+1)
 	bot.position = _spawn_point(player)
 	var aim := player.position - bot.position
@@ -242,11 +243,26 @@ func _space_pack() -> void:
 	for bot in bots:
 		bot.separation = bot.separation.limit_length(3.0)
 
-func wave(point:Node3D, intensity:=1., health_scale:=1.) -> void:
-	var count := 1 if seconds>154 else (3 if seconds>65 else 5)
+func wave_number() -> int:
+	return 1+floori(seconds/WAVE_TIME)
+
+func pressure() -> float:
+	return minf(1.,seconds/180.)
+
+func waves(dt:float,point:Node3D,intensity:=1.,health_scale:=1.) -> bool:
+	seconds+=dt
+	var phase:=fmod(seconds,WAVE_TIME)
+	if phase>=WAVE_TIME-REST:
+		spawn_delay=0.
+		return false
+	spawn_delay-=dt
+	if spawn_delay>0: return false
+	var stage:=wave_number()-1
+	var count:=mini(6,2+stage)
 	for i in count:
 		spawn(point,health_scale)
-	spawn_delay = (2.55 if count==1 else 4.5-(1-seconds/LENGTH)*1.5)/intensity
+	spawn_delay=maxf(1.35,3.55-stage*.28)/intensity
+	return true
 
 func tick(delta: float, player: Node3D) -> void:
 	field_tick(delta,player)
@@ -255,12 +271,9 @@ func tick(delta: float, player: Node3D) -> void:
 			found = true
 			plan.queue_free()
 			plan = null
-	seconds = maxf(0,seconds-delta)
+	waves(delta,player)
 	safe = maxf(0,safe-delta)
-	spawn_delay -= delta
 	attack_delay -= delta
-	if spawn_delay<=0:
-		wave(player)
 	_spread_delay -= delta
 	if _spread_delay<=0:
 		_space_pack()
@@ -268,9 +281,8 @@ func tick(delta: float, player: Node3D) -> void:
 	var nearest: Bot
 	threat_range = INF
 	var velocity: Vector3 = player.velocity if player is CharacterBody3D else Vector3.ZERO
-	var pressure := 1.0 - seconds / LENGTH
 	for bot in bots:
-		if bot.advance(delta,player.position,velocity,pressure,player):
+		if bot.advance(delta,player.position,velocity,pressure(),player):
 			damage(bot.tuning().damage,bot.hit_point)
 		var distance := player.position.distance_to(bot.position)
 		if distance < threat_range:

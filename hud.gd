@@ -202,7 +202,7 @@ func update_option(item: Array,settings: Dictionary,value: Label) -> void:
 func result(win: bool,kills: int,reward: int,level: int) -> void:
 	dismiss_result()
 	fade = 0
-	receipt = label(self,("СМЕНА ЗАКРЫТА" if win else "ЭВАКУАЦИЯ")+"    /    +%d КР.\nРоботы   %d      •      Уровень   %d\nСледующая смена утверждена без вашего участия."%[reward,kills,level],22)
+	receipt = label(self,("ЭВАКУАЦИЯ" if win else "ПОРАЖЕНИЕ")+"    /    +%d КР.\nРоботы   %d      •      Уровень   %d\nСледующая смена утверждена без вашего участия."%[reward,kills,level],22)
 	receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = Ink.INK

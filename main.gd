@@ -235,7 +235,7 @@ func resume(next: Mode) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
-	if mode==Mode.DRIVE or (mode==Mode.FIGHT and run and run.hp>0 and (not session or session.sortie.own.picking<=0)):
+	if mode==Mode.DRIVE or (mode==Mode.FIGHT and run and run.hp>0 and (not session or not session.sortie.drafting)):
 		var aim:Variant=gate_view if mode==Mode.DRIVE else run.guns
 		if mode==Mode.FIGHT and event is InputEventMouseButton and event.pressed:
 			if event.button_index==MOUSE_BUTTON_LEFT: aim.taps|=1
@@ -312,6 +312,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				sound.cue("menu")
 				hud.pause(prefs.values,change_setting,unpause)
+				if previous==Mode.FIGHT: hud.button("Эвакуация",-431,238,238,evacuate)
 				if leave_session.has_connections():
 					hud.button("Главное меню",193,238,238,leave_session.emit)
 		elif mode == Mode.STORE and key in [KEY_1,KEY_2,KEY_3]:
@@ -595,20 +596,25 @@ func combat(delta: float) -> void:
 	hud.battle(run,actor)
 	Vehicle.instruments(camera,delta,speed,float(run.hp)/run.max_hp,float(run.xp)/run.need,
 		run.safe_drive>0,run.reloads[1]>run.durations[1]-.5,run.safe>run.immunity-.24)
-	if run.hp<=0 or run.seconds<=0:
-		finish(run.hp>0)
+	if run.hp<=0:
+		finish(false)
 	elif run.pending>0:
 		offer()
+
+func evacuate() -> void:
+	if not session and mode==Mode.PAUSE and previous==Mode.FIGHT and run.hp>0:
+		resume(Mode.FIGHT)
+		finish(true)
 
 func finish(win: bool) -> void:
 	if mode != Mode.FIGHT:
 		return
 	var reward := run.kills*3
 	profile.remember_modes(run.guns)
-	profile.record(win,run.kills,reward,Run.LENGTH-run.seconds,distance)
+	profile.record(win,run.kills,reward,run.seconds,distance)
 	profile.blueprint = profile.blueprint or run.found
 	var saved := profile.save()
-	var title := "Смена завершена" if win else "Эвакуация"
+	var title := "Эвакуация" if win else "Поражение"
 	garage()
 	sound.cue("success" if win else "evac",-14,"Music")
 	hud.result(win,run.kills,reward,run.level)
@@ -618,6 +624,8 @@ func finish(win: bool) -> void:
 var unlock_at := 0
 
 func offer() -> void:
+	run.guns.taps=0
+	for gun in run.guns.stations: gun.request=0.
 	mode = Mode.CARDS
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	sound.cue("level")

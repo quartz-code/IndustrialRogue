@@ -47,11 +47,11 @@ func run() -> void:
 	check(game.run.hp==90,"i-frames")
 	press(KEY_ESCAPE)
 	game.combat(1.0)
-	check(game.mode==Game.Mode.PAUSE and game.run.seconds==180,"Esc pause")
+	check(game.mode==Game.Mode.PAUSE and game.run.seconds==0,"Esc pause")
 	press(KEY_ESCAPE)
 	for i in 1800:
 		game.combat(1.0/60)
-	check(game.mode==Game.Mode.CARDS and game.run.seconds>=150 and game.run.seconds<=160,"first level 20–30 s")
+	check(game.mode==Game.Mode.CARDS and game.run.seconds>5 and game.run.seconds<=25,"first level within 25 s")
 	var token := game.run.generation
 	var options := game.run.offers
 	check(options.size()==3 and options[0]!=options[1] and options[1]!=options[2] and options[0]!=options[2],"distinct cards")
@@ -92,7 +92,7 @@ func run() -> void:
 	await physics_frame
 	leave()
 	check(game.run.rerolls==1 and game.run.reloads==[0.0,0.0] and game.run.salvage==0 and game.run.cases.size()==3,"field reset")
-	check(game.run.level==1 and game.run.xp==0 and game.run.power==10 and game.run.kills==0 and game.run.bots.is_empty() and game.run.seconds==180,"reset")
+	check(game.run.level==1 and game.run.xp==0 and game.run.power==10 and game.run.kills==0 and game.run.bots.is_empty() and game.run.seconds==0,"reset")
 	for i in 200:
 		game.combat(1.0/60)
 	check(not game.profile.buy(4),"blueprint required")
@@ -180,7 +180,11 @@ func complete_shift() -> void:
 		if step%600==0:
 			await physics_frame
 	print("time ",current.seconds," kills ",current.kills," HP ",current.hp," bonuses ",current.ranks)
-	check(game.mode==Game.Mode.SHOP and current.seconds==0 and current.hp>0,"180 seconds survived")
+	check(game.mode==Game.Mode.FIGHT and current.seconds>180 and current.hp>0,"no time limit")
+	if game.mode==Game.Mode.FIGHT:
+		press(KEY_ESCAPE)
+		game.evacuate()
+	check(game.mode==Game.Mode.SHOP,"voluntary extraction")
 
 func press(key: Key) -> void:
 	var event := InputEventKey.new()

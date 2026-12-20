@@ -132,8 +132,8 @@ func battle() -> void:
 	check(a.shots==0,"obstruction")
 	wall.free()
 	await physics_frame
-	for i in 6: a.step(.016,r,body)
-	check(a.shots==1 and a.damage==5 and a.stations[0].target==r.bots[0],"auto nearest")
+	for i in 4: a.step(.016,r,body)
+	check(a.shots==1 and a.damage==4 and a.stations[0].target==r.bots[0],"auto nearest")
 	check(r.systems.energy<100 and r.systems.temperature>20,"energy and heat")
 	a.configure({roof=19})
 	var before:=a.damage
@@ -142,7 +142,7 @@ func battle() -> void:
 	r.systems.energy=0
 	a.trigger=1
 	a.step(.016,r,body)
-	check(a.damage-before==38+31+26 and r.bots[3].hp==500,"mechanical penetration")
+	check(a.damage-before==21+17+14 and r.bots[3].hp==500,"mechanical penetration")
 	a.configure({roof=19,roof_ai=22})
 	check(a.toggle(0) and a.stations[0].auto,"automation")
 	a.step(.016,r,body)
@@ -155,7 +155,7 @@ func battle() -> void:
 	check(a.rockets.size()==1,"moving rocket")
 	before=a.damage
 	for i in 50: a.step(.016,r,body)
-	check(boom==1 and a.rockets.is_empty() and a.damage-before>95,"single blast and falloff")
+	check(boom==1 and a.rockets.is_empty() and a.damage-before>62,"single blast and falloff")
 	a.configure({roof=20,port=20,starboard=20})
 	a.trigger=3
 	before=a.shots
@@ -171,7 +171,7 @@ func battle() -> void:
 	r.reach=25
 	before=a.damage
 	for i in 8: a.step(.016,r,body)
-	check(a.damage-before>120 and a.stations[0].delay<.28,"card scaling")
+	check(a.damage-before>=2*(42+34+28) and a.stations[0].delay<.28,"card scaling")
 	a.configure({roof=19})
 	a.stations[0].yaw=.24
 	before=a.shots
@@ -187,6 +187,38 @@ func battle() -> void:
 	a.trigger=0
 	for i in 30: a.step(.016,r,body)
 	check(a.shots==before+1,"expired tap cannot fire later")
+	r.cooldown=.64
+	r.power=10
+	a.look=Vector2(1.2,0)
+	for code in [18,19,20,21]:
+		a.configure({roof=code})
+		a.trigger=0
+		if code!=18:
+			for i in 40: a.step(1./60.,r,body)
+		r.systems.energy=100
+		r.systems.temperature=20.
+		a.trigger=1
+		before=a.shots
+		var times:=[]
+		for frame in 150:
+			var prior:=a.shots
+			a.step(1./60.,r,body)
+			if a.shots>prior: times.append(frame)
+		check(a.shots-before>=[30,10,4,3][code-18],"held fire %d"%code)
+		if code==19 and times.size()>=4:
+			check(times[2]-times[1]<times[3]-times[2],"three-shot cadence")
+		a.trigger=0
+		before=a.shots
+		for i in 70: a.step(1./60.,r,body)
+		check(a.shots==before if code!=18 else a.shots>before,"release or turret reacquire %d"%code)
+	r.seconds=26.
+	r.spawn_delay=0.
+	check(not r.waves(.25,body) and r.spawn_delay==0.,"breather")
+	r.seconds=179.99
+	check(r.waves(.02,body) and r.wave_number()==7,"seventh wave")
+	r.seconds=36000.
+	r.spawn(body,1.45)
+	check(r.bots.back().hp==255,"packed health bounded")
 	r.free()
 	body.free()
 

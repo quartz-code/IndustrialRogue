@@ -2,6 +2,7 @@ extends RefCounted
 # Reliable membership changes, separate replaceable position batches.
 const Yard=preload("res://models/scrapyard.gd")
 const Run=preload("res://run.gd")
+const LOOT_BIT:=1<<30
 var bots:Dictionary={}
 var loot:Dictionary={}
 var flags:=-1
@@ -42,11 +43,11 @@ func sync(link) -> void:
 		seen[id]=true
 		if not loot.has(id):
 			loot[id]=obj
-			changes.append_array([10000+id,0,point(obj.position)])
+			changes.append_array([LOOT_BIT+id,0,point(obj.position)])
 		gears.append_array([id,point(obj.position)])
 	for id in loot.keys():
 		if not seen.has(id):
-			changes.append_array([-10000-id,0,0])
+			changes.append_array([-LOOT_BIT-id,0,0])
 			loot.erase(id)
 	if not changes.is_empty() or state!=flags:
 		flags=state
@@ -61,7 +62,7 @@ static func unpack(v:int) -> Vector3:
 	return Vector3(clampf((v>>16)*.01-Yard.LIMIT,-Yard.WALL,Yard.WALL),0,clampf((v&65535)*.01-Yard.LIMIT,-Yard.WALL,Yard.WALL))
 
 func change(state:int,changes:PackedInt32Array) -> void:
-	if state<0 or state>15 or changes.size()%3 or changes.size()>312: return
+	if state<0 or state>15 or changes.size()%3 or changes.size()>6*(Run.LIMIT+Run.MAX_DROPS): return
 	if not state&8 and field.plan:
 		field.plan.queue_free()
 		field.plan=null
@@ -71,10 +72,10 @@ func change(state:int,changes:PackedInt32Array) -> void:
 			field.cases[i]=null
 	for i in range(0,changes.size(),3):
 		var code:=changes[i]
-		var item:=absi(code)>10000
-		var id:=absi(code)-(10000 if item else 0)
+		var item:=absi(code)>=LOOT_BIT
+		var id:=absi(code)-(LOOT_BIT if item else 0)
 		var store:=loot if item else bots
-		if id<1 or id>9999: continue
+		if id<1 or id>=LOOT_BIT: continue
 		if code<0:
 			if store.has(id):
 				store[id].queue_free()

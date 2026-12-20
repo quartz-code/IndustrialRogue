@@ -75,9 +75,13 @@ func _draw() -> void:
 		g.polygon([22,147,182,147,173,170,22,170],g.INK)
 		g.text(34,164,("ТУРБО   " if sys.turbo else "")+("ЩИТ" if sys.field else ""),14,g.CYAN,134,g.LEFT,g.heavy)
 	g.polygon([mid-80,0,mid+80,0,mid+61,55,mid-61,55],g.INK)
-	var seconds := ceili(run.seconds)
-	g.text(mid-67,39,"%02d:%02d"%[seconds/60,seconds%60],31,g.RED if seconds<=20 else g.PAPER,134,g.CENTER,g.heavy)
-	g.box(mid-53,55,106*run.seconds/Run.LENGTH,4,g.GOLD)
+	var seconds := floori(run.seconds)
+	g.text(mid-67,39,"%02d:%02d"%[seconds/60,seconds%60],27,g.PAPER,134,g.CENTER,g.heavy)
+	var phase:=fmod(run.seconds,Run.WAVE_TIME)
+	var rest:=phase>=Run.WAVE_TIME-Run.REST
+	g.box(mid-64,55,128,26,g.INK)
+	g.text(mid-64,74,"ПЕРЕРЫВ" if rest else "ВОЛНА %d"%run.wave_number(),15,g.CYAN if rest else g.GOLD,128,g.CENTER,g.heavy)
+	g.box(mid-64,81,128*phase/Run.WAVE_TIME,3,g.GOLD)
 	g.polygon([size.x-163,20,size.x-21,20,size.x-21,63,size.x-177,63],g.INK)
 	g.circle(size.x-142,41,12,g.GOLD,2,g.PAPER)
 	g.circle(size.x-142,41,5,g.INK)
@@ -143,7 +147,7 @@ func weapons(g:Ink) -> void:
 		x+=34
 		g.box(x,y,4,30,tint)
 		g.text(x+11,y+20,"%d  %s"%[i+1,spec.title.split(" ")[0]],16,tint,91,g.LEFT,g.heavy)
-		g.text(x+101,y+20,"АВТО" if gun.auto else "РУЧ",14,g.CYAN,48,g.LEFT,g.heavy)
+		g.text(x+101,y+20,"АВТО" if gun.auto and not (gun.code==18 and a.trigger & (1 if i==0 else 2)) else "РУЧ",14,g.CYAN,48,g.LEFT,g.heavy)
 		g.text(x+147,y+20,state,14,g.MILK,105,g.RIGHT)
 		g.box(x+5,y+27,254*clampf(1.-gun.delay/spec.period,0,1),2,tint)
 		if a.selected!=i: continue

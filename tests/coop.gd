@@ -94,7 +94,7 @@ func run() -> void:
 		await barrier("retry")
 	if rank==0: battle.start()
 	await wait_for(func(): return battle.phase==P.COUNTDOWN,"countdown")
-	check(battle.own.run.seconds==180 and battle.crew.size()==count,"loaded")
+	check(battle.own.run.seconds==0 and battle.crew.size()==count,"loaded")
 	if count==4:
 		for d:Match.Driver in battle.crew.values():
 			check(d.run.guns.stations[0].code==[21,19,18,19][d.slot] and d.run.guns.stations[0].auto==(d.slot!=3),"gun sync")
@@ -123,7 +123,7 @@ func run() -> void:
 		check(d.body.position.z<19 and d.run.systems.spec.hull==battle.crew[1].run.max_hp+(25 if d.slot%2 else 0),"remote pose and engineering")
 		check(d.paint==App.Game.Livery.preset([5,3,1,4][d.slot]),"individual livery")
 	check(rank==0 or battle.ack>0,"input ack")
-	check(battle.own.run.seconds<180 and battle.own.run.seconds>169,"host clock")
+	check(battle.own.run.seconds>0 and battle.own.run.seconds<11,"host clock")
 	await barrier("drive_done")
 	if count==4:
 		if rank==1: battle.key_pressed(KEY_R)
@@ -143,8 +143,6 @@ func run() -> void:
 		sim.field.plan.position=battle.own.body.position
 		sim.loot(.01,sim.active())
 		check(sim.field.found,"scanner plan")
-		# The host waits in place for the client's full card timer before the SOS scenario.
-		# Live players can keep moving here; keep this scripted fixture alive.
 		battle.own.run.safe=25.
 		sim.gain(sim.field.need-sim.field.xp)
 	await wait_for(func(): return battle.own.picking>0 and battle.own.run.offers.size()==3,"private offer")
@@ -163,8 +161,12 @@ func run() -> void:
 		battle.request(rank%3,r.generation)
 		await wait_for(func(): return r.ranks[card]==1,"personal choice")
 	else:
-		await wait_for(func(): return r.pending==0,"automatic choice")
-		check(t-r.seconds>7 and r.ranks.max()==1,"combat continues")
+		var pos:=battle.own.body.position
+		var heat:=r.systems.temperature
+		await create_timer(.8).timeout
+		check(battle.drafting and t==r.seconds and r.pending==1 and pos==battle.own.body.position and heat==r.systems.temperature,"all frozen until last pick")
+		battle.request(0,r.generation)
+	await wait_for(func(): return not battle.drafting and r.pending==0,"team resumes")
 	await barrier("upgrades")
 	if rank==0: battle.key_pressed(KEY_F)
 	if count==4 and rank==0:
@@ -208,19 +210,23 @@ func run() -> void:
 	await barrier("spectate")
 	if rank==0:
 		battle.own.run.safe=0.
-		if count==4: battle.field.seconds=2.
+		if count==4: battle.field.seconds=179.
 	if count==2:
 		Engine.time_scale=4.
 		Engine.physics_ticks_per_second=240
 		Engine.max_physics_steps_per_frame=32
 	# Drive the surviving car around the perimeter and choose repair or offensive upgrades.
 	var limit:=Time.get_ticks_msec()+120000
-	var reversing_until:=181.
-	var next_probe:=180.
+	var reversing_until:=-1.
+	var next_probe:=0.
 	var previous:=battle.own.body.position
 	var route:=[Vector3(0,0,-23),Vector3(25,0,-24),Vector3(25,0,25),Vector3(-24,0,25),Vector3(-25,0,-22)]
 	var waypoint:=0
 	while is_instance_valid(battle) and battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
+		if rank==0 and r.seconds>181 and not battle.drafting:
+			battle.key_pressed(KEY_ESCAPE)
+			battle.evacuate()
+			break
 		if rank==0:
 			var body:=battle.own.body
 			# Follow the open lanes from smoke.gd with keyboard steering.
@@ -237,12 +243,12 @@ func run() -> void:
 					imminent=true
 					break
 			# Recover from a blocked bumper. Steering alone cannot turn a stopped car.
-			if r.seconds<=next_probe and r.offers.is_empty():
-				if previous.distance_to(body.position)<1.5 and r.seconds<reversing_until-1.:
-					reversing_until=r.seconds-.85
+			if r.seconds>=next_probe and r.offers.is_empty():
+				if previous.distance_to(body.position)<1.5 and r.seconds>reversing_until+1.:
+					reversing_until=r.seconds+.85
 				previous=body.position
-				next_probe=r.seconds-.65
-			battle.override_keys=6 if r.seconds>reversing_until else command
+				next_probe=r.seconds+.65
+			battle.override_keys=6 if r.seconds<reversing_until else command
 			if imminent and r.reloads[0]<=0 and r.reloads[1]>0: battle.key_pressed(KEY_Q)
 			if imminent and r.safe_drive<=0 and r.reloads[1]<=0: battle.key_pressed(KEY_F)
 			if r.offers.size()==3:
@@ -259,8 +265,8 @@ func run() -> void:
 		check(false,"session lost during endurance test")
 		await finish()
 		return
-	check(battle.phase==P.RESULTS and battle.summary.win,"victory")
-	if count==2: check(battle.summary.time>=179.99,"180 seconds")
+	check(battle.phase==P.RESULTS and battle.summary.win,"evacuation")
+	if count==2: check(battle.summary.time>181,"endless clock")
 	var p1=app.game.profile
 	var credits:int=p1.credits
 	check(p1.outings==1 and p1.blueprint and credits>before and battle.saved,"rewards")
@@ -492,7 +498,7 @@ func visuals() -> void:
 		await snap("14_spectator",1)
 	if rank==0:
 		battle.set_physics_process(true)
-		battle.field.seconds=.03
+		battle.finish(true)
 	await wait_for(func(): return battle.phase==P.RESULTS,"won")
 	if rank==0: await wait_for(battle.can_return,"all receipts")
 	await barrier("show_summary")

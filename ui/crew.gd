@@ -17,9 +17,9 @@ func _draw() -> void:
 		g.polygon([mid-162,106,mid+170,106,mid+148,218,mid-179,218],g.INK,3,g.GOLD)
 		g.text(mid-151,138,"ВЫЕЗД   /   СЕКТОР 07",20,g.GOLD,302,g.CENTER,g.heavy)
 		g.text(mid-92,202,str(ceili(battle.countdown)),62,g.PAPER,184,g.CENTER,g.slant)
-	if own.picking>0 and not battle.paused:
+	if battle.drafting:
 		g.box(mid-194,92,388,30,g.INK)
-		g.text(mid-186,114,"Защита   /   автовыбор через %d с"%ceili(own.picking),17,g.CYAN,372,g.CENTER,g.heavy)
+		g.text(mid-186,114,"Бой остановлен   /   Выберите карту" if own.picking>0 else "Ждём выбора экипажа",17,g.CYAN,372,g.CENTER,g.heavy)
 		return
 	if battle.paused: return
 	occupied.clear()
@@ -84,7 +84,7 @@ func report(g:Ink) -> void:
 	var color:=g.CYAN if data.win else g.RUST
 	g.polygon([0,0,1100,0,1100,565,1065,600,0,600],g.INK,3,g.STEEL)
 	g.polygon([0,0,396,0,366,81,0,81],color)
-	g.text(37,54,"ПОБЕДА" if data.win else "ПОРАЖЕНИЕ",38,g.INK,310,g.LEFT,g.slant)
+	g.text(37,54,"ЭВАКУАЦИЯ" if data.win else "ПОРАЖЕНИЕ",38,g.INK,310,g.LEFT,g.slant)
 	g.text(412,51,"СЕКТОР 07    /    ИТОГИ СМЕНЫ",26,g.PAPER,646,g.RIGHT,g.heavy)
 	g.text(42,128,"Время   %02d:%02d       Уровень   %d       Роботы   %d       Спасения   %d"%[int(data.time)/60,int(data.time)%60,data.level,data.kills,data.rescues],23,g.MILK,1014,g.LEFT,g.heavy)
 	var widths:=[220,112,130,140,130,126,126]

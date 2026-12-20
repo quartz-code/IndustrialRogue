@@ -53,6 +53,7 @@ func roster_changed() -> void:
 			d.run.offers.clear()
 			d.run.pending=0
 			send("departed",[uid,d.id])
+	check_choices()
 
 func send(method:String,args:Array) -> void:
 	if not host or s.stopping: return
@@ -208,6 +209,32 @@ func home(key:String,failed:bool) -> void:
 	if failed: game.hud.note("Выезд отменён   /   Проверьте готовность и соединение")
 	print("COOP workshop ",me)
 
+var drafting:=false
+
+func check_choices() -> void:
+	if drafting and not crew.values().any(func(d): return d.active() and d.picking>0):
+		freeze_cards(false)
+
+func freeze_cards(value:bool) -> void:
+	if drafting==value: return
+	send("card_pause",[uid,value])
+	card_pause(uid,value)
+
+@rpc("authority","reliable")
+func card_pause(key:String,value:bool) -> void:
+	if key!=uid or phase!=Phase.COMBAT: return
+	drafting=value
+	own.run.guns.taps=0
+	last_keys=-1
+	for d:Driver in crew.values():
+		d.command=0
+		d.run.guns.trigger=0
+		for gun in d.run.guns.stations: gun.request=0.
+	if paused and value:
+		paused=false
+		game.resume(game.Mode.FIGHT)
+	if overlay: overlay.queue_redraw()
+
 func _physics_process(dt:float) -> void:
 	if not s or s.stopping or phase==Phase.WORKSHOP: return
 	if phase in [Phase.PREPARING,Phase.LOADING]:
@@ -218,10 +245,10 @@ func _physics_process(dt:float) -> void:
 		if host and countdown<=0:
 			send("go",[uid])
 			go(uid)
-	elif phase==Phase.COMBAT:
+	elif phase==Phase.COMBAT and not drafting:
 		controls(dt)
 		if host: simulate(dt)
-		if phase!=Phase.COMBAT: return
+		if phase!=Phase.COMBAT or drafting: return
 		visuals(dt)
 	if overlay: overlay.queue_redraw()
 
@@ -260,7 +287,7 @@ func steer(key:String,seq:int,keys:int,aim:Vector2,boom:float) -> void:
 	var id:=multiplayer.get_remote_sender_id()
 	if not host or phase!=Phase.COMBAT or key!=uid or not crew.has(id) or not s.allowed(id,"drive",60): return
 	var d:Driver=crew[id]
-	if seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>255 or not aim.is_finite() or absf(aim.x)>PI+.001 or absf(aim.y)>.93 or not is_finite(boom) or boom<0 or boom>12.01: return
+	if drafting or seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>255 or not aim.is_finite() or absf(aim.x)>PI+.001 or absf(aim.y)>.93 or not is_finite(boom) or boom<0 or boom>12.01: return
 	d.run.guns.look=aim
 	d.run.guns.boom=boom
 	d.seq=seq
@@ -307,10 +334,10 @@ func broadcast() -> void:
 
 @rpc("authority","call_remote","unreliable_ordered",3)
 func frame(key:String,f:PackedFloat32Array) -> void:
-	if phase!=Phase.COMBAT or key!=uid or f.size()!=6+crew.size()*Driver.STRIDE or f[0]<=last_frame: return
+	if drafting or phase!=Phase.COMBAT or key!=uid or f.size()!=6+crew.size()*Driver.STRIDE or f[0]<=last_frame: return
 	for v in f:
-		if not is_finite(v) or absf(v)>1000000.: return
-	if f[1]<0 or f[1]>180 or f[3]<1 or f[4]<1: return
+		if not is_finite(v) or absf(v)>1.e15: return
+	if f[1]<0 or f[3]<1 or f[4]<1: return
 	for i in range(6,f.size(),Driver.STRIDE):
 		if f[i+11]<0 or f[i+11]>4 or f[i+8]<1 or absf(f[i+2])>Yard.LIMIT or absf(f[i+3])>Yard.LIMIT: return
 	last_frame=int(f[0])
@@ -342,6 +369,7 @@ func init_battle() -> void:
 	snapshot_count=0
 	displayed=0
 	paused=false
+	drafting=false
 	overlay=preload("res://ui/crew.gd").new()
 	game.hud.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -371,7 +399,8 @@ func simulate(dt:float) -> void:
 	if phase==Phase.COMBAT and tick%3==0:
 		broadcast()
 		if not bursts.is_empty():
-			send("salvo",[uid,bursts])
+			for offset in range(0,bursts.size(),96):
+				send("salvo",[uid,bursts.slice(offset,offset+96)])
 			bursts=PackedFloat32Array()
 		replicas.sync(self)
 
@@ -381,7 +410,7 @@ func inventory(key:String,state:int,changes:PackedInt32Array) -> void:
 
 @rpc("authority","call_remote","unreliable_ordered",4)
 func positions(key:String,bots:PackedInt32Array,gears:PackedInt32Array) -> void:
-	if key==uid and phase==Phase.COMBAT: replicas.update(bots,gears)
+	if key==uid and phase==Phase.COMBAT and not drafting: replicas.update(bots,gears)
 
 func effect(kind:int,id:int,a:Vector3,b:Vector3) -> void:
 	send("show_effect",[uid,kind,id,a,b])
@@ -415,12 +444,14 @@ func note(key:String,text:String) -> void:
 
 func key_pressed(key:int) -> void:
 	if phase!=Phase.COMBAT: return
-	if key==KEY_ESCAPE:
+	if drafting and own.picking<=0: return
+	if key==KEY_ESCAPE and not drafting:
 		paused=not paused
 		if paused:
 			game.mode=game.Mode.PAUSE
 			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 			game.hud.menu("ПАУЗА   /   СЕТЕВОЙ БОЙ ПРОДОЛЖАЕТСЯ")
+			if host: game.hud.button("Эвакуация экипажа",-166,85,332,evacuate)
 			game.hud.button("Продолжить",-166,-55,332,key_pressed.bind(KEY_ESCAPE))
 			game.hud.button("Завершить сессию" if host else "Покинуть комнату",-166,15,332,game.leave_session.emit)
 		else:
@@ -458,7 +489,7 @@ func act(id:int,index:int,token:int) -> void:
 	var d:Driver=crew[id]
 	if not d.active(): return
 	if index in [3,4]:
-		if d.picking<=0 and d.run.use_ability(index-3,d.body.position):
+		if not drafting and d.run.use_ability(index-3,d.body.position):
 			effect(index-1,id,d.body.position,d.body.position)
 	elif index in [-1,0,1,2]: sim.choose(d,index,token)
 
@@ -478,9 +509,9 @@ func deal(key:String,token:int,pending:int,level:int,rerolls:int,time:float,offe
 	for v in tiers:
 		if not v is int or v<0 or v>=Run.RARITY.size(): return
 	for v in ranks:
-		if not v is int or v<0 or v>1000: return
+		if not v is int or v<0 or v>level: return
 	for v in stats:
-		if typeof(v) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(v) or v<0 or v>10000: return
+		if typeof(v) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(v) or v<0 or v>10000+level*100: return
 	if stats[1]<=0 or stats[3]<=0: return
 	var r:=own.run
 	r.generation=token
@@ -548,28 +579,32 @@ func watch(id:int) -> void:
 
 
 
+func evacuate() -> void:
+	if host and paused and not drafting and phase==Phase.COMBAT and not sim.active().is_empty():
+		finish(true)
+
 func finish(win:bool) -> void:
 	if phase!=Phase.COMBAT or not host: return
 	var rows:=[]
 	for d:Driver in crew.values():
 		rows.append([d.id,d.run.kills,d.inflicted,d.received,d.rescues,d.distance,roundi(sim.pool) if not d.left else 0,not d.left])
-	var data:={win=win,time=Run.LENGTH-field.seconds,level=field.level,kills=sim.kills,rescues=sim.rescues,plan=field.found,rows=rows}
+	var data:={win=win,time=field.seconds,level=field.level,kills=sim.kills,rescues=sim.rescues,plan=field.found,rows=rows}
 	send("result",[uid,data])
 	result(uid,data)
 
 func valid_result(data:Dictionary) -> bool:
-	if data.size()!=7 or not data.get("win") is bool or not data.get("plan") is bool or not data.get("time") is float or not is_finite(data.time) or data.time<0 or data.time>180.: return false
+	if data.size()!=7 or not data.get("win") is bool or not data.get("plan") is bool or not data.get("time") is float or not is_finite(data.time) or data.time<0: return false
 	if not data.get("rows") is Array or data.rows.size()!=crew.size(): return false
 	for k in ["kills","level","rescues"]:
-		if not data.get(k) is int or data[k]<0 or data[k]>2000: return false
+		if not data.get(k) is int or data[k]<0 or data[k]>100+int(data.time*60.): return false
 	var seen:={}
 	var kills:=0
 	var rescues:=0
 	for row in data.rows:
 		if not row is Array or row.size()!=8 or not row[7] is bool: return false
 		for i in [0,1,2,3,4,6]:
-			if not row[i] is int or row[i]<0 or (i>0 and row[i]>100000): return false
-		if not row[5] is float or not is_finite(row[5]) or row[5]<0 or row[5]>15000: return false
+			if not row[i] is int or row[i]<0 or (i>0 and row[i]>100000+int(data.time*20000.)): return false
+		if not row[5] is float or not is_finite(row[5]) or row[5]<0 or row[5]>15000+data.time*100.: return false
 		if not crew.has(row[0]) or seen.has(row[0]) or row[6]>data.kills*3: return false
 		seen[row[0]]=true
 		kills+=row[1]
@@ -659,4 +694,4 @@ func switch_mode(key:String,slot:int) -> void:
 	var id:=multiplayer.get_remote_sender_id()
 	if not host or key!=uid or phase!=Phase.COMBAT or not crew.has(id) or not s.allowed(id,"switch",5): return
 	var d:Driver=crew[id]
-	if d.active() and d.picking<=0: d.run.guns.toggle(slot)
+	if d.active() and not drafting: d.run.guns.toggle(slot)

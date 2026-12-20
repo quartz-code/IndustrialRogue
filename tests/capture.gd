@@ -122,9 +122,7 @@ func capture() -> void:
 	key(KEY_ESCAPE)
 	await process_frame
 	await save_frame("13_pause")
-	key(KEY_ESCAPE)
-	run.seconds=.005
-	game.combat(.01)
+	game.evacuate()
 	await process_frame
 	await save_frame("14_result")
 	Action.use(game,6)

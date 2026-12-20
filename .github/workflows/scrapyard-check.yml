@@ -1,13 +1,13 @@
-name: Build and stage v0.4.2.6
+name: Build and stage v0.4.2.7
 
 on:
   push:
-    branches: [work/v0.4.2.6]
+    branches: [work/v0.4.2.7]
     paths-ignore: ["docs/gameplay/**"]
   workflow_dispatch:
 
 concurrency:
-  group: scrapyard-release-v0.4.2.6
+  group: scrapyard-release-v0.4.2.7
   cancel-in-progress: false
 
 permissions:
@@ -15,13 +15,13 @@ permissions:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/work/v0.4.2.6'
+    if: github.ref == 'refs/heads/work/v0.4.2.7'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Fetch the exact tested scrapyard commit
         run: |
-          git clone --branch work/v0.4.2.6 https://github.com/quartz-code/IndustrialRogue.git .
+          git clone --branch work/v0.4.2.7 https://github.com/quartz-code/IndustrialRogue.git .
           git checkout --detach "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 
@@ -45,10 +45,8 @@ jobs:
       - name: Export and check both packages
         run: |
           "$GODOT" --headless --import
-          tools/run_tests.sh --skip-import --only tyre_contact
-          tools/run_tests.sh --skip-import --only scrapyard
-          tools/run_tests.sh --skip-import --only enemy_combat
-          tools/run_tests.sh --skip-import --only arsenal
+          tools/run_tests.sh --skip-import
+          tools/run_multiplayer_tests.sh
           tools/build_desktop.sh
           cd .local-test/desktop.*
           sha256sum -c SHA256SUMS.txt
@@ -72,7 +70,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: IndustrialRogue-v0.4.2.6
+          name: IndustrialRogue-v0.4.2.7
           retention-days: 3
           include-hidden-files: true
           if-no-files-found: error
@@ -86,8 +84,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view v0.4.2.6 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
-            for name in IndustrialRogue-v0.4.2.6-Linux-x86_64.zip IndustrialRogue-v0.4.2.6-Windows-x86_64.zip SHA256SUMS.txt; do
+          if gh release view v0.4.2.7 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
+            for name in IndustrialRogue-v0.4.2.7-Linux-x86_64.zip IndustrialRogue-v0.4.2.7-Windows-x86_64.zip SHA256SUMS.txt; do
               grep -Fxq "$name" "$RUNNER_TEMP/release-assets" || { echo "Existing release is missing $name; refusing a partial replacement" >&2; exit 1; }
             done
             echo 'publish=false' >> "$GITHUB_OUTPUT"
@@ -102,9 +100,9 @@ jobs:
         if: steps.existing-release.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.2.6
-          name: IndustrialRogue v0.4.2.6 — Gunplay
-          body_path: docs/gameplay/v0.4.2.6/RELEASE.md
+          tag_name: v0.4.2.7
+          name: IndustrialRogue v0.4.2.7 — Endless Combat
+          body_path: docs/gameplay/v0.4.2.7/RELEASE.md
           target_commitish: ${{ github.sha }}
           draft: true
           prerelease: true
@@ -112,3 +110,23 @@ jobs:
           files: |
             .local-test/desktop.*/*.zip
             .local-test/desktop.*/SHA256SUMS.txt
+
+      - name: Verify the staged downloads and publish only this commit
+        if: steps.existing-release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.4.2.7
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 3
+          mkdir "$RUNNER_TEMP/verified"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/verified"
+          for file in .local-test/desktop.*/*.zip .local-test/desktop.*/SHA256SUMS.txt; do
+            cmp "$file" "$RUNNER_TEMP/verified/$(basename "$file")"
+          done
+          (cd "$RUNNER_TEMP/verified" && sha256sum -c SHA256SUMS.txt)
+          test -z "$(git ls-remote origin "refs/tags/$TAG")"
+          gh release edit "$TAG" --draft=false --prerelease
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"

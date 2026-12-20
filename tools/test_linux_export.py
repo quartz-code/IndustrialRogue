@@ -154,7 +154,16 @@ try:
  for instance in [host,client]:
   drive(instance,'w',True)
   drive(instance,'a',True)
- logs=wait_both('COOP results',225)
+ time.sleep(6)
+ # Exercise host extraction through the actual pause menu.
+ d=host[1]
+ for down in (1,0):
+  t.XTestFakeKeyEvent(d,x.XKeysymToKeycode(d,0xff1b),down,0)
+  x.XFlush(d)
+  time.sleep(.25)
+ click(host,640,464)
+ logs=wait_both('COOP results',30)
+ assert all("COOP results true" in log for log in logs)
  for instance in [host,client]:
   drive(instance,'a',False)
   drive(instance,'w',False)
