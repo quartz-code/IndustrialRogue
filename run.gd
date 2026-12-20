@@ -55,7 +55,6 @@ var plan: Node3D
 var found := false
 
 signal collected(message: String)
-const SUPPLIES := ["Ремкомплект","Маховик","Сборщик"]
 var cases: Array[Node3D] = []
 var surge := 0.0
 var suction := 0.0
@@ -70,10 +69,6 @@ var rerolls := 1
 
 func cache_at(id: int, pos: Vector3) -> Node3D:
 	var crate := art.model(self,"kit"+str(id),Yard.on_ground(pos) if yard else pos)
-	var title := art.sign3(crate,Vector3(0,3.04,0),"ЧЕРТЁЖ" if id==3 else SUPPLIES[id],Art.WHITE,.007)
-	title.outline_size = 16
-	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	title.visibility_range_end = 36
 	return crate
 
 func use_ability(id: int, origin: Vector3) -> bool:

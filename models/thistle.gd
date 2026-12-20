@@ -14,11 +14,9 @@ var hull:int
 var cannon:Dictionary
 var ram:Dictionary
 var shooting:=false
-var title:Label3D
 var lanes:Array[MeshInstance3D]=[]
 var plating:Array[MeshInstance3D]=[]
 var tractor:Node3D
-var last_text:=""
 signal fired(pos:Vector3)
 
 func deploy(art:Art,level:int,players:int) -> void:
@@ -40,10 +38,6 @@ func deploy(art:Art,level:int,players:int) -> void:
 	tractor.scale=Vector3.ONE*SIZE
 	for part:MeshInstance3D in tractor.find_children("*","MeshInstance3D"):
 		plating.append(part)
-	title=art.sign3(self,Vector3.UP*(3.56*SIZE+.54),"",Art.GOLD,.005)
-	title.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	title.outline_size=10
-	title.visibility_range_end=48
 	for angle:float in ([0.,-FAN,FAN] if rank>=3 or (rank>=2 and crew==4) else [0.]):
 		var lane:=art.box(self,Vector3.ZERO,Vector3.ONE,Color.WHITE)
 		lane.rotation.y=angle
@@ -126,12 +120,6 @@ func _animate(dt:float,_distance_to_car:float) -> void:
 			for mesh in plating: mesh.material_overlay=null
 	var armed:=phase==Phase.WINDUP
 	var firing:=phase==Phase.STRIKE and shooting
-	var text:="ЧЕРТОПОЛОХ %d  •  %d%%" % [rank,ceili(100.*hp/hull)]
-	if armed: text+="  /  ВМ-23К" if shooting else "  /  ТАРАН"
-	if text!=last_text:
-		title.text=text
-		title.modulate=ALERT if armed else Art.GOLD
-		last_text=text
 	if armed and not shooting and not warning: _warning()
 	if warning:
 		warning.visible=armed and not shooting

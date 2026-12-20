@@ -13,7 +13,6 @@ const STEEL := Color("627581")
 const DARK := Color("26313b")
 const OXIDE := Color("a14931")
 const ORANGE := Color("e99f40")
-const PAPER := Color("dfd0ac")
 # x, z, width, depth. Identical footprints are used by physics and AI.
 const BLOCKS := [
 	Vector4(-13,-3,8,13), Vector4(15,-9,7,12), Vector4(-34,13,8,10),
@@ -193,19 +192,6 @@ static func build(art:RefCounted,root:Node3D) -> void:
 		root.add_child(boundary)
 		boundary.rotation.y=j*PI/2.
 		art.collider(boundary,Vector3(WALL*2.+1.,13,1)).position=Vector3(0,2.5,-WALL)
-	for data:Array in [
-		[Vector3(0,6.12,-42),"ПЕРЕГРУЗКА  /  07",0.],
-		[Vector3(-50,2.9,-12),"ОТСТОЙНИК",0.],
-		[Vector3(54,8.6,-16.6),"ГРЕБЕНЬ  /  ВОСТОК",0.],
-		[Vector3(-15,3.8,-44.8),"РЕЛЬСОВЫЙ ДВОР",0.],
-		[Vector3(-13,4.6,4.1),"ПРЕССОВАЯ",0.],
-		[Vector3(17,4.8,-19.2),"СОРТИРОВКА",PI],
-		[Vector3(-34,4.5,20.2),"КУЗОВА",0.]]:
-		var label:Label3D=art.sign3(root,data[0],data[1],PAPER,.019)
-		label.rotation.y=data[2]
-		label.double_sided=false
-	var mark:Label3D=art.sign3(root,Vector3(0,.1,24),"З Е Н И Т   /   П Р И Ё М",PAPER,.015)
-	mark.rotation.x=-PI/2.
 
 func make_ground() -> void:
 	for iz in CELLS:
