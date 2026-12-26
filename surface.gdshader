@@ -1,12 +1,14 @@
 shader_type spatial;
 render_mode specular_disabled;
 #include "res://assets/shaders/coat.gdshaderinc"
+#include "res://assets/shaders/yard.gdshaderinc"
 uniform sampler2D grit : filter_linear_mipmap,repeat_enable;
 uniform vec4 paint : source_color = vec4(1.);
 uniform int finish = 0;
 uniform bool facility = false;
 uniform bool grid = false;
 uniform bool scenery = false;
+uniform bool horizon = false;
 uniform int detail = 2;
 uniform float bands : hint_range(2.,6.,1.) = 3.;
 uniform float softness : hint_range(.01,.45) = .15;
@@ -48,23 +50,7 @@ void fragment(){
 	float spec = .1;
 	vec3 emission = vec3(0.);
 	if(f==11){
-		uv=local.xz;
-		float core=min(abs(uv.x+5.*sin(uv.y*.08)),abs(uv.y+18.-.22*uv.x));
-		float north=length(vec2(uv.x,max(0.,abs(uv.y+43.)-18.)));
-		float ridge=length(vec2(uv.x-45.-2.8*cos((uv.y+4.)*.093),max(0.,abs(uv.y)-42.)));
-		float basin=length(vec2(uv.x+45.-4.0*sin(uv.y*.105),max(0.,abs(uv.y)-32.)));
-		float bypass=length(vec2(uv.y-38.+.09*uv.x,max(0.,abs(uv.x)-49.)));
-		float road=min(min(core,north),min(min(ridge,basin),bypass));
-		float dust=texture(grit,uv*.063).r;
-		float pebble=detail>0 ? texture(grit,uv*.93).r : .5;
-		vec3 soil=mix(vec3(.24,.144,.097),vec3(.39,.268,.170),smoothstep(.20,2.9,height)*.58+dust*.42);
-		vec3 asphalt=mix(vec3(.105,.126,.140),vec3(.197,.174,.160),dust);
-		float edge=smoothstep(3.0,5.8,road+(dust-.5)*.8);
-		float wheel=1.-smoothstep(.16,.47,abs(road-1.42));
-		float fleck=smoothstep(.70,.80,pebble)*.12-smoothstep(.68,.77,1.-pebble)*.14;
-		base=mix(asphalt*(1.-wheel*.25),soil,edge)*(1.+fleck);
-		float paint_dash=step(.49,fract(uv.y*.235))*(1.-smoothstep(.044,.094,abs(uv.x+5.*sin(uv.y*.08))));
-		base=mix(base,vec3(.45,.32,.115),paint_dash*.74*smoothstep(.28,.62,pebble));
+		base=yard_surface(local,cloud,grain,grit);
 		spec=0.;
 	}else if(f==6 || f==7){
 		// Darken wheel runs and introduce long, wind-streaked dunes between them.
@@ -128,6 +114,11 @@ void fragment(){
 		float skylight=step(.59,COLOR.b)*step(.14,COLOR.b-COLOR.r);
 		emission+=strip*vec3(.69,.85,.96)+skylight*vec3(.055,.122,.18);
 		base*=.82+.18*smoothstep(.15,2.,height);
+	}
+	if(horizon){
+		// Compress distant orange rock values so silhouettes stay readable through dust.
+		base *= f==8 ? vec3(.53,.57,.72) : vec3(.74,.82,.95);
+		if(f==8) emission+=vec3(.024,.023,.059);
 	}
 	ALBEDO = base;
 	EMISSION = emission;

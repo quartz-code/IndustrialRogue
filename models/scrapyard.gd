@@ -7,8 +7,6 @@ const EDGE := 61.
 const STEP := 2.
 const CELLS := 64
 const SOIL := Color("755847")
-const BANK := Color("a47753")
-const ROAD := Color("4c4a4b")
 const STEEL := Color("627581")
 const DARK := Color("26313b")
 const OXIDE := Color("a14931")
@@ -20,11 +18,29 @@ const BLOCKS := [
 	Vector4(34,16,8,7), Vector4(-13,-32,9,5), Vector4(15,-33,9,5),
 	Vector4(-34,-20,7,12), Vector4(34,-17,6,10), Vector4(31,32,8,6),
 	Vector4(-33,33,8,7), Vector4(-14,38,10,6), Vector4(14,39,9,6),
-	Vector4(-15,-52,5.8,14), Vector4(13,-52,5.8,14),
+	Vector4(-16,-52,5.8,14), Vector4(16,-52,5.8,14),
 	Vector4(-51,-16,9,8), Vector4(-51,15,9,8),
 	Vector4(54,-19,4.2,5.8), Vector4(54,24,7,9),
 	Vector4(-8,-42,2.4,2.8), Vector4(8,-42,2.4,2.8),
-	Vector4(46,45,9,6), Vector4(-46,44,7,6)
+	Vector4(46,45,9,6), Vector4(-46,44,7,6),
+	Vector4(-34,-3,7,6), Vector4(35,-1,7,7),
+	Vector4(-36,-51,12,5), Vector4(36,-51,12,5)
+]
+# Road centrelines in metres. Bake the road mask again after changing the layout.
+const ROUTES := [
+	[Vector2(0,53),Vector2(0,20),Vector2(0,-54)],
+	[Vector2(-20,-24),Vector2(20,-24),Vector2(24,-20),Vector2(24,16),
+		Vector2(22,22),Vector2(16,26),Vector2(-16,26),Vector2(-22,22),
+		Vector2(-24,16),Vector2(-24,-20),Vector2(-20,-24)],
+	[Vector2(-20,-24),Vector2(-24,-31),Vector2(-28,-38),Vector2(-35,-40),
+		Vector2(-42,-36),Vector2(-44,-27),Vector2(-42,-15),Vector2(-45,0),
+		Vector2(-42,14),Vector2(-43,25),Vector2(-41,34),Vector2(-37,44),
+		Vector2(-32,50),Vector2(-23,53),Vector2(23,53),Vector2(32,50),
+		Vector2(37,44),Vector2(41,34),Vector2(45,24),Vector2(45,14),
+		Vector2(48,0),Vector2(46,-17),Vector2(43,-31),Vector2(39,-38),
+		Vector2(32,-40),Vector2(26,-37),Vector2(23,-30),Vector2(20,-24)],
+	[Vector2(-44,4),Vector2(-33,4),Vector2(-23,8),Vector2(-13,10),Vector2(0,10),
+		Vector2(14,7),Vector2(27,7),Vector2(36,7),Vector2(46,10)]
 ]
 const PORTALS := [
 	Vector2(-10,8),Vector2(11,7),Vector2(-28,3),Vector2(28,4),
@@ -36,7 +52,12 @@ const PORTALS := [
 ]
 static var heights := PackedFloat32Array()
 static var terrain: ArrayMesh
+const Plant=preload("res://models/yard_plant.gd")
 static var hardware: ArrayMesh
+static var perimeter: ArrayMesh
+static var machinery: ArrayMesh
+static var blades: ArrayMesh
+static var exhaust: QuadMesh
 static var ground_shape: Shape3D
 
 static func mound(x:float,z:float,cx:float,cz:float,rx:float,rz:float,h:float) -> float:
@@ -56,6 +77,10 @@ static func prepare() -> void:
 			y+=mound(x,z,48,-4,17,32,5.6)
 			y+=mound(x,z,-47,0,17,24,-2.35)
 			y+=mound(x,z,37,-50,20,16,1.5)
+			# Cut the rail yard into the north bank and bank the southern escape turns.
+			y+=mound(x,z,-34,-48,23,17,3.8)+mound(x,z,0,-54,18,14,-1.45)
+			y+=mound(x,z,34,43,21,19,3.7)+mound(x,z,-32,45,22,18,3.)
+			y+=mound(x,z,1,49,21,13,-1.35)
 			heights[iz*(CELLS+1)+ix]=y
 
 static func height(x:float,z:float) -> float:
@@ -157,6 +182,31 @@ static func build(art:RefCounted,root:Node3D) -> void:
 		builder=new()
 		builder.make_yard()
 		hardware=builder.bake()
+		builder=new()
+		builder.make_perimeter()
+		perimeter=builder.bake()
+		var mill:=Plant.new()
+		mill.mill()
+		mill.sorting_hall()
+		for i in [0,1,2,3,8,9,10,11,14,15]:
+			var b:Vector4=BLOCKS[i]
+			mill.bumpers(b,height(b.x,b.y))
+		mill.refinery()
+		for i in [8,9]:
+			var b:Vector4=BLOCKS[i]
+			mill.bunker(on_ground(Vector3(b.x,0,b.y)),Plant.TEAL if i==8 else Plant.RUST)
+		for i in [16,17]:
+			var b:Vector4=BLOCKS[i]
+			mill.turbine(on_ground(Vector3(b.x,0,b.y),8.65 if i==16 else 6.25))
+		for i in range(22,BLOCKS.size()):
+			var b:Vector4=BLOCKS[i]
+			var p:=on_ground(Vector3(b.x,0,b.y))
+			mill.breakers(p,b.z,Plant.RUST if i%2 else Plant.TEAL)
+			if i>=24: mill.floodlights(p)
+		machinery=mill.bake()
+		var rotor:=Plant.new()
+		rotor.fan_blades()
+		blades=rotor.bake()
 	var land:=MeshInstance3D.new()
 	land.mesh=terrain
 	root.add_child(land)
@@ -169,33 +219,74 @@ static func build(art:RefCounted,root:Node3D) -> void:
 	var shape:=CollisionShape3D.new()
 	shape.shape=ground_shape
 	hills.add_child(shape)
-	var props:=MeshInstance3D.new()
-	props.mesh=hardware
-	root.add_child(props)
-	art.surface(props,Color.WHITE,"workshop")
-	for item:Vector4 in BLOCKS:
-		var body:=StaticBody3D.new()
-		root.add_child(body)
-		body.position=Vector3(item.x,height(item.x,item.y)+.65,item.y)
-		art.collider(body,Vector3(item.z,5.1,item.w))
+	for part:ArrayMesh in [hardware,perimeter,machinery]:
+		var props:=MeshInstance3D.new()
+		props.mesh=part
+		root.add_child(props)
+		art.surface(props,Color.WHITE,"workshop")
+		if part==perimeter: props.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in [16,17]:
+		var b:Vector4=BLOCKS[i]
+		var fan:=MeshInstance3D.new()
+		fan.mesh=blades
+		root.add_child(fan)
+		art.surface(fan,Color.WHITE,"workshop")
+		fan.position=on_ground(Vector3(b.x,0,b.y),4.44+(8.65 if i==16 else 6.25))
+		fan.create_tween().set_loops().tween_property(fan,"rotation:x",TAU,8. if i==16 else 11.).from(0.)
+	if art.grit and art.Rendering.level>0:
+		add_exhaust(root,art.grit)
+	var solids:=StaticBody3D.new()
+	root.add_child(solids)
+	for i in BLOCKS.size():
+		var item:Vector4=BLOCKS[i]
+		var top:=3.2
+		if i==0: top=6.9
+		elif i==1: top=4.2
+		elif i in [8,9]: top=4.58
+		elif i in [16,17]: top=8.74 if i==16 else 6.34
+		elif i in [18,19]: top=5.28
+		elif i in [22,23]: top=2.41
+		var floor_y:=height(item.x,item.y)
+		art.collider(solids,Vector3(item.z,top+2.,item.w)).position=Vector3(item.x,floor_y+top*.5-1.,item.y)
+	art.collider(solids,Vector3(6.,3.1,4.)).position=Vector3(15,6.6,-5.58)
+	for i in [16,17]:
+		var b:Vector4=BLOCKS[i]
+		var fan:=art.collider(solids,Vector3(2.,5.6,5.6)) as CollisionShape3D
+		fan.position=on_ground(Vector3(b.x,0,b.y),4.44+(8.65 if i==16 else 6.25))
+	# Camera arm and projectiles must respect the underside of each overhead span.
+	art.collider(solids,Vector3(35,2.6,3)).position=Vector3(1,10,-5)
+	art.collider(solids,Vector3(2.4,2.7,2.4)).position=Vector3(-4.75,7.35,-5)
+	art.collider(solids,Vector3(18,1.5,2.8)).position=Vector3(0,5.45,-42)
+	art.collider(solids,Vector3(5,2,31)).position=Vector3(-51.5,7.3,-.5)
 	for j in 4:
-		var boundary:=StaticBody3D.new()
-		root.add_child(boundary)
+		var boundary:CollisionShape3D=art.collider(solids,Vector3(WALL*2.+1.,13,1))
 		boundary.rotation.y=j*PI/2.
-		art.collider(boundary,Vector3(WALL*2.+1.,13,1)).position=Vector3(0,2.5,-WALL)
+		boundary.position=boundary.basis*Vector3(0,2.5,-WALL)
 	for data:Array in [
-		[Vector3(0,6.12,-42),"ПЕРЕГРУЗКА  /  07",0.],
-		[Vector3(-50,2.9,-12),"ОТСТОЙНИК",0.],
-		[Vector3(54,8.6,-16.6),"ГРЕБЕНЬ  /  ВОСТОК",0.],
-		[Vector3(-15,3.8,-44.8),"РЕЛЬСОВЫЙ ДВОР",0.],
-		[Vector3(-13,4.6,4.1),"ПРЕССОВАЯ",0.],
-		[Vector3(17,4.8,-19.2),"СОРТИРОВКА",PI],
-		[Vector3(-34,4.5,20.2),"КУЗОВА",0.]]:
-		var label:Label3D=art.sign3(root,data[0],data[1],PAPER,.019)
+		[Vector3(0,8.04,63.05),"03    /    ЛИТЕЙНАЯ",PI,.022],
+		[Vector3(1,10.06,-3.32),"ЗЕНИТ  /  07",0.,.017],
+		[Vector3(0,5.58,-40.32),"РЕЛЬСОВЫЙ ДВОР",0.,.010],
+		[Vector3(-48.80,7.31,-.5),"ОТСТОЙНИК",PI/2,.016]]:
+		var label:Label3D=art.sign3(root,data[0],data[1],PAPER,data[3])
 		label.rotation.y=data[2]
 		label.double_sided=false
-	var mark:Label3D=art.sign3(root,Vector3(0,.1,24),"З Е Н И Т   /   П Р И Ё М",PAPER,.015)
-	mark.rotation.x=-PI/2.
+		label.visibility_range_end=75.
+		label.outline_size=0
+
+static func add_exhaust(root:Node3D,grit:ImageTexture) -> void:
+	if not exhaust:
+		exhaust=QuadMesh.new()
+		exhaust.size=Vector2(12.,20.)
+		var smoke:=ShaderMaterial.new()
+		smoke.shader=preload("res://assets/shaders/stack.gdshader")
+		smoke.set_shader_parameter("clouds",grit)
+		exhaust.material=smoke
+	for i in 3:
+		var plume:=MeshInstance3D.new()
+		plume.mesh=exhaust
+		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plume.position=Vector3((14.-8.*i)*1.43,35.+4*i,57.*1.43)
+		root.add_child(plume)
 
 func make_ground() -> void:
 	for iz in CELLS:
@@ -214,6 +305,10 @@ func make_yard() -> void:
 		var y:=height(b.x,b.y)
 		offset=Vector3(b.x,y,b.y)
 		var c:=OXIDE if i%3==0 else STEEL if i%3==1 else Color("77604f")
+		# Bury the retaining walls into the slope so a solid island has a visible edge.
+		if i not in [18,19]:
+			plate(Vector3(0,-.62,0),Vector3(b.z,2.12,b.w),DARK,.12)
+		if i in [8,9] or i>=22: continue
 		if i>=12:
 			make_annex_block(i,b,c)
 		elif i<4:
@@ -260,6 +355,17 @@ func make_yard() -> void:
 			plate(Vector3(x,.23,b.w*.485),Vector3(b.z*.115,.24,.14),ORANGE if j%2==0 else DARK,.018,Vector3(0,0,.26))
 		for s:float in [-1.,1.]:
 			plate(Vector3(s*(b.z*.5-.16),.15,0),Vector3(.31,1.35,b.w),DARK,.025)
+	offset=Vector3.ZERO
+	make_annex_landmarks()
+	for i in 206:
+		var p:=Vector3(rng.randf_range(-61,61),0,rng.randf_range(-60,60))
+		if absf(p.x)<4 or p.z>12 and absf(p.x)<9: continue
+		p=on_ground(p,.035)
+		plate(p,Vector3(rng.randf_range(.10,.43),rng.randf_range(.015,.10),rng.randf_range(.11,.54)),[Color("52433a"),Color("7d6a5e"),Color("ac7858")][i%3],.01,Vector3(0,rng.randf()*PI,0))
+
+func make_perimeter() -> void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=820
 	for j in 4:
 		frame=Basis(Vector3.UP,j*PI/2.)
 		offset=Vector3.ZERO
@@ -269,39 +375,15 @@ func make_yard() -> void:
 			var color:=OXIDE.darkened(.24) if (i+j)%3==0 else STEEL.darkened(.22)
 			plate(Vector3(x+2.4,.74,-WALL),Vector3(4.66,2.3,.14),color)
 			for k in 6:
-				plate(Vector3(x+.55+k*.71,.74,-WALL+.10),Vector3(.075,2.2,.09),DARK,.01)
+				var p:=Vector3(x+.55+k*.71,.74,-WALL+.10)
+				var u:=Vector3(.04,0,0)
+				var v:=Vector3(0,1.1,0)
+				quad(p-u-v,p+u-v,p+u+v,p-u+v,DARK)
 		for y:float in [.19,1.75,2.64]:
 			plate(Vector3(0,y,-WALL-.05),Vector3(WALL*2.,.13,.22),DARK)
 		for n in 22:
 			var p:=Vector3(-60.+n*5.7,rng.randf_range(.73,2.78),-WALL-1.3)
 			plate(p,Vector3(rng.randf_range(2.1,5.3),rng.randf_range(.42,1.50),rng.randf_range(1.16,2.34)),[STEEL,OXIDE,DARK][(j+n)%3],.09,Vector3(.33*n,.12*n,.09*n))
-	frame=Basis.IDENTITY
-	offset=Vector3.ZERO
-	# A broken transfer crane silhouettes the north yard.
-	for x in [-35.,-17.]:
-		plate(Vector3(x,5.25,-35),Vector3(.85,11.7,1.13),STEEL,.13)
-		plate(Vector3(x,5.4,-35.26),Vector3(.31,10.8,.26),OXIDE)
-	plate(Vector3(-26,10.9,-35),Vector3(22,1.17,1.36),DARK,.10)
-	for i in 12:
-		var x:float=-36.+i*1.7
-		rod(Vector3(x,10.38,-34.29),Vector3(x+1.6,11.37,-34.29),.105,ORANGE,6)
-	rod(Vector3(-26,10.2,-34.9),Vector3(-26,5.1,-34.9),.041,DARK,6)
-	plate(Vector3(-26,4.94,-34.9),Vector3(1.3,.51,.88),OXIDE,.10)
-	make_annex_landmarks()
-	for i in PORTALS.size():
-		var p:Vector2=PORTALS[i]
-		var dir:=Vector2(.94,.35) if i%2 else Vector2(.94,-.35)
-		for s:float in [-1,1]:
-			var pos:=p+dir*s*2.05
-			var base:=on_ground(Vector3(pos.x,0,pos.y))
-			plate(base+Vector3.UP*.37,Vector3(.42,.85,.39),DARK,.062)
-			plate(base+Vector3.UP*.78,Vector3(.40,.16,.34),ORANGE,.040)
-	for i in 206:
-		var p:=Vector3(rng.randf_range(-61,61),0,rng.randf_range(-60,60))
-		if absf(p.x)<4 or p.z>12 and absf(p.x)<9: continue
-		p=on_ground(p,.035)
-		plate(p,Vector3(rng.randf_range(.10,.43),rng.randf_range(.015,.10),rng.randf_range(.11,.54)),[Color("52433a"),Color("7d6a5e"),Color("ac7858")][i%3],.01,Vector3(0,rng.randf()*PI,0))
-
 # N: rail wagons. W: fractured tanks. E: open service towers.
 func make_annex_block(i:int,b:Vector4,c:Color) -> void:
 	if i in [12,13]:
@@ -347,7 +429,7 @@ func make_annex_block(i:int,b:Vector4,c:Color) -> void:
 
 func make_annex_landmarks() -> void:
 	# Two sets of buried rails run almost flush with the loading apron.
-	for center:float in [-15.,13.]:
+	for center:float in [-16.,16.]:
 		for i in range(50):
 			var z:=-62.+.78*i
 			var h:=height(center,z)
@@ -356,16 +438,13 @@ func make_annex_landmarks() -> void:
 				var x:=center+1.35*side
 				rod(on_ground(Vector3(x,0,z),.078),on_ground(Vector3(x,0,z+.81),.078),.044,STEEL,6)
 	# Drive-through loader. The support columns are solid; the road below is clear.
-	plate(Vector3(0,5.49,-42),Vector3(18,1.27,2.65),DARK,.11)
+	plate(Vector3(0,5.49,-42),Vector3(18,1.62,2.65),DARK,.11)
 	plate(Vector3(0,5.47,-40.61),Vector3(16,.12,.19),ORANGE)
+	plate(Vector3(0,5.58,-40.48),Vector3(8.24,1.27,.23),DARK)
 	for i in 12:
+		if i in range(3,9): continue
 		var x:=-7.65+i*1.4
 		rod(Vector3(x,5.04,-40.56),Vector3(x+1.34,5.91,-40.56),.078,STEEL,6)
 	for i in 15:
 		var x:=-6.93+i*.99
-		plate(Vector3(x,4.82,-40.55),Vector3(.49,.24,.13),ORANGE if i%2==0 else DARK,.012,Vector3(0,0,.39))
-	# High-level markers: visible from both ends of the east service lane.
-	for z:float in [-37.,0.,34.]:
-		var base:=on_ground(Vector3(57,0,z))
-		rod(base,base+Vector3.UP*2.3,.07,DARK,8)
-		plate(base+Vector3.UP*2.20,Vector3(.67,.30,.34),ORANGE,.05)
+		plate(Vector3(x,4.87,-40.63),Vector3(.49,.24,.13),ORANGE if i%2==0 else DARK,.012,Vector3(0,0,.39))

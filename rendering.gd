@@ -30,11 +30,14 @@ static func surface(node: MeshInstance3D, paint: Color, kind: String, grit: Imag
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://surface.gdshader")
 		mat.set_shader_parameter("grit",grit)
+		if kind=="scrapyard_ground":
+			mat.set_shader_parameter("roads",preload("res://assets/yard_roads.png"))
 		mat.set_shader_parameter("paint",paint)
 		mat.set_shader_parameter("finish",FINISH.get(kind, 0))
 		mat.set_shader_parameter("facility",kind=="facility")
 		mat.set_shader_parameter("grid",kind=="concrete_grid")
-		mat.set_shader_parameter("scenery",kind=="quarry")
+		mat.set_shader_parameter("scenery",kind in ["quarry","horizon"])
+		mat.set_shader_parameter("horizon",kind=="horizon")
 		mat.set_meta("outlined",kind in OUTLINED)
 		_palette[key] = mat
 		_configure(mat)

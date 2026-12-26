@@ -200,7 +200,10 @@ func sky(env: Environment) -> void:
 
 func arena(root: Node3D) -> void:
 	root.set_meta("scrapyard",true)
-	model(root,"quarry").scale=Vector3(1.43,1.,1.43)
+	var horizon:=model(root,"quarry")
+	horizon.scale=Vector3(1.43,1.,1.43)
+	horizon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	surface(horizon,Color.WHITE,"horizon")
 	preload("res://models/scrapyard.gd").build(self,root)
 
 func robot(root: Node3D, heavy: bool) -> void:
