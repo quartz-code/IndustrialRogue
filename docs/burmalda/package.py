@@ -7,9 +7,9 @@ here = Path(__file__).resolve().parent
 captures = here.parents[1] / ".local-test" / "b09-shots"
 page = (here / "index.html").read_text(encoding="utf-8")
 page = page.replace("'01-transform.png'", "$('frame').src")
-for name in ("00-reveal.png", "01-transform.png", "02-hunt.png", "Director.mp3",
+for name in ("00-reveal.png", "01-transform.png", "02-hunt.png", "../../assets/audio/director.mp3",
              "../v0.4.2/01_rack.png", "../v0.4.2/12_installed.png", "../v0.4.2/16_three.png"):
-    path = captures / Path(name).name if name.startswith("../") else here / name
+    path = captures / Path(name).name if name.startswith("../v0.") else here / name
     mime = "image/png" if path.suffix == ".png" else "audio/mpeg"
     if page.count(name) != 1:
         raise ValueError(f"Expected a single reference to {name}")

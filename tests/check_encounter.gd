@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Encounter = preload("res://docs/burmalda/encounter.gd")
+const Encounter = preload("res://director/encounter.gd")
 const Call = Encounter.Call
 const Phase = Encounter.Phase
 var checks := 0

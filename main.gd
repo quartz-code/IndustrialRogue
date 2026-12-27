@@ -531,6 +531,12 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	if mode == Mode.DRIVE and actor.position.z < -8.45:
 		launch()
 
+func create_field() -> Run:
+	art.arena(world)
+	var field := Run.new()
+	field.yard = true
+	return field
+
 func launch() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 68
@@ -539,11 +545,9 @@ func launch() -> void:
 	world.remove_child(actor)
 	clear_world()
 	world.add_child(actor)
-	art.arena(world)
 	distance=0.
-	run = Run.new()
+	run = create_field()
 	world.add_child(run)
-	run.yard=true
 	run.setup(profile)
 	run.guns.shot.connect(fire_visual.bind(run,true))
 	run.guns.explosion.connect(detonate)
@@ -562,7 +566,7 @@ func launch() -> void:
 	run.struck.connect(fx.strike)
 	run.collected.connect(hud.note)
 	actor.position = Vector3(0,0,20)
-	actor.position.y=preload("res://models/scrapyard.gd").height(0.,20.)
+	if run.yard: actor.position.y=Run.Yard.height(0.,20.)
 	actor.rotation = Vector3.ZERO
 	speed = 0
 	handling.reset(actor)

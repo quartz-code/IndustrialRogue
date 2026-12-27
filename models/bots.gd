@@ -4,6 +4,7 @@ const Yard=preload("res://models/scrapyard.gd")
 const Art = preload("res://art.gd")
 const Builder = preload("res://models/mesh_builder.gd")
 const EDGE := 43.0
+var edge_limit := EDGE
 const IDLE := Color("ffcb51")
 const ALERT := Color("ff4f2d")
 const STOP := Color("81c4b8")
@@ -84,7 +85,7 @@ func push_away(from: Vector3) -> void:
 	if away.is_zero_approx():
 		away = Vector3.FORWARD.rotated(Vector3.UP,_phase)
 	var next:Vector3=position
-	var bound:=Yard.EDGE if yard else EDGE
+	var bound:=Yard.EDGE if yard else edge_limit
 	for i in 8:
 		var point:Vector3=(next + away.normalized()).clampf(-bound,bound)
 		next=Yard.fit_bot(next,point,clearance) if yard else point
@@ -237,7 +238,7 @@ func advance(delta:float,target:Vector3,velocity:Vector3,pressure:float,car:Node
 		var old:Vector3=previous.get(body.get_instance_id(),body.position)
 		span=maxf(span,body.position.distance_to(old))
 	var count:=maxi(1,ceili((movement.length()+span)/STEP))
-	var bound:=Yard.EDGE if yard else EDGE
+	var bound:=Yard.EDGE if yard else edge_limit
 	var landed:=false
 	for i in count:
 		var next:=position+movement/count

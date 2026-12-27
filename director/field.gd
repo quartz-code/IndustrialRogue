@@ -1,0 +1,106 @@
+extends "res://run.gd"
+
+const Machine = preload("res://director/burmalda.gd")
+const Rules = preload("res://director/encounter.gd")
+const Guard = preload("res://director/yard_thistle.gd")
+const Court = preload("res://models/director_yard.gd")
+const ENTRY := Vector3(49,0,-14)
+var director: Machine
+var escort: Guard
+var rules := Rules.new()
+var relay_strikes := 0
+var completed := false
+var introduced := false
+var cooled := false
+signal reveal
+
+func _guard(at: Vector3, level_rank: int) -> Guard:
+	var bot := Guard.new()
+	add_child(bot)
+	bot.deploy(art, level_rank, 1)
+	bot.position = at
+	bot.winding.connect(warning.emit)
+	bot.fired.connect(boss_fired.emit)
+	spawned += 1
+	bot.set_meta("serial",spawned)
+	bots.append(bot)
+	return bot
+
+func supplies(_has_plan: bool, _outings: int) -> void:
+	_guard(Vector3(0,0,20),1)
+	max_hp = 180
+	hp = max_hp
+
+func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
+	if bot.hp <= 0 or not bots.has(bot): return
+	if bot == director:
+		if director.hit_relay(origin): relay_strikes += 1
+		elif director.hint.begins_with("Перегрев") and amount > 0:
+			amount = roundi(amount*1.5)
+	if (amount if amount>=0 else power) >= bot.hp:
+		if bot is Guard:
+			if not rules.record_thistle(bot.get_meta("serial"),bot.rank,bot==escort):
+				bot.hp = 0
+				destroyed.emit(bot.position)
+				_retire()
+				return
+		elif bot == director:
+			completed = true
+			_retire()
+	super.strike(bot,origin,amount)
+
+func _retire() -> void:
+	if is_instance_valid(escort):
+		escort.hp = 0
+		bots.erase(escort)
+		escort.queue_free()
+		escort = null
+
+func _arrive() -> void:
+	introduced = true
+	rules.begin_encounter()
+	director = Machine.new()
+	add_child(director)
+	director.deploy(art)
+	director.position = Vector3(0,0,-46)
+	director.rotation.y = PI
+	director.winding.connect(warning.emit)
+	spawned += 1
+	director.set_meta("serial",spawned)
+	bots.append(director)
+	guns.rockets.clear()
+	reveal.emit()
+
+func tick(delta: float, player: Node3D) -> void:
+	if completed: return
+	if not introduced and bots.is_empty():
+		_arrive()
+		return
+	super.tick(delta, player)
+
+func waves(dt: float, point: Node3D, _intensity:=1., _scale:=1., _players:=1) -> bool:
+	seconds += dt
+	var pos := point.position
+	cooled = Vector2(absf(pos.x)-Court.RING,pos.z).length()<=Court.PAD_RADIUS
+	if cooled: systems._thermal_step(-dt*38.)
+	if not introduced: return false
+	var clear := pos.distance_to(ENTRY)>13. and director.position.distance_to(ENTRY)>16.
+	rules.step(dt,100.*director.hp/Machine.HULL,2 if escort else 1,bots.size(),clear,relay_strikes)
+	relay_strikes = 0
+	director.hot = systems.temperature >= 70.
+	director.change(rules.phase,rules.call_state==Rules.Call.WARNING)
+	if rules.call_state==Rules.Call.ACTIVE:
+		if not escort:
+			escort = _guard(ENTRY,rules.call_rank)
+			boss_arrived.emit(rules.call_rank)
+	else: _retire()
+	return false
+
+func instruction() -> String:
+	if completed: return "Проверка пройдена"
+	if not introduced: return "Уничтожьте Чертополох"
+	if rules.call_state == Rules.Call.WARNING:
+		return "РЕЛЕ   %d/2    •    Вызов через %.1f с" % [rules.relay_hits,rules.remaining]
+	if escort: return "Чертополох %d   •   %.0f с   /   %s"%[rules.call_rank,rules.remaining,director.hint]
+	if cooled: return "Охлаждение двигателя"
+	return director.hint

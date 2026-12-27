@@ -1,0 +1,119 @@
+extends "res://main.gd"
+## Isolated test encounter. The story path and profile settlement remain untouched.
+const Field = preload("res://director/field.gd")
+const Title = preload("res://ui/director_title.gd")
+var battle: Field
+var titles := Title.new()
+var music := AudioStreamPlayer.new()
+var shot_camera: Camera3D
+var intro := -1.
+var ended := false
+
+func _ready() -> void:
+	profile.path = "user://bm09-lab.save"
+	prefs.path = "user://bm09-lab.cfg"
+	super._ready()
+	add_child(titles)
+	titles.hide()
+	add_child(music)
+	music.bus = "Music"
+	music.volume_db = -11.
+	music.stream = preload("res://assets/audio/director.mp3")
+	board()
+	launch()
+	actor.position = Vector3(0,0,42)
+	view.center(run.guns)
+	run.guns.look.y = -.075 if view.outside else 0.
+	view.update(0.,actor,camera,run.guns)
+	hud.note("Полигон 09  •  Уничтожьте Чертополох   /   ЛКМ — огонь")
+
+func create_field() -> Run:
+	var court := Field.Court.new()
+	world.add_child(court)
+	court.build(art)
+	battle = Field.new()
+	battle.reveal.connect(_reveal)
+	return battle
+
+func _reveal() -> void:
+	intro = 0.
+	shot_camera = Camera3D.new()
+	world.add_child(shot_camera)
+	shot_camera.make_current()
+	shot_camera.fov = 52.
+	handling.reset(actor)
+	speed = 0.
+	music.play()
+	_frame_intro()
+
+func _frame_intro() -> void:
+	var boss := battle.director
+	var move := smoothstep(0.,5.9,intro)
+	boss.position.z = -46. + 18.*move
+	boss.rig.pose(1,1.-move,intro)
+	var pos := Vector3(15,1.3,25).lerp(Vector3(2.4,10.8,16.),move)
+	var focus := Vector3(0,6,0).lerp(Vector3(0,12.1,7.5),move)
+	if intro>=8.:
+		pos = Vector3(10,6,28)
+		focus = Vector3(-7.3,8.,1.)
+	shot_camera.global_position = boss.position + pos
+	shot_camera.look_at(boss.position+focus)
+	titles.visible = intro>=8.
+	titles.display(intro-11.,1.,1,"")
+
+func _release() -> void:
+	intro = -1.
+	shot_camera.queue_free()
+	camera.make_current()
+	hud.show()
+	titles.show()
+	battle.guns.taps = 0
+	var delta_pos := actor.to_local(battle.director.position)
+	battle.guns.look = Vector2(atan2(-delta_pos.x,-delta_pos.z),0.)
+	view.update(0.,actor,camera,battle.guns)
+	titles.display(0.,1.,1,"БМ-09   /   Девять жизней")
+
+func _physics_process(dt: float) -> void:
+	if ended: return
+	if intro>=0.:
+		intro += dt
+		if intro>=11.: _release()
+		else: _frame_intro()
+		return
+	super._physics_process(dt)
+	if ended: return
+	if intro>=0.:
+		hud.hide()
+		return
+	titles.visible = mode==Mode.FIGHT and battle.introduced
+	music.stream_paused = mode!=Mode.FIGHT
+	if titles.visible:
+		titles.display(battle.seconds,float(battle.director.hp)/Field.Machine.HULL,
+			battle.director.stage,battle.instruction())
+		if battle.completed: finish(true)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if ended: return
+	if intro>=0.:
+		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE,KEY_SPACE]:
+			battle.director.position.z = -28.
+			music.seek(11.)
+			_release()
+		return
+	super._unhandled_input(event)
+
+func finish(win: bool) -> void:
+	if ended: return
+	ended = true
+	titles.hide()
+	hud.show()
+	hud.hide_battle()
+	hud.status.hide()
+	hud.hint.hide()
+	hud.fade = 0.
+	music.stop()
+	sound.garage()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.menu("Руководство эвакуировано" if win and battle.completed else "Испытание завершено")
+	hud.button("Ещё раз",-204,-26,192,func(): get_tree().reload_current_scene())
+	hud.button("Выход",12,-26,192,func(): get_tree().quit())
