@@ -555,6 +555,7 @@ func launch() -> void:
 	run.struck.connect(func(_origin: Vector3,pos: Vector3) -> void: sound.at("pulse",pos,-20))
 	run.experienced.connect(func() -> void: sound.cue("xp",-22))
 	run.warning.connect(enemy_warning)
+	watch_boss(run)
 	run.spark.connect(weapon_hit)
 	run.hurt.connect(enemy_hit)
 	run.destroyed.connect(fx.blast)
@@ -570,6 +571,10 @@ func launch() -> void:
 	hud.hint.text = ""
 	view.center(run.guns)
 	hud.note("V   Вид камеры    •    C   Вперёд    •    Колесо   Дистанция")
+
+func watch_boss(field:Run) -> void:
+	field.boss_arrived.connect(func(rank:int): hud.note("ЧЕРТОПОЛОХ • Ранг %d   /   Уходите с линии огня" % rank))
+	field.boss_fired.connect(func(p:Vector3): sound.at(Parts.spec(19).mesh,p,-9.))
 
 func enemy_warning(pos:Vector3,crawler:bool) -> void:
 	if actor.position.distance_squared_to(pos)<22.*22.:
