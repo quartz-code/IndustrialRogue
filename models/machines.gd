@@ -224,13 +224,13 @@ func workshop() -> void:
 		var z := 2.0-i*2.0
 		plate(Vector3(-4.38,.994,z),Vector3(1.39,.084,1.965),WOOD_COLOR)
 		for j in 4:
-			plate(Vector3(-3.696,.184+j*.224,z),Vector3(.08,.207,1.935),RUST)
+			plate(Vector3(-3.696,.184+j*.224,z),Vector3(.08,.207,1.935),Color("39495a"))
 			plate(Vector3(-3.628,.22+j*.224,z),Vector3(.07,.058,.761),EDGE,.014)
 		for s in [-1,1]:
 			plate(Vector3(-4.948,1.723,z+.957*s),Vector3(.25,3.32,.081),DARK)
 		for k in 8:
 			plate(Vector3(-4.99,1.14+k*.123,z),Vector3(.067,.041,1.88),IRON,.008)
-	plate(Vector3(-4.92,2.86,0),Vector3(.19,.62,5.87),RUST)
+	plate(Vector3(-4.92,2.86,0),Vector3(.19,.62,5.87),Color("233140"))
 	for s: float in [-1,1]:
 		for i in 16:
 			plate(Vector3(s*(3.46+i*.34),2.69,-8.66),Vector3(.281,5.36,.1),IRON,.042)

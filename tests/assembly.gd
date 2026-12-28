@@ -39,7 +39,7 @@ func aim(point:Vector3,position:Vector3,expected:int) -> void:
 	game.focus()
 	check(game.target==expected,"target %d, got %d from %s to %s"%[expected,game.target,position,point])
 
-func hit(index:int) -> void:
+func hit(index:int,advance:=true) -> void:
 	var front:=Vector3(0,0,-2.62)
 	if index==7:
 		aim(Vector3(0,1.76,-1.47) if game.profile.hood_open else Vector3(0,1.44,-1.91),front,7)
@@ -62,7 +62,7 @@ func hit(index:int) -> void:
 		if id<3: pos=Vector3(-2.54,0,point.z)
 		if Parts.spec(id).kind=="wheel": pos=Vector3(3.79,0,point.z)
 		aim(point,pos,index)
-	press(KEY_E)
+	press(KEY_E,advance)
 
 func write(data:Dictionary) -> void:
 	var f:=FileAccess.open(path,FileAccess.WRITE)
@@ -121,10 +121,14 @@ func test() -> void:
 	p.credits=500
 	hit(6)
 	press(KEY_TAB)
-	for key in [KEY_1,KEY_2,KEY_3]: press(key)
-	press(KEY_TAB)
-	press(KEY_1)
-	press(KEY_1)
+	press(KEY_2) # МК-II
+	press(KEY_3) # Бронепанель
+	press(KEY_TAB) # Радиаторы
+	press(KEY_TAB) # Аккумуляторы
+	press(KEY_2)
+	press(KEY_TAB) # Колёса
+	press(KEY_2)
+	press(KEY_2) # Same frame, no second debit.
 	press(KEY_ESCAPE)
 	check(p.credits==281 and p.inventory().size()==17,"four purchases and no double debit")
 	for id in [4,6,8,13,14,15,16]:
@@ -152,7 +156,14 @@ func test() -> void:
 		hit(5)
 		check(game.mode==Game.Mode.SHOP and Parts.MOUNTS[12+i].title in game.hud.toast.text,"missing wheel %d"%i)
 		hit(25+i)
-		hit(12+i)
+		hit(12+i,false)
+		game.assembly.animation.custom_step(.40)
+		var hub:Transform3D=game.assembly.finish
+		var pose:Transform3D=game.assembly.moving.transform
+		var gap:=pose.origin-hub.origin
+		check(gap.x*hub.origin.x>0 and absf(gap.y)+absf(gap.z)<.001 and pose.basis.is_equal_approx(hub.basis),"wheel aligned outside hub %d"%i)
+		check(p.at(12+i)<0 and game.held==9+i,"no early wheel commit %d"%i)
+		Action.complete(game)
 		check(p.at(12+i)==9+i,"reinstall wheel %d"%i)
 		hit(12+i)
 		press(KEY_Q)

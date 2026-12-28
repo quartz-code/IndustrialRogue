@@ -15,6 +15,7 @@ var pending := {}
 var moving: Node3D
 var start:Transform3D
 var finish:Transform3D
+var clearance:=Vector3.ZERO
 
 func busy() -> bool:
 	return not pending.is_empty()
@@ -42,6 +43,17 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 	var kind:String=Parts.spec(game.profile.catalog(id)).kind
 	weight=1. if kind in ["motor","wheel","gun"] else (.6 if kind=="armor" else .18)
 	var mount:bool = game.profile.mounts.has(index)
+	clearance=Vector3.ZERO
+	if mount:
+		var site:Dictionary=game.profile.mounts[index]
+		# Clear the socket along its axis before turning the part toward the player.
+		if kind=="wheel" or (kind=="gun" and site.side=="flank"):
+			clearance=Vector3.RIGHT*signf(site.pos.x)*.24
+		elif kind=="armor":
+			clearance=Vector3.BACK*.22
+		else:
+			clearance=Vector3.UP*(.14 if kind=="control" else .23)
+		if taking: clearance=game.camera.global_basis.inverse()*clearance
 	if taking:
 		moving=game.objects[index]
 		if mount and kind=="gun" and game.profile.controls.has(id):
@@ -93,11 +105,16 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 	animation.tween_callback(confirm.bind(game))
 
 func _move(t:float) -> void:
-	var eased := smoothstep(0.,1. if pending.taking else .88,t)
-	var pose := start.interpolate_with(finish,eased)
-	pose.origin.y+=sin(t*PI)*(.064+weight*.052)
-	if not pending.taking and t>.88:
-		pose.origin.y+=.009*sin((t-.88)*TAU/.12)
+	var from_socket:bool=pending.taking and clearance!=Vector3.ZERO
+	var into_socket:bool=not pending.taking and clearance!=Vector3.ZERO
+	var progress:=inverse_lerp(.24 if from_socket else 0.,.73 if into_socket else 1.,t)
+	var eased:=smoothstep(0.,1.,progress)
+	var pose:=start.interpolate_with(finish,eased)
+	pose.origin.y+=sin(clampf(progress,0.,1.)*PI)*(.064+weight*.052)
+	if from_socket:
+		pose.origin+=clearance*smoothstep(0.,.24,t)*(1.-eased)
+	elif into_socket:
+		pose.origin+=clearance*eased*(1.-smoothstep(.73,1.,t))
 	moving.transform=pose
 
 func cancel(game) -> void:
@@ -126,7 +143,6 @@ func confirm(game) -> void:
 			return
 		game.lift.sync(profile,game.sound)
 		game.sound.at({"gun":"mount","control":"chip","wheel":"seat"}.get(Parts.spec(profile.catalog(serial)).kind,"latch"),game.car.to_global(game.profile.mounts[index].pos))
-		game.hud.note(("Снято   /   " if taking else "Закреплено   /   ")+Parts.title(profile.catalog(serial)))
 		if not taking:
 			game.hud.workshop.flash()
 	elif not taking:
@@ -136,7 +152,7 @@ func confirm(game) -> void:
 			profile.stock.erase(serial)
 			profile.stock[serial]=code
 		game.sound.at("pickup",Parts.shelf(profile.catalog(serial)))
-		game.hud.note("На стеллаже   /   "+Parts.title(profile.catalog(serial)))
+		game.hud.workshop.flash()
 	if taking:
 		carried=moving
 		game.held=serial

@@ -37,7 +37,6 @@ static func equipment(a,parent:Node3D,number:int) -> void:
 	label.visibility_range_end=9
 	if number==7:
 		install(a,parent,"solo_roof")
-		a.sign3(parent,Vector3(0,4.35,-8.49),"СЕКТОР   07   •   УЧАСТОК ВОССТАНОВЛЕНИЯ",a.WHITE,.0034)
 		a.sign3(parent,Vector3(-5.41,2.37,0),"ЗЕНИТ     /     07",PALE,.007).rotation.y=-PI/2
 		install(a,parent,"winch").position=Vector3(1.37,4.49,2.6)
 

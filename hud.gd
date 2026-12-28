@@ -144,27 +144,11 @@ func cards(run: Run, action: Callable, reroll: Callable) -> void:
 	var btn := button("R     Заменить предложения   ×1" if run.rerolls else "Замена использована",-186,253,372,reroll)
 	btn.disabled = run.rerolls==0
 
-const Parts=preload("res://parts.gd")
-
-func store(profile: RefCounted,purchase: Callable,message:String,page:int,change_page:Callable) -> void:
-	var heading:="МОДИФИКАЦИИ ОРУЖИЯ" if page==7 else ("ВООРУЖЕНИЕ" if page>=5 else "СКЛАД")
-	menu(heading+"    /    %d КР."%profile.credits)
-	for i in Parts.SHOP[page].size():
-		var card := Sheet.new()
-		var id:int=Parts.SHOP[page][i]
-		if id>=Parts.PRICE.size():
-			card.free()
-			break
-		card.setup_product(profile,id)
-		present(card,i,purchase.bind(id))
-		card.position.x+=189*(3-Parts.SHOP[page].size())
-	var line := label(panel,message if message else "Возврат списанной техники оплачивает сотрудник.",18,Ink.PAPER)
-	line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	line.position.y -= 100
-	line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button("Tab   Раздел  %d / %d    →"%[page+1,Parts.PAGES],-118,278,236,change_page)
-	button("G    ГАРАЖ",136,278,216,get_parent().open_fleet)
-	button("Esc   Закрыть",-356,278,220,func(): get_parent().resume(0))
+func store(message:String) -> void:
+	menu("")
+	var supply:=preload("res://ui/supply.gd").new()
+	place(supply,-640,-360,1280,720)
+	supply.open(get_parent(),message)
 
 const OPTIONS := [
 	["volume","Громкость",0,1,.05],["sensitivity","Мышь",.3,2,.1],

@@ -38,6 +38,14 @@ static func missing(car:Dictionary) -> PackedStringArray:
 	if car.hood: result.append("Закройте капот")
 	return result
 
+# Workshop and garage show one actionable step. The build view lists all issues.
+static func next_task(car:Dictionary) -> String:
+	var pending:=missing(car)
+	if pending.is_empty(): return ""
+	var first:=pending[0]
+	if first.begins_with("Закройте") or first.begins_with("Установите"): return first
+	return "Установите "+first.to_lower()
+
 static func clean_title(value:String) -> String:
 	var result:=""
 	for c in value:

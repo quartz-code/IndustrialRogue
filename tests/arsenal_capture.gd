@@ -165,8 +165,11 @@ func capture() -> void:
 		if r.guns.shots>=2: break
 	game.hud.battle(r,game.actor)
 	await shot("28_automatic_hd")
-	game.sound.garage()
+	# At fixed FPS a game timer can expire before the mixer releases the last voices.
+	await process_frame
 	game.queue_free()
-	await create_timer(.25).timeout
+	await process_frame
+	var end:=Time.get_ticks_msec()+300
+	while Time.get_ticks_msec()<end: await process_frame
 	print("CAPTURE OK")
 	quit()

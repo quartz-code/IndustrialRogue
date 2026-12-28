@@ -46,7 +46,7 @@ static func garage(art: RefCounted,root: Node3D) -> void:
 		blink.tween_callback(bulb.show)
 	poster(root,Vector3(6.91,3.25,-8.45),0.0)
 	poster(root,Vector3(5.86,2.79,8.53),PI)
-	var notice: Label3D = art.sign3(root,Vector3(0,4.19,8.54),"ЗЕНИТ   /   РЕМОНТНАЯ СМЕНА\nКаждый списанный узел создаёт рабочее место",PAPER,.0066)
+	var notice: Label3D = art.sign3(root,Vector3(0,4.19,8.54),"З Е Н И Т     /     Ц Е Х    0 7",PAPER,.006)
 	notice.rotation.y = PI
 	var panel: MeshInstance3D = art.box(root,Vector3(3.768,1.41,1),Vector3(.01,.78,1.26),DARK)
 	art.surface(panel,Color("28494f"),"display")

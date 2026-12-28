@@ -31,7 +31,7 @@ func run() -> void:
 	game.open_fleet()
 	var fleet=game.hud.panel.get_child(-1)
 	await process_frame
-	press_at(fleet.global_position+Vector2(805,484))
+	press_at(fleet.global_position+Vector2(756,654))
 	check(fleet.editor!=null,"open from garage button")
 	if not fleet.editor:
 		quit(1)
