@@ -15,6 +15,9 @@ const SHAPES := [
 var rig := Rig.new()
 var sights: Array[MeshInstance3D] = []
 var plough_next := false
+const DRILLS := ["Огненный коридор","Королевский марш","Минный заградитель","Оборонительная позиция"]
+const MODES := [Special.Move.CORRIDOR,Special.Move.MARCH,Special.Move.BASIC,Special.Move.FORT]
+var requested := -1
 var clock := 0.
 var lengths := [0.,0.]
 var aim_range := 0.
@@ -92,6 +95,11 @@ func deflect(point: Vector3, amount: int) -> int:
 		return maxi(1,roundi(amount*.35))
 	return amount
 
+func drill(index: int) -> String:
+	if index>=DRILLS.size(): return "Регент  /  Выбор приёма F1–F4"
+	requested = index
+	return "Следующий приём  /  "+DRILLS[index]
+
 func _choose_attack(distance: float) -> void:
 	aim_range = distance
 	cannon.wind = 1.03 if enraged() else 1.48
@@ -100,7 +108,11 @@ func _choose_attack(distance: float) -> void:
 	ram.speed = 31. if enraged() else 25.
 	ram.range = ram.speed
 	shooting = (not plough_next and (distance>8. or special.runs>0)) or distance>ram.range
-	special.plan(shooting)
+	if requested>=0:
+		special.move = MODES[requested]
+		shooting = special.move in [Special.Move.CORRIDOR,Special.Move.FORT]
+	else:
+		special.plan(shooting)
 	cannon.duration = .24
 	ram.duration = 1.
 	ram.damage = 24+5*rank
@@ -127,6 +139,7 @@ func _chase(dt: float, aim: Vector3, v: Vector3, pressure: float, d: float) -> V
 
 func _update_lanes() -> void:
 	arriving = false
+	requested = -1
 	special.lock(self,shooting,aim_range)
 	plough_next = shooting
 	if not shooting or special.move!=Special.Move.BASIC: return

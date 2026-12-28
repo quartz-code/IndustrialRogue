@@ -6,6 +6,8 @@ const Quartz = preload("res://models/quartz.gd")
 const Special = preload("res://director/bm_special.gd")
 var special := Special.new()
 var pending := false
+var requested := Special.Move.NONE
+const DRILLS := ["Лазерные когти","Девять жизней","Удар хвостом","Приказ директора","Кошачье безумие"]
 var sequence := 0
 const HULL := 1080
 const VOLLEY_DAMAGE := 18
@@ -346,6 +348,13 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 		quartz.display(rig,lock,charge,burst)
 	return hit
 
+func drill(index: int) -> String:
+	var kind := index+1 as Special.Move
+	if kind==Special.Move.TAIL and stage<2: return "Хвост раскроется во второй фазе"
+	if kind==Special.Move.FRENZY and stage<3: return "Прыжки от стен доступны в третьей фазе"
+	requested = kind
+	return "Следующий приём  /  "+DRILLS[index]
+
 func _special(target: Vector3) -> void:
 	pending = false
 	var kind := Special.Move.CLAWS
@@ -355,8 +364,12 @@ func _special(target: Vector3) -> void:
 		kind = Special.Move.ORDER
 	elif stage==2:
 		kind = Special.Move.TAIL if position.distance_to(target)<Special.TAIL_RADIUS and sequence%2==0 else Special.Move.LIVES
-	if kind==Special.Move.CLAWS and not Court.clear_path(position,target): kind = Special.Move.LIVES
-	sequence += 1
+	if requested!=Special.Move.NONE:
+		kind = requested
+		requested = Special.Move.NONE
+	else:
+		if kind==Special.Move.CLAWS and not Court.clear_path(position,target): kind = Special.Move.LIVES
+		sequence += 1
 	overheated = false
 	special.begin(kind,position,target)
 	hint = special.hint
@@ -389,7 +402,7 @@ func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bo
 	if shooting: return _volley(target)
 	if phase == Phase.RECOVER:
 		if remaining <= 0.:
-			if pending and combo==0:
+			if (pending or requested!=Special.Move.NONE) and combo==0:
 				_special(target)
 			elif stage==3 and combo==1 and not feint:
 				# The shoulders load and release once BEFORE the real lane locks.

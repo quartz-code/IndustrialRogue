@@ -55,7 +55,22 @@ func advance(n: int) -> void:
 		boss.advance(DT,driver.position,Vector3.ZERO,0.,driver)
 		lab.exhaust.update_machine(DT,boss)
 
+func request(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.pressed = true
+	lab._unhandled_input(event)
+
 func director() -> void:
+	request(KEY_F5)
+	check(boss.requested==Move.NONE,"wall jumps gated by phase")
+	request(KEY_F4)
+	check(boss.requested==Move.ORDER,"queue the triple press")
+	advance(80)
+	check(boss.special.move==Move.ORDER and boss.requested==Move.NONE,"consume one request")
+	request(KEY_F1)
+	check(boss.special.move==Move.ORDER and boss.requested==Move.CLAWS,"never replace a running attack")
+	boss.requested = Move.NONE
 	start(1,0,29.)
 	advance(63)
 	check(boss.special.move==Move.CLAWS and hits.is_empty(),"claws warn before cutting")

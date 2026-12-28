@@ -196,6 +196,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				score.current.seek(11.)
 			_release()
 		return
+	# A drill changes only the next selection. Never cut short a telegraph.
+	if mode==Mode.FIGHT and event is InputEventKey and event.pressed and not event.echo:
+		var code: Key = event.keycode if event.keycode else event.physical_keycode
+		if code>=KEY_F1 and code<=KEY_F5:
+			if battle.introduced:
+				hud.note(battle.director.drill(code-KEY_F1))
+			elif battle.opponent is Field.Regent:
+				hud.note(battle.opponent.drill(code-KEY_F1))
+			return
 	super._unhandled_input(event)
 
 func _menu() -> void:

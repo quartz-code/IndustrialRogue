@@ -18,7 +18,7 @@ func setup(host) -> void:
 			button("Чертополох  →  Бурмалда",244,app.start_trial.bind("res://director/arena.tscn"),true)
 			button("Регент  /  Дуэль",309,app.start_trial.bind("res://director/regent_duel.tscn"))
 			button("Регент  →  Бурмалда",374,app.start_trial.bind("res://director/succession.tscn"))
-			button("Назад",504,app.show_page.bind("home"))
+			button("Назад",553,app.show_page.bind("home"))
 		"network":
 			button("Создать комнату",247,app.show_page.bind("create"),true)
 			button("Подключиться",312,app.show_page.bind("join"))
@@ -75,6 +75,7 @@ func _draw() -> void:
 	if app.page=="trial":
 		g.text(94,460,"Одиночная тренировка без наград.",19,g.MILK,484)
 		g.text(94,486,"Бурмалда может вызвать побеждённого босса.",18,g.PALE,484)
+		g.text(94,520,"Выбор атаки    /    Регент F1–F4    •    БМ-09 F1–F5",17,g.GOLD,484,g.LEFT,g.heavy)
 	for i in fields.size(): g.text(94,258+i*57,fields[i],19,g.MILK,218)
 	if app.message!="": g.text(92,611,app.message,20,g.CYAN,477,g.LEFT,g.heavy)
 	g.zenit(90,647,33,g.GOLD)

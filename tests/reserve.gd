@@ -63,7 +63,13 @@ func exercise() -> void:
 	game.set_physics_process(false)
 	check(game.trial==Lab.Field.Trial.DUEL and game.intro>=0.,"retry preserves duel")
 	key(game,KEY_SPACE)
+	key(game,KEY_F4)
+	game._physics_process(DT)
+	var guard := game.battle.opponent as Regent
+	check(guard.special.move==Regent.Special.Move.FORT and guard.requested==-1,"duel key selects artillery once")
 	key(game,KEY_ESCAPE)
+	key(game,KEY_F2)
+	check(guard.requested==-1,"pause ignores drill input")
 	if not press(game.hud.panel,"Главное меню"): return
 	await scene_changed
 	if not press(current_scene.hud.panel,"Полигон 09  /  Боссы"): return
