@@ -3,6 +3,10 @@ extends "res://models/bots.gd"
 const Rig = preload("res://models/burmalda_rig.gd")
 const Court = preload("res://models/director_yard.gd")
 const Quartz = preload("res://models/quartz.gd")
+const Special = preload("res://director/bm_special.gd")
+var special := Special.new()
+var pending := false
+var sequence := 0
 const HULL := 1080
 const VOLLEY_DAMAGE := 18
 const BEAM_TIME := .24
@@ -51,6 +55,8 @@ func deploy(art: Art) -> void:
 	footprint = 7.
 	add_child(rig)
 	rig.build(art)
+	add_child(special)
+	special.build(art)
 	add_child(quartz)
 	quartz.build()
 	relay = art.box(self, RELAY.get_center(), RELAY.size, Color.WHITE)
@@ -90,7 +96,11 @@ func impact() -> void:
 	rig.get_node("Chassis").material_overlay = _glow(Color("fff3bb66"))
 
 func push_away(_from: Vector3) -> void:
-	if phase == Phase.WINDUP and not calling:
+	if special.move!=Special.Move.NONE and special.elapsed<1.:
+		special.cancel()
+		_rest(1.7)
+		hint = "Атака сорвана"
+	elif phase == Phase.WINDUP and not calling:
 		_rest(1.7)
 		hint = "Атака сорвана"
 
@@ -118,6 +128,9 @@ func _rest(seconds: float) -> void:
 
 func change(next: int, signal_open: bool) -> void:
 	if next != stage or signal_open != calling:
+		special.cancel()
+		pending = next==stage and calling and not signal_open
+		if stage!=next: sequence = 0
 		combo = 0
 		if airborne:
 			# Changing stage cancels the impact, never the trajectory over a bunker.
@@ -314,7 +327,11 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 	var load_up := 1.-remaining/charge_time if phase==Phase.WINDUP else 0.
 	if feint: load_up = .78*sin(PI*clampf(remaining/FEINT_TIME,0.,1.))
 	var flight := clampf(1.-remaining/duration,0.,1.) if airborne else -1.
-	rig.pose(stage,1. if moving else 0.,clock,load_up,flight,overheated)
+	rig.pose(stage,1. if moving else 0.,clock,maxf(load_up,special.brace),flight,overheated)
+	if special.move==Special.Move.TAIL:
+		rig.drive.sweep(special.brace)
+	elif special.move==Special.Move.CLAWS or special.move==Special.Move.LIVES:
+		rig.aim_guns(special.aim,special.brace,0.)
 	if lane.visible: lane.material_override.set_shader_parameter("charge",load_up)
 	if landing.visible: landing.material_override.set_shader_parameter("charge",.58*load_up if not airborne else .58+.42*flight)
 	if shooting:
@@ -324,6 +341,18 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 		rig.aim_guns(lock,smoothstep(.38,.57,charge),kick)
 		quartz.display(rig,lock,charge,burst)
 	return hit
+
+func _special(target: Vector3) -> void:
+	pending = false
+	var kind := Special.Move.CLAWS
+	if stage>=2:
+		kind = Special.Move.TAIL if position.distance_to(target)<Special.TAIL_RADIUS and sequence%2==0 else Special.Move.LIVES
+	if kind==Special.Move.CLAWS and not Court.clear_path(position,target): kind = Special.Move.LIVES
+	sequence += 1
+	overheated = false
+	special.begin(kind,position,target)
+	hint = special.hint
+	winding.emit(position,true)
 
 func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bool:
 	if flash > 0.:
@@ -339,13 +368,20 @@ func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bo
 			_call_turn += dt
 			_swivel(_call_turn/.46)
 			return false
+	if special.move!=Special.Move.NONE:
+		special.step(dt,target,self,rig)
+		hint = special.hint
+		if special.move==Special.Move.NONE: _rest(.65)
+		return false
 	remaining -= dt
 	if phase == Phase.WINDUP:
 		_swivel((1.-remaining/charge_time)/.52)
 	if shooting: return _volley(target)
 	if phase == Phase.RECOVER:
 		if remaining <= 0.:
-			if stage==3 and combo==1 and not feint:
+			if pending and combo==0:
+				_special(target)
+			elif stage==3 and combo==1 and not feint:
 				# The shoulders load and release once BEFORE the real lane locks.
 				feint = true
 				remaining = FEINT_TIME
@@ -391,6 +427,7 @@ func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bo
 		else:
 			combo = 0
 			volley_due = true
+			pending = true
 			_rest(2.6 if stage==3 else 1.95)
 			overheated = true
 			hint = "Перегрев  •  Огонь по корпусу"

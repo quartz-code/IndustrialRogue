@@ -17,6 +17,7 @@ var relay_strikes := 0
 var completed := false
 var introduced := false
 var cooled := false
+signal special_impact(point: Vector3, size: float)
 signal reveal
 signal evacuating
 
@@ -85,6 +86,8 @@ func _arrive() -> void:
 	director = Machine.new()
 	add_child(director)
 	director.deploy(art)
+	director.special.harm.connect(damage)
+	director.special.impact.connect(special_impact.emit)
 	director.position = Vector3(0,0,-46)
 	director.rotation.y = PI
 	director.winding.connect(warning.emit)

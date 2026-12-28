@@ -103,3 +103,14 @@ func pose(time: float, unfold: float, rage: float, brace: float, thrust: float, 
 			-side*(1.34-.72*rage+.28*thrust-.12*brace))
 		var power := .14+.53*brace+1.54*thrust
 		jets[i].scale = Vector3(.74+.26*thrust,.74+.26*thrust,power*(1.+.14*sin(time*64.+i)))
+
+# Uncoil from the root, with the tip trailing behind the hull's rotation.
+func sweep(weight: float) -> void:
+	var p := Vector3(0,0,6.4)
+	for i in links.size():
+		var part := links[i]
+		var dir := Vector3(-.045*i,-.37,1.).normalized()
+		var straight := Basis.looking_at(dir,Vector3.RIGHT)
+		part.basis = part.basis.orthonormalized().slerp(straight,weight)
+		part.position = p
+		p -= part.basis.z*PITCH

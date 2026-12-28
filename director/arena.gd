@@ -61,6 +61,10 @@ func create_field() -> Run:
 		exhaust._shockwave(point,battle.press.RADIUS,exhaust.FUCHSIA)
 		exhaust.quake.emit(point,.28)
 		sound.at("crash",point,-4.))
+	battle.special_impact.connect(func(point: Vector3, radius: float):
+		exhaust._shockwave(point,radius,exhaust.FUCHSIA if battle.introduced else exhaust.ORANGE)
+		exhaust.quake.emit(point,minf(.24,radius*.018))
+		sound.at("detonate",point,-13. if radius<4. else -7.))
 	battle.reveal.connect(_reveal)
 	battle.evacuating.connect(_evacuate_pilot)
 	return battle
