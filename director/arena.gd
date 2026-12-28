@@ -7,7 +7,8 @@ var exhaust := preload("res://director/machine_fx.gd").new()
 var escape: Escape
 var battle: Field
 var titles := Title.new()
-var music := AudioStreamPlayer.new()
+var score := preload("res://director/score.gd").new()
+var alarms := preload("res://director/alarms.gd").new()
 var shot_camera: Camera3D
 var intro := -1.
 var ended := false
@@ -18,13 +19,11 @@ func _ready() -> void:
 	super._ready()
 	add_child(titles)
 	titles.hide()
-	add_child(music)
-	music.bus = "Music"
-	music.volume_db = -11.
-	music.stream = preload("res://assets/audio/director.mp3")
-	music.finished.connect(_pursuit)
+	add_child(score)
 	board()
 	launch()
+	world.add_child(alarms)
+	alarms.build(art)
 	world.add_child(exhaust)
 	exhaust.cue.connect(func(id: String, p: Vector3, db: float): sound.at(id,p,db))
 	exhaust.quake.connect(func(p: Vector3, amount: float):
@@ -38,11 +37,6 @@ func _ready() -> void:
 	run.guns.look.y = -.075 if view.outside else 0.
 	view.update(0.,actor,camera,run.guns)
 	hud.note("Полигон 09  •  Уничтожьте Чертополох   /   ЛКМ — огонь")
-
-func _pursuit() -> void:
-	if ended: return
-	music.stream = preload("res://assets/audio/pursuit.ogg")
-	music.play()
 
 func create_field() -> Run:
 	var court := Field.Court.new()
@@ -73,7 +67,7 @@ func _reveal() -> void:
 	shot_camera.fov = 52.
 	handling.reset(actor)
 	speed = 0.
-	music.play()
+	score.start()
 	_frame_intro()
 
 func _frame_intro(dt := 0.) -> void:
@@ -133,8 +127,9 @@ func _physics_process(dt: float) -> void:
 		hud.hide()
 		return
 	titles.visible = mode==Mode.FIGHT and battle.introduced
-	music.stream_paused = mode!=Mode.FIGHT
+	score.advance(dt,battle.rules.phase,mode!=Mode.FIGHT)
 	if titles.visible:
+		alarms.advance(dt,battle.rules.phase==3,sun)
 		exhaust.update_machine(dt,battle.director)
 		titles.display(battle.seconds,float(battle.director.hp)/Field.Machine.HULL,
 			battle.director.stage,battle.instruction())
@@ -148,7 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				finish(true)
 				return
 			battle.director.position.z = -28.
-			music.seek(11.)
+			score.current.seek(11.)
 			_release()
 		return
 	super._unhandled_input(event)
@@ -165,7 +160,7 @@ func finish(win: bool) -> void:
 	hud.status.hide()
 	hud.hint.hide()
 	hud.fade = 0.
-	music.stop()
+	score.stop()
 	sound.garage()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.menu("Руководство эвакуировано" if win and battle.completed else "Испытание завершено")

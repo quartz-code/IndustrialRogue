@@ -59,11 +59,11 @@ func exercise() -> void:
 	game._physics_process(DT)
 	check(game.intro<0. and game.camera.current and game.hud.visible,"driver in control")
 	check(f.hp>0 and boss.hp==boss.HULL,"no damage during reveal")
-	game.music.seek(game.music.stream.get_length()-.09)
+	game.score.current.seek(game.score.current.stream.get_length()-.09)
 	var deadline := Time.get_ticks_msec()+4000
-	while game.music.stream is AudioStreamMP3 and Time.get_ticks_msec()<deadline:
+	while game.score.current.stream is AudioStreamMP3 and Time.get_ticks_msec()<deadline:
 		await process_frame
-	check(game.music.playing and game.music.stream==preload("res://assets/audio/pursuit.ogg") and game.music.stream.loop,"intro switches to looping pursuit")
+	check(game.score.current.playing and game.score.current.stream==preload("res://assets/audio/pursuit.ogg") and game.score.current.stream.loop,"intro switches to looping pursuit")
 	game.actor.position = Vector3(0,0,4)
 	game.run.guns.look = Vector2(0,.15)
 	for i in 20:
@@ -100,6 +100,18 @@ func exercise() -> void:
 	f.strike(boss,boss.position,215)
 	for i in 24: game._physics_process(DT)
 	check(boss.stage==3 and not boss.calling,"third phase")
+	check(game.score.current.stream==game.score.RUSH and game.score.current.stream.loop and game.score.outgoing.playing,"crossfade to boosted loop")
+	check(game.alarms.visible and game.alarms.intensity>0.,"emergency lights on")
+	var blend := game.score.fade
+	var lights := game.alarms.clock
+	var pause_key := InputEventKey.new()
+	pause_key.keycode = KEY_ESCAPE
+	pause_key.pressed = true
+	game._unhandled_input(pause_key)
+	game._physics_process(.3)
+	check(game.score.current.stream_paused and game.score.outgoing.stream_paused and game.score.fade==blend and game.alarms.clock==lights,"pause both voices and alarms")
+	game.unpause()
+	game._physics_process(DT)
 	await capture("06-rush")
 	var runs := 0
 	for i in 420:
@@ -125,7 +137,7 @@ func exercise() -> void:
 			await capture("10-escape")
 	check(game.ended and f.completed and f.bots.is_empty(),"safe finish")
 	check(not FileAccess.file_exists(game.profile.path),"no profile settlement")
-	check(not game.music.playing,"victory stops pursuit")
+	check(not game.score.current.playing and not game.score.outgoing.playing,"victory stops both voices")
 	await mix_for(100)
 	game.free()
 	await mix_for(300)
