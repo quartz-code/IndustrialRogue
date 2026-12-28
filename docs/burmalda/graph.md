@@ -5,30 +5,39 @@
 ```mermaid
 flowchart TD
   Menu["Главное меню · Полигон 09"] --> Arena["director/arena.gd · камера, звук и HUD"]
+  Arena --> Score["director/score.gd · три темы и пауза"]
+  Arena --> Lights["director/alarms.gd · аварийное освещение"]
   Arena --> Field["director/field.gd · поле на базе Run"]
+  Field --> Press["director/press.gd · контроль стоянки"]
+  Field --> Regent["director/regent.gd · дуэль или предшественник"]
+  Regent --> Turrets["models/regent.gd · прицелы, маска и отдача"]
   Field --> Guard["director/yard_thistle.gd · Чертополох"]
   Guard -->|победа| History["director/encounter.gd · ранг, фаза и вызов"]
-  History -->|помощник без награды| Guard
+  Regent -->|победа перед БМ-09| History
+  History -->|вызов без награды| Guard
+  History -->|вызов без награды| Regent
   Field --> Boss["director/burmalda.gd · атаки и попадания"]
   History -->|переходы| Boss
   Guns["arsenal.gd · выстрел игрока"] -->|корпус или реле| Field
   Field -->|попадания по реле| History
   Boss -->|запрос видимости| Cover["models/director_yard.gd · укрытия"]
   Guard --> Cover
+  Regent --> Cover
   Boss --> Beam["models/quartz.gd · прицел и лучи"]
   Boss --> Rig["models/burmalda_rig.gd · машина"]
   Beam -->|координаты стволов| Rig
   Boss -->|фаза, удар и перегрев| Effects["director/machine_fx.gd · частицы, звук, тряска"]
+  Regent --> Effects
   Boss --> Danger["director_danger.gdshader · разметка"]
   Rig --> Drive["models/bm09_overdrive.gd · хвост и ускорители"]
   Rig --> Pilot["models/burmalda_pilot.gd · котёнок"]
   Rig --> Hardware["models/bm09.glb · Е-40 и выпуск"]
-  Field -->|победа| Escape["director/escape.gd · эвакуация"]
+  Field -->|победа над БМ-09| Escape["director/escape.gd · эвакуация"]
   Escape -->|перенос той же кабины| Rig
   Escape --> Arena
 ```
 
-`tests/director_run.gd` проходит этот путь через меню с ПТ-7. `tests/director.gd` отдельно проверяет успешный призыв и эвакуацию. Кооператив базовой игры использует протокол 429. Полигон доступен отдельно от сетевой вылазки.
+`tests/director_run.gd` проходит этот путь через меню с ПТ-7. `tests/director.gd` отдельно проверяет успешный призыв и эвакуацию. `tests/regent.gd` проверяет попадания и траектории, `tests/reserve.gd` — оба маршрута с Регентом и выезд подкрепления. Кооператив базовой игры использует протокол 429. Полигон доступен отдельно от сетевой вылазки.
 
 Ниже приведены исходные схемы веток с общим предком `02ab2e3`. Пунктир обозначает предложения для совместной вылазки.
 
