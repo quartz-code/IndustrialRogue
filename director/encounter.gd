@@ -1,6 +1,7 @@
 extends RefCounted
 
 # Prototype for one authoritative simulation. No scene, profile or reward side effects.
+enum Kind { THISTLE, REGENT }
 enum Phase { I = 1, II, III }
 enum Call { READY, WARNING, ACTIVE, DONE }
 const WARNING_TIME := 3.0
@@ -10,26 +11,30 @@ const ENEMY_LIMIT := 40
 
 var phase := Phase.I
 var call_state := Call.READY
+var call_kind := Kind.THISTLE
 var call_rank := 0
 var remaining := 0.0
 var relay_hits := 0
 var _seen: Dictionary[int, bool] = {}
+var _best_kind := Kind.THISTLE
 var _best_rank := 0
 
 func reset_sortie() -> void:
 	_seen.clear()
+	_best_kind = Kind.THISTLE
 	_best_rank = 0
 	begin_encounter()
 
 func begin_encounter() -> void:
 	phase = Phase.I
 	call_state = Call.READY
+	call_kind = Kind.THISTLE
 	call_rank = 0
 	remaining = 0.0
 	relay_hits = 0
 
 # True once per original defeat. The caller must not pay or count a summoned copy.
-func record_thistle(serial: int, rank: int, summoned := false) -> bool:
+func record_victory(serial: int, rank: int, summoned := false, kind := Kind.THISTLE) -> bool:
 	if serial <= 0 or rank < 1 or rank > 6 or _seen.has(serial):
 		return false
 	_seen[serial] = true
@@ -37,7 +42,10 @@ func record_thistle(serial: int, rank: int, summoned := false) -> bool:
 		if call_state == Call.ACTIVE:
 			_finish()
 		return false
-	_best_rank = maxi(_best_rank, rank)
+	# Prefer the latest victory on a tie. A warning locks both values.
+	if rank >= _best_rank:
+		_best_rank = rank
+		_best_kind = kind
 	return true
 
 func _finish() -> void:
@@ -58,6 +66,7 @@ func step(dt: float, hp_percent: float, bosses: int, enemies: int, safe_entry: b
 		phase = Phase.II
 	if grounded and call_state == Call.READY and phase == Phase.II and hp_percent <= 50.0 and _best_rank > 0:
 		call_state = Call.WARNING
+		call_kind = _best_kind
 		call_rank = mini(_best_rank, 2)
 		remaining = WARNING_TIME
 	elif call_state == Call.WARNING:

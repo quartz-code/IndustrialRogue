@@ -43,7 +43,7 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 			amount = roundi(amount*director.damage_multiplier())
 	if (amount if amount>=0 else power) >= bot.hp:
 		if bot is Guard:
-			if not rules.record_thistle(bot.get_meta("serial"),bot.rank,bot==escort):
+			if not rules.record_victory(bot.get_meta("serial"),bot.rank,bot==escort):
 				bot.hp = 0
 				destroyed.emit(bot.position)
 				_retire()
