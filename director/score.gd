@@ -1,0 +1,64 @@
+extends Node
+## Crossfade the two existing voices on simulation time. Never restart a loop
+## if a long phase I already reached the pursuit cue naturally.
+const OPENING := preload("res://assets/audio/director.mp3")
+const HUNT := preload("res://assets/audio/pursuit.ogg")
+const RUSH := preload("res://assets/audio/overdrive.ogg")
+const BLEND := .48
+var current := AudioStreamPlayer.new()
+var outgoing := AudioStreamPlayer.new()
+var fade := 0.
+var previous_gain := 0.
+var gain := 0.
+var active := false
+
+func _ready() -> void:
+	for voice: AudioStreamPlayer in [current,outgoing]:
+		add_child(voice)
+		voice.bus = "Music"
+		voice.finished.connect(_finished.bind(voice))
+
+func duel() -> void:
+	active = true
+	_change(HUNT,-6.)
+
+func start() -> void:
+	active = true
+	_change(OPENING,-11.)
+
+func _finished(voice: AudioStreamPlayer) -> void:
+	if active and voice==current and voice.stream==OPENING:
+		_change(HUNT,-6.)
+
+func _change(track: AudioStream, db: float) -> void:
+	if current.stream==track and current.playing: return
+	outgoing.stop()
+	var old := current
+	current = outgoing
+	outgoing = old
+	previous_gain = outgoing.volume_linear
+	gain = db_to_linear(db)
+	fade = BLEND if outgoing.playing else 0.
+	current.stream = track
+	current.volume_linear = .001 if fade>0. else gain
+	current.play()
+
+func advance(dt: float, stage: int, paused: bool) -> void:
+	if not active: return
+	current.stream_paused = paused
+	outgoing.stream_paused = paused
+	if paused: return
+	if stage==3: _change(RUSH,-11.5)
+	elif stage==2: _change(HUNT,-6.)
+	if fade>0.:
+		fade = maxf(0.,fade-dt)
+		var angle := (1.-fade/BLEND)*PI*.5
+		current.volume_linear = gain*sin(angle)
+		outgoing.volume_linear = maxf(.001,previous_gain*cos(angle))
+		if fade<=0.: outgoing.stop()
+
+func stop() -> void:
+	active = false
+	fade = 0.
+	current.stop()
+	outgoing.stop()

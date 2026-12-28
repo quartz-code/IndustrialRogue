@@ -11,8 +11,14 @@ func setup(host) -> void:
 		"home":
 			button("Одиночная игра",244,app.start_game,true)
 			button("Сетевая игра",309,app.show_page.bind("network"))
-			button("Настройки",374,app.show_page.bind("settings"))
-			button("Выход",439,get_tree().quit)
+			button("Полигон 09  /  Боссы",374,app.show_page.bind("trial"))
+			button("Настройки",439,app.show_page.bind("settings"))
+			button("Выход",504,get_tree().quit)
+		"trial":
+			button("Чертополох  →  Бурмалда",244,app.start_trial.bind("res://director/arena.tscn"),true)
+			button("Регент  /  Дуэль",309,app.start_trial.bind("res://director/regent_duel.tscn"))
+			button("Регент  →  Бурмалда",374,app.start_trial.bind("res://director/succession.tscn"))
+			button("Назад",553,app.show_page.bind("home"))
 		"network":
 			button("Создать комнату",247,app.show_page.bind("create"),true)
 			button("Подключиться",312,app.show_page.bind("join"))
@@ -64,8 +70,12 @@ func _draw() -> void:
 	g.polygon([701,0,714,0,608,720,595,720],g.GOLD)
 	g.stripes(95,55,8,17,g.RUST)
 	g.text(93,141,"INDUSTRIAL ROGUE",46,g.PAPER,502,g.LEFT,g.slant)
-	var title:String={"home":"ГЛАВНОЕ МЕНЮ","network":"СЕТЕВАЯ ИГРА","create":"НОВАЯ КОМНАТА","join":"ПОДКЛЮЧЕНИЕ","waiting":"ПОИСК ХОСТА"}[app.page]
+	var title:String={"home":"ГЛАВНОЕ МЕНЮ","trial":"ПОЛИГОН 09  /  РЕЗЕРВ БОССОВ","network":"СЕТЕВАЯ ИГРА","create":"НОВАЯ КОМНАТА","join":"ПОДКЛЮЧЕНИЕ","waiting":"ПОИСК ХОСТА"}[app.page]
 	g.text(95,192,title,26,g.GOLD,492,g.LEFT,g.heavy)
+	if app.page=="trial":
+		g.text(94,460,"Одиночная тренировка без наград.",19,g.MILK,484)
+		g.text(94,486,"Бурмалда может вызвать побеждённого босса.",18,g.PALE,484)
+		g.text(94,520,"Выбор атаки    /    Регент F1–F4    •    БМ-09 F1–F5",17,g.GOLD,484,g.LEFT,g.heavy)
 	for i in fields.size(): g.text(94,258+i*57,fields[i],19,g.MILK,218)
 	if app.message!="": g.text(92,611,app.message,20,g.CYAN,477,g.LEFT,g.heavy)
 	g.zenit(90,647,33,g.GOLD)

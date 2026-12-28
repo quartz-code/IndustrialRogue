@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Director=preload("res://director/burmalda.gd")
+const Thistle=preload("res://models/thistle.gd")
 const Parts=preload("res://parts.gd")
 const MUZZLE:=[.68,1.11,.474,.413]
 const STATUS:=["ГОТОВ","СЕКТОР","НАВОДКА","ПИТАНИЕ","ПРЕГРАДА","ПОИСК","НАГРЕВ"]
@@ -65,16 +67,21 @@ static func wall(body:Node3D,a:Vector3,b:Vector3) -> Vector3:
 	return body.get_world_3d().direct_space_state.intersect_ray(q).get("position",b)
 
 static func center(bot) -> Vector3:
+	if bot is Director: return bot.aim_point()
 	return bot.position+Vector3.UP*.88
 
 static func contacts(bots:Array,a:Vector3,b:Vector3) -> Array:
 	var result:=[]
 	for bot in bots:
+		if bot is Thistle or bot is Director:
+			var point:Vector3=bot.intersection(a,b)
+			if point!=Vector3.INF: result.append([a.distance_squared_to(point),bot,point])
+			continue
 		var p:=center(bot)
 		var near:=Geometry3D.get_closest_point_to_segment(p,a,b)
 		if p.distance_squared_to(near)<(.95 if bot.heavy else .62):
 			if near==b and not wall(bot,near.lerp(a,.01),p).is_equal_approx(p): continue
-			result.append([a.distance_squared_to(near),bot])
+			result.append([a.distance_squared_to(near),bot,p])
 	result.sort_custom(func(x,y): return x[0]<y[0])
 	return result
 
@@ -109,7 +116,7 @@ func missiles(dt:float,r,body:Node3D) -> void:
 		var hits:=contacts(r.bots,m.pos,stop)
 		m.left-=length
 		if not hits.is_empty():
-			stop=Geometry3D.get_closest_point_to_segment(center(hits[0][1]),m.pos,stop)
+			stop=Geometry3D.get_closest_point_to_segment(hits[0][2],m.pos,stop)
 		elif m.left>.001 and stop.is_equal_approx(end) and end.y>.02:
 			m.pos=end
 			continue
@@ -117,6 +124,7 @@ func missiles(dt:float,r,body:Node3D) -> void:
 		explosion.emit(stop)
 		for bot in r.bots.duplicate():
 			var d:=center(bot).distance_to(stop)
+			if bot is Director and not hits.is_empty() and bot==hits[0][1]: d=0.
 			if d<m.radius and wall(body,stop-m.dir*.04,center(bot)).is_equal_approx(center(bot)):
 				hit(r,bot,maxi(1,roundi(m.power*(1.-d/m.radius))),stop)
 
@@ -162,7 +170,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		elif not manual:
 			aim=wall(body,eye,aim)
 			var picks:=contacts(r.bots,eye,aim)
-			if not picks.is_empty(): aim=center(picks[0][1])
+			if not picks.is_empty(): aim=picks[0][2]
 			goal=aim
 			manual=true
 		var v:=body.basis.inverse()*(goal-pivot)
@@ -219,8 +227,8 @@ func step(dt:float,r,body:Node3D) -> void:
 			for pair in contacts(r.bots,muzzle,end):
 				var scale:=pow(.82,n)
 				if spec.pellets>1: scale*=1.-.75*sqrt(pair[0])/reach
-				endpoint=center(pair[1])
-				hit(r,pair[1],maxi(1,roundi(power*scale)),muzzle)
+				endpoint=pair[2]
+				hit(r,pair[1],maxi(1,roundi(power*scale)),endpoint if pair[1] is Director else muzzle)
 				n+=1
 				if n>=spec.pierce: break
 			if n==0 and endpoint==muzzle: endpoint=end

@@ -194,7 +194,7 @@ func step(dt:float) -> void:
 		r.safe=maxf(0.,r.safe-dt)
 		r.attack_delay-=dt
 	recover(dt,drivers)
-	if field.waves(dt,drivers[wave_index%drivers.size()].body,INTENSITY[connected],HEALTH[connected]):
+	if field.waves(dt,drivers[wave_index%drivers.size()].body,INTENSITY[connected],HEALTH[connected],connected):
 		wave_index+=1
 	peak=maxi(peak,field.bots.size())
 	field._spread_delay-=dt

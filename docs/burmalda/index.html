@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бурмалда • Полигон 09</title>
+<style>
+*{box-sizing:border-box}body{--paper:#f4e7c5;--amber:#f4a62a;--ink:#151923;--cyan:#4cd7d0;background:#11141c;color:var(--paper);font:17px/1.48 Arial,sans-serif;margin:0}
+main,header,footer{max-width:1220px;margin:auto;padding:0 4%}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header,footer{padding-block:20px}header b{font:bold 20px/1 Arial;letter-spacing:-.7px}b i{color:var(--amber)}
+.tag,small,footer,button,label{font:700 13px/1.25 monospace;letter-spacing:.06em;text-transform:uppercase}.tag,small{color:var(--amber)}
+.panel{background:#202530;padding:clamp(16px,2.4vw,36px);clip-path:polygon(0 0,100% 0,100% calc(100% - 25px),calc(100% - 25px) 100%,0 100%)}
+img{display:block;width:100%;height:auto}figure{padding:0;margin:0}
+#frame{aspect-ratio:16/9;object-fit:contain;background:var(--ink)}.hero{display:grid;grid-template-columns:1fr 250px;align-items:center;gap:25px;margin-top:8px}
+h1,h2,h3{font-weight:1000;font-stretch:condensed;text-transform:uppercase;letter-spacing:-.035em;margin:8px 0;line-height:1.04}
+h1{font-size:clamp(38px,6vw,78px);transform:skew(-6deg)}h2{font-size:clamp(26px,3.8vw,48px)}h3{font-size:24px}p{margin:12px 0;color:#d0d6df}
+button,select{cursor:pointer;color:var(--paper);border:0;background:#363d4d;padding:13px 15px;min-height:44px}
+button:hover,select:hover{background:#465164}button[aria-pressed=true],button.go{color:#151923;background:var(--amber)}button:focus-visible,select:focus-visible{outline:3px solid var(--cyan);outline-offset:-3px}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0 12px}nav button{flex:1}
+aside p{font-size:15px}audio{display:block;width:100%;height:44px;margin:12px 0;color-scheme:dark}
+section{margin-top:42px}.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(16px,3vw,46px);margin-top:16px;align-items:center}
+svg{display:block;width:100%;background:#191f29}svg text{font:bold 14px monospace;fill:var(--paper);text-anchor:middle;paint-order:stroke;stroke:#151923;stroke-width:4}
+.dash{stroke-dasharray:12 8;animation:travel 1s linear infinite}@keyframes travel{to{stroke-dashoffset:-40}}
+.phase{display:none}#plan[data-mode="1"] .one,#plan[data-mode="2"] .two,#plan[data-mode="3"] .three{display:inline}
+#plan[data-mode="2"] #pads{fill:#4cd7d03b}
+.legend{font-size:14px;color:#c7cbd4;margin-top:12px}#call{border-top:1px solid #49546a;margin-top:18px;padding-top:18px}select{font-size:15px;max-width:100%;width:100%;margin:7px 0}#status{min-height:3em;font-size:16px;color:var(--cyan)}
+#timer{height:6px;background:#3a424e;margin-top:10px}#bar{height:100%;background:#ff508f;width:0}#relay{background:#ff5899;color:#11141c}#relay:disabled{opacity:.42;cursor:default}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;border-top:2px solid #363d4d;margin-top:20px;padding-top:22px}
+.cols p{font-size:16px}footer{margin-top:35px;color:#a6b0bd}
+@media(max-width:850px){.hero,.grid,.cols{grid-template-columns:1fr}.hero{gap:4px}aside{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:10px}aside p{display:none}section{margin-top:26px}header,footer{font-size:11px}nav button{font-size:12px;padding:10px 6px}.cols{gap:12px}}
+@media(max-width:480px){aside{display:block}.row{gap:6px}body{font-size:16px}small,.tag{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.dash{animation:none}}
+</style>
+<header><b><i>///</i> ЗЕНИТ &nbsp; / &nbsp; 09</b><span class="tag">IndustrialRogue &nbsp; • &nbsp; Этап 01</span></header>
+<main>
+<div class="hero">
+<figure><img id="frame" src="01-transform.png" alt="БМ-09 на колёсах и на четырёх лапах">
+<nav aria-label="Концепты" id="gallery"><button aria-pressed="false">Заставка</button><button aria-pressed="true">Трансформация</button><button aria-pressed="false">Из кабины</button></nav>
+</figure>
+<aside><div><small>Пробная тема • 00:36</small><h3>Визит директора</h3></div>
+<audio controls preload="metadata" src="../../assets/audio/director.mp3" aria-label="Визит директора"></audio>
+<p>Грохот пресса. За бронестеклом шевелятся уши. На восьмой секунде гитара врывается вместе с титром.</p>
+<p>Иллюстрации показывают замысел. Игровая модель впереди.</p></aside>
+</div>
+<small>Легендарный босс &nbsp; / &nbsp; БМ-09 «Девять жизней»</small>
+<h1>Бурмалда</h1>
+<p>Директор концерна проверяет, как долго прослужит ваш автомобиль. После проверки смена продолжается.</p>
+<section class="panel">
+<div class="row"><h2>Испытательный двор</h2><small>План • 120 × 120 м</small></div>
+<div class="grid">
+<div>
+<svg viewBox="0 0 520 520" id="plan" data-mode="1" role="img" aria-label="Двор с четырьмя укрытиями, кольцом, перекрёстком, охлаждением с двух сторон и восточным въездом">
+<defs>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse" x="20" y="20"><path d="M40 0H0V40" fill="none" stroke="#424c5d" stroke-width="1"/></pattern>
+<pattern id="hazard" width="12" height="12" patternTransform="rotate(32)" patternUnits="userSpaceOnUse"><rect width="6" height="12" fill="#d0a260"/></pattern>
+<g id="cover"><rect x="-24" y="-20" width="48" height="40" fill="#697580" stroke="#b2b9bc" stroke-width="2"/><rect x="-24" y="9" width="48" height="10" fill="url(#hazard)"/></g>
+<marker id="arrow" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto-start-reverse"><path fill="#ff675c" d="M0 0L5 2.5L0 5Z"/></marker>
+<g id="boss"><path d="M-25 -14L-18 -24H18L25 -14V20L14 26H-14L-25 20Z" fill="#151923" stroke="#f4a62a" stroke-width="4"/><text x="0" y="7" style="font-size:21px;fill:#f4a62a">09</text></g>
+</defs>
+<rect x="20" y="20" width="480" height="480" fill="url(#grid)" stroke="#75859c" stroke-width="2"/>
+<path d="M260 20V500M20 260H500" stroke="#303949" stroke-width="70"/>
+<rect x="64" y="64" width="392" height="392" rx="66" fill="none" stroke="#303949" stroke-width="49"/>
+<rect x="64" y="64" width="392" height="392" rx="66" fill="none" stroke="#c1b18d" stroke-width="2" stroke-dasharray="12 10"/>
+<circle cx="260" cy="260" r="77" fill="#262b37" stroke="#7d734f" stroke-width="3" stroke-dasharray="20 4"/>
+<use href="#cover" x="160" y="160"/><use href="#cover" x="360" y="160"/><use href="#cover" x="160" y="360"/><use href="#cover" x="360" y="360"/>
+<g id="pads" stroke="#4cd7d0" stroke-width="2" fill="#142732"><circle cx="64" cy="260" r="20"/><circle cx="456" cy="260" r="20"/></g>
+<g stroke="#4cd7d0" stroke-width="3"><path d="M54 260H74M64 250V270M446 260H466M456 250V270"/></g>
+<path stroke="#f4a62a" stroke-width="8" d="M208 20H312M500 180V228M208 500H312"/>
+<text x="260" y="41">ДИРЕКЦИЯ</text><text x="260" y="491">ВЪЕЗД</text>
+<text x="445" y="165">РЕЗЕРВ</text>
+<g class="phase one"><path d="M260 97V420" stroke="#e84c423b" stroke-width="68"/><path class="dash" d="M260 98V414" stroke="#ff675c" stroke-width="7" marker-end="url(#arrow)"/><use href="#boss" x="260" y="77"/>
+<path d="M260 438Q192 435 204 378V285Q203 260 155 260H94" fill="none" stroke="#4cd7d0" stroke-width="4" stroke-dasharray="6 6"/></g>
+<g class="phase two"><path d="M260 212Q318 215 435 204" fill="none" stroke="#ff5796" stroke-width="4" class="dash"/><use href="#boss" x="260" y="212"/><circle id="beacon" cx="260" cy="241" r="8" fill="#ff5796"/>
+<g id="helper" visibility="hidden"><path d="M436 204L456 184L476 204L456 224Z" stroke="#ff5796" stroke-width="3" fill="#151923"/><text id="rank" x="456" y="209">II</text></g>
+<text x="260" y="279">РЕЛЕ</text><path d="M252 433Q170 420 203 331T91 262" fill="none" stroke="#4cd7d0" stroke-width="4" stroke-dasharray="6 6"/></g>
+<g class="phase three"><use href="#boss" x="260" y="75"/>
+<path class="dash" d="M260 106V260H440V432" stroke="#ff675c" stroke-width="7" fill="none" marker-mid="url(#arrow)" marker-end="url(#arrow)"/>
+<g><text x="280" y="173">1</text><text x="352" y="246">2</text><text x="422" y="351">3</text></g></g>
+<path d="M260 421L275 454L260 448L245 454Z" fill="#4cd7d0" stroke="#151923" stroke-width="3"/>
+<path d="M33 484H73" stroke="#f4e7c5" stroke-width="3"/><text x="53" y="476">10 м</text>
+</svg>
+<div class="legend">▲ Водитель &nbsp; • &nbsp; + Охлаждение &nbsp; • &nbsp; ▧ Укрытия<br>Красный путь показывает атаку, бирюзовый — объезд.</div></div>
+<div><nav id="modes" aria-label="Фаза"><button aria-pressed="true">I · Таран</button><button aria-pressed="false">II · Охота</button><button aria-pressed="false">III · Рывки</button></nav>
+<small id="hp"></small><h3 id="title"></h3><p id="desc"></p><p id="tactic"></p>
+<div id="call"><small>Учебный вызов • фаза II</small>
+<p>Дважды попадите в реле за 3 секунды или дайте подмоге выехать.</p>
+<label for="history">Высший ранг побеждённого Чертополоха</label>
+<select id="history"><option value="0">Ещё не побеждали</option><option value="1">I ранг</option><option value="2" selected>II ранг</option><option value="3">III–VI ранг</option></select>
+<div class="row"><button id="start" class="go">Начать вызов</button><button id="relay" disabled>Удар по реле</button></div>
+<div id="timer"><div id="bar"></div></div><p id="status" role="status">Каждый запуск моделирует новую встречу.</p></div></div>
+</div>
+</section>
+<section>
+<small>Режиссура &nbsp; / &nbsp; Анимация и звук</small><h2>«Прибывает руководство»</h2>
+<div class="cols"><div><small>00:00–00:06</small><h3>Давление</h3><p>Завод замирает. Замки ворот сдают под ударами отвала. Ведём камеру от асфальта вдоль шины к бронестеклу.</p></div>
+<div><small>00:06–00:08</small><h3>Тишина</h3><p>Бурмалда шевелит ухом и тянется белой лапкой к кнопке. На коротком звоне в стекле вспыхивает отражение пульта.</p></div>
+<div><small>00:08–00:10</small><h3>Приказ</h3><p>Удар гитары. Стоп-кадр с именем. Возврат в кабину. Только после восстановления управления загорается полоса первого тарана.</p></div></div>
+</section>
+<section>
+<small>Проверено в Godot 4.7.2 &nbsp; / &nbsp; v0.4.2.8</small><h2>Что есть в цехе</h2>
+<p>Все 21 модели создаются в мастерской. На стеллаже за автомобилем можно увидеть четыре купленных орудия и блок СУО. Во время вылазки клавиша V показывает установленные пушки снаружи.</p>
+<figure><img id="proof" loading="lazy" src="../v0.4.2/01_rack.png" alt="Оружейная полка ангара">
+<nav id="shop" aria-label="Снимки игры"><button aria-pressed="true">Стеллаж</button><button aria-pressed="false">СУО</button><button aria-pressed="false">Три орудия</button></nav>
+<figcaption class="legend" id="caption">ПТ-7, АП-30, ДР-12, РК-4 и СУО МК-I. Архив v0.4.2.</figcaption></figure>
+</section>
+</main><footer><span>Зенит &nbsp; / &nbsp; БМ-09</span><span>Проект встречи • автономный макет</span></footer>
+<script>
+const $=s=>document.getElementById(s);
+const photos=['00-reveal.png','01-transform.png','02-hunt.png'];
+const alts=['Заставка легендарного босса','Два состояния БМ-09','Бурмалда атакует. Вид из кабины'];
+function pick(id,n){[...$(id).children].forEach((b,i)=>b.setAttribute('aria-pressed',String(n===i)))}
+Array.from($('gallery').children).forEach((b,i)=>b.onclick=()=>{pick('gallery',i);$('frame').src=photos[i];$('frame').alt=alts[i]});
+const proof=[$('proof').src,'../v0.4.2/12_installed.png','../v0.4.2/16_three.png'];
+const notes=['ПТ-7, АП-30, ДР-12, РК-4 и СУО МК-I.','СУО на АП-30. Под орудием видно поворотное кольцо.','РК-4 на крыше, дробовик на борту.'];
+Array.from($('shop').children).forEach((b,i)=>b.onclick=()=>{pick('shop',i);$('proof').src=proof[i];$('proof').alt=notes[i];$('caption').textContent=notes[i]+' Архив v0.4.2.'});
+const phases=[
+['100 → 65%   /   9 ячеек','Плановая проверка','Отвал опускается, колёса блокируются по прямой. Красная полоса показывает, где пройдёт машина.','Уходите с прямой через поперечный проезд. После удара о барьер открывается первый блок.'],
+['65 → 30%   /   6 ячеек','Сверхурочная смена','БМ-09 встаёт на лапы. Перед прыжком выбирает самый горячий двигатель. Охладитесь на боковой площадке до фиксации цели.','При 50% прочности директор вызывает подмогу. Реле под кабиной открывается на три секунды.'],
+['30 → 0%   /   3 ячейки','Тыгыдык','Подкрепление отозвано. БМ-09 совершает три рывка. Схема показывает пример серии. Каждый поворот отмечается заранее.','Уходите за внутренний угол укрытия. После третьего рывка бейте по раскалённому центральному блоку. Капсула покинет машину автоматически.']
+];
+let job=0, hits=0;
+function reset(msg){cancelAnimationFrame(job);$('relay').disabled=true;$('helper').setAttribute('visibility','hidden');$('beacon').setAttribute('fill','#ff5796');$('bar').style.width='0%';$('status').textContent=msg;$('history').disabled=false;$('start').textContent='Начать вызов'}
+function phase(i){reset('Каждый запуск моделирует новую встречу.');pick('modes',i);$('plan').dataset.mode=i+1;['hp','title','desc','tactic'].forEach((key,k)=>$(key).textContent=phases[i][k])}
+Array.from($('modes').children).forEach((b,i)=>b.onclick=()=>phase(i));phase(0);
+let until=0;
+function countdown(ms,end){until=performance.now()+ms;function tick(){const left=until-performance.now();if(left<=0){end();return}$('bar').style.width=(left*100/ms)+'%';job=requestAnimationFrame(tick)}tick()}
+$('start').onclick=()=>{
+phase(1);const rank=['','I','II','II'][+$('history').value];hits=0;
+if(!rank){reset('Нет прежних побед. Директор остаётся одна.');return}
+$('history').disabled=true;$('start').textContent='Сначала';$('relay').disabled=false;
+$('status').textContent='Реле открыто на 3 с. Попадания 0/2.';
+countdown(3000,()=>{$('relay').disabled=true;$('rank').textContent=rank;$('helper').setAttribute('visibility','visible');$('status').textContent='Чертополох '+rank+' ранга вступил в бой на 18 с. Фаза III прервёт вызов.';countdown(18000,()=>reset('Срок вызова истёк. Чертополох уходит.'))});
+};
+$('relay').onclick=()=>{if(performance.now()>until)return;if(++hits===2){reset('Связь прервана. Чертополох останется в боксе.');$('beacon').setAttribute('fill','#697580')}else $('status').textContent='Попадание 1/2. Ещё один удар!'};
+</script></html>

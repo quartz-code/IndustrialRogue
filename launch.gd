@@ -96,6 +96,11 @@ func begin(server:bool) -> void:
 	net.ended.connect(leave.call_deferred)
 	net.start(nickname,Session.Spec.snapshot(profile),port,"" if server else address,room,capacity)
 
+func start_trial(scene: String) -> void:
+	if game or net or page!="trial": return
+	if get_tree().change_scene_to_file(scene)!=OK:
+		show_page("home","Не удалось загрузить полигон")
+
 func start_game() -> void:
 	if game: return
 	hud.hide()

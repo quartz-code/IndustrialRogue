@@ -546,6 +546,12 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	if mode == Mode.DRIVE and actor.position.z < -8.45:
 		launch()
 
+func create_field() -> Run:
+	art.arena(world)
+	var field := Run.new()
+	field.yard = true
+	return field
+
 func launch() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 68
@@ -554,11 +560,9 @@ func launch() -> void:
 	world.remove_child(actor)
 	clear_world()
 	world.add_child(actor)
-	art.arena(world)
 	distance=0.
-	run = Run.new()
+	run = create_field()
 	world.add_child(run)
-	run.yard=true
 	run.setup(profile)
 	run.guns.shot.connect(fire_visual.bind(run,true))
 	run.guns.explosion.connect(detonate)
@@ -570,13 +574,14 @@ func launch() -> void:
 	run.struck.connect(func(_origin: Vector3,pos: Vector3) -> void: sound.at("pulse",pos,-20))
 	run.experienced.connect(func() -> void: sound.cue("xp",-22))
 	run.warning.connect(enemy_warning)
+	watch_boss(run)
 	run.spark.connect(weapon_hit)
 	run.hurt.connect(enemy_hit)
 	run.destroyed.connect(fx.blast)
 	run.struck.connect(fx.strike)
 	run.collected.connect(hud.note)
 	actor.position = Vector3(0,0,20)
-	actor.position.y=preload("res://models/scrapyard.gd").height(0.,20.)
+	if run.yard: actor.position.y=Run.Yard.height(0.,20.)
 	actor.rotation = Vector3.ZERO
 	speed = 0
 	handling.reset(actor)
@@ -585,6 +590,10 @@ func launch() -> void:
 	hud.hint.text = ""
 	view.center(run.guns)
 	hud.note("V   Вид камеры    •    C   Вперёд    •    Колесо   Дистанция")
+
+func watch_boss(field:Run) -> void:
+	field.boss_arrived.connect(func(rank:int): hud.note("ЧЕРТОПОЛОХ • Ранг %d   /   Уходите с линии огня" % rank))
+	field.boss_fired.connect(func(p:Vector3): sound.at(Parts.spec(19).mesh,p,-9.))
 
 func enemy_warning(pos:Vector3,crawler:bool) -> void:
 	if actor.position.distance_squared_to(pos)<22.*22.:

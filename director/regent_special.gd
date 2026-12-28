@@ -1,0 +1,205 @@
+extends "res://director/pattern.gd"
+## Beam, armour and artillery belong to one attack. Spent munitions and
+## burning asphalt persist independently, only while their owner is alive.
+const Rig = preload("res://models/regent.gd")
+enum Move { BASIC, CORRIDOR, MARCH, FORT }
+const MINE_RADIUS := 3.65
+const SHELL_RADIUS := 5.2
+const FIRE_WIDTH := 2.45
+class Hazard:
+	var base: Node3D
+	var mark: MeshInstance3D
+	var a: Vector3
+	var b: Vector3
+	var mine := false
+	var age := 0.
+	var timer := 0.
+
+var move := Move.BASIC
+var shots := 0
+var runs := 0
+var shield := 0.
+var plates: Array[Node3D] = []
+var beams: Array[MeshInstance3D] = []
+var markers: Array[MeshInstance3D] = []
+var shells: Array[MeshInstance3D] = []
+var goals: Array[Vector3] = []
+var hazards: Array[Hazard] = []
+var fire := ShaderMaterial.new()
+var curtain: ArrayMesh
+var clock := 0.
+var crossed := false
+var previous := Vector3.ZERO
+var aim_range := 0.
+
+func mount(rig: Rig) -> void:
+	fire.shader = preload("res://assets/shaders/regent_fire.gdshader")
+	var mesh := preload("res://models/mesh_builder.gd").new()
+	for x: float in [-1.6,0.,1.6]:
+		mesh.quad(Vector3(x,0,-1.2),Vector3(x,0,1.2),Vector3(x,2.,1.2),Vector3(x,2.,-1.2),HOT)
+	for z: float in [-.67,.67]:
+		mesh.quad(Vector3(-2.44,0,z),Vector3(2.44,0,z),Vector3(2.44,2.,z),Vector3(-2.44,2.,z),HOT)
+	curtain = mesh.bake()
+	for i in 2:
+		var plate := art.group(rig)
+		plates.append(plate)
+		plate.hide()
+		art.box(plate,Vector3.ZERO,Vector3(2.56,2.52,.46),Art.INK)
+		art.box(plate,Vector3(0,0,.24),Vector3(2.31,2.16,.2),Color("88341c"))
+		for j in 3:
+			var bar := art.box(plate,Vector3(0,j*.63-.63,.39),Vector3(1.69,.13,.09),Art.GOLD)
+			bar.rotation.z = .29 if i==0 else -.29
+		for side: int in [-1,1]:
+			art.box(plate,Vector3(side*1.14,0,.35),Vector3(.1,2.3,.16),Art.GOLD)
+		beams.append(line(HOT))
+		beams.append(line(Color("ff551956")))
+	for i in 3:
+		var shell := projectile(false)
+		shell.hide()
+		shells.append(shell)
+		var mark := disc(Vector3.ZERO,SHELL_RADIUS,false)
+		mark.hide()
+		markers.append(mark)
+
+func plan(shooting: bool) -> void:
+	if shooting:
+		move = [Move.BASIC,Move.CORRIDOR,Move.FORT][shots%3]
+	else:
+		move = Move.MARCH if runs%2==1 else Move.BASIC
+
+func lock(body: Node3D, shooting: bool, distance: float) -> void:
+	aim_range = distance
+	crossed = false
+	if shooting: shots += 1
+	else: runs += 1
+	previous = body.position
+	goals.clear()
+	if move==Move.FORT:
+		for i in 3:
+			var point := body.to_global(Vector3((i-1)*11.5,0.,distance))
+			goals.append(point)
+			markers[i].position = point+Vector3.UP*.21
+			markers[i].visible = maxf(absf(point.x),absf(point.z))<60. and Ground.clear_path(point,point)
+
+func reset_attack() -> void:
+	for part in beams+markers+shells: part.hide()
+	for plate in plates: plate.hide()
+	shield = 0.
+	move = Move.BASIC
+
+func _corridor(body: Node3D, rig: Rig, driver: Vector3, progress: float, firing: bool) -> void:
+	for i in 2:
+		var side := signf(rig.pivot(i).x)
+		var closing := smoothstep(0.,1.,progress)
+		var start_angle := clampf(atan2(8.,aim_range),.27,.68)
+		rig.guns[i].rotation.y = side*lerpf(start_angle,atan2(-1.54,maxf(3.,aim_range-2.)),closing)
+		var tip := body.to_global(rig.muzzle(i))
+		var a := flat(tip)
+		var b := clip(a,a+body.basis*rig.line(i)*42.)
+		var h := Vector3.UP*tip.y
+		var floor_y := Vector3.UP*.26
+		var width := .23 if firing else .032
+		span(beams[i*2],a+h,b+h,width,width)
+		span(beams[i*2+1],a+floor_y,b+floor_y,2.96,.06)
+		if firing and not crossed and on_line(driver,a,b,1.48):
+			crossed = true
+			harm.emit(23,tip)
+
+func _barrage(body: Node3D, rig: Rig, driver: Vector3, progress: float, firing: bool, load_up: float) -> void:
+	shield = smoothstep(0.,.42,load_up)*(1.-smoothstep(.88,1.,progress))
+	for i in 2:
+		var plate := plates[i]
+		var side := 1. if i else -1.
+		plate.visible = shield>.01
+		plate.position = Vector3(side*lerpf(2.3,1.31,shield),1.86,3.98)
+		plate.rotation.y = side*(1.-shield)*PI*.5
+		plate.scale.y = maxf(.01,shield)
+		rig.guns[i].rotation = Vector3(.69*shield,0,0)
+	for i in 3:
+		if not markers[i].visible: continue
+		charge(markers[i],load_up*.58+progress*.42)
+		var t := clampf((progress-.12*i)/.63,0.,1.)
+		if not firing or t<=0.: continue
+		var a := body.to_global(rig.muzzle(i%2))
+		var b := goals[i]
+		var shell := shells[i]
+		shell.visible = true
+		shell.position = a.lerp(b,t)+Vector3.UP*61.*t*(1.-t)
+		shell.basis = Basis(Quaternion(Vector3.UP,(b-a+Vector3.UP*61.*(1.-2.*t)).normalized()))
+		if t>=1.:
+			shell.hide()
+			markers[i].hide()
+			impact.emit(b,SHELL_RADIUS)
+			if driver.distance_to(b)<=SHELL_RADIUS and Ground.clear_path(driver,b): harm.emit(22,b)
+
+func step(dt: float, body: Node3D, rig: Rig, driver: Vector3, armed: bool, firing: bool, left: float, config: Dictionary) -> void:
+	driver = flat(driver)
+	_age(dt,driver)
+	if not armed and not firing: return
+	var t := clampf(1.-left/config.duration,0.,1.) if firing else 0.
+	var load_up := 1. if firing else clampf(1.-left/config.wind,0.,1.)
+	match move:
+		Move.CORRIDOR: _corridor(body,rig,driver,t,firing)
+		Move.FORT: _barrage(body,rig,driver,t,firing,load_up)
+		Move.MARCH:
+			if firing and previous.distance_to(body.position)>=2.3:
+				_burn(previous,body.position)
+				previous = body.position
+
+func lay_mines(body: Node3D) -> void:
+	for i in 3:
+		var point := body.to_global(Vector3((i-1)*6.8,0.,4.7))
+		if maxf(absf(point.x),absf(point.z))>58. or not Ground.clear_path(body.position,point): continue
+		var item := Hazard.new()
+		item.a = point
+		item.mine = true
+		item.base = art.group(self,point)
+		art.drum(item.base,Vector3.UP*.22,.79,.42,Art.INK)
+		art.drum(item.base,Vector3.UP*.48,.66,.17,Art.GOLD)
+		var fuse := art.drum(item.base,Vector3.UP*.65,.36,.19,Art.RED)
+		fuse.material_override = Bot._glow(FIRE)
+		item.mark = disc(point,MINE_RADIUS,false)
+		hazards.append(item)
+
+func _burn(a: Vector3, b: Vector3) -> void:
+	var item := Hazard.new()
+	item.a = a
+	item.b = b
+	item.base = art.group(self,a.lerp(b,.5))
+	item.mark = line(Color("ff461c95"))
+	span(item.mark,a+Vector3.UP*.21,b+Vector3.UP*.21,FIRE_WIDTH*2.,.09)
+	item.base.look_at(b)
+	var flame := MeshInstance3D.new()
+	flame.mesh = curtain
+	flame.material_override = fire
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	item.base.add_child(flame)
+	hazards.append(item)
+
+func _age(dt: float, driver: Vector3) -> void:
+	if hazards.is_empty(): return
+	clock += dt
+	fire.set_shader_parameter("clock",clock)
+	for i in range(hazards.size()-1,-1,-1):
+		var h := hazards[i]
+		h.age += dt
+		h.timer -= dt
+		var expired := false
+		if h.mine:
+			charge(h.mark,h.age/1.35)
+			h.base.position.y = absf(sin(h.age*TAU))*maxf(0.,1.-h.age)*1.6
+			expired = h.age>=7.
+			if not expired and h.age>=1.35 and driver.distance_to(h.a)<=MINE_RADIUS and Ground.clear_path(driver,h.a):
+				harm.emit(16,h.a)
+				impact.emit(h.a,MINE_RADIUS)
+				expired = true
+		else:
+			expired = h.age>=3.6
+			h.base.scale.y = (.91+.32*sin(h.age*21.+h.a.x))*maxf(.02,1.-smoothstep(3.,3.6,h.age))
+			if not expired and h.timer<=0. and on_line(driver,h.a,h.b,FIRE_WIDTH):
+				harm.emit(12,h.a)
+				h.timer = .85
+		if expired:
+			h.mark.queue_free()
+			h.base.queue_free()
+			hazards.remove_at(i)

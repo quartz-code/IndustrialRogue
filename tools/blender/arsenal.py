@@ -30,7 +30,7 @@ for s in (-1,1):
     panel((s*.147,.19,.012),(.053,.21,.214),"iron",.023,angle=.27)
 export("ring")
 
-for name,color in zip(("hornet","hammer","blizzard","hail"),("safety","park","sky","safety")):
+for name,color in zip(("hornet","blizzard","hail"),("safety","sky","safety")):
     start()
     panel((0,.224,0),(.275,.194,.446),"tread",.038)
     panel((0,.31,.014),(.29,.056,.41),color,.021)
@@ -52,18 +52,6 @@ for name,color in zip(("hornet","hammer","blizzard","hail"),("safety","park","sk
         panel((-.203,.327,.123),(.155,.036,.211),"safety")
         panel((.06,.365,-.085),(.111,.081,.156),"ink")
         pipe(-.16,-.17,.032,"mint",.06,.366)
-    elif name=="hammer":
-        pipe(-.15,-.97,.082,"iron")
-        pipe(-.21,-.495,.108,"ink",n=8)
-        pipe(-.41,-.47,.112,"safety",n=8)
-        for s in (-1,1):
-            pipe(-.18,-.56,.032,"alloy",s*.11,.263)
-            pipe(-.24,-.39,.043,"park",s*.11,.263)
-        panel((0,.225,-.94),(.25,.195,.298),"tread",.036)
-        for i in range(3):
-            panel((0,.225,-.854-i*.069),(.258,.111,.044),"ink",.006,angle=.25)
-        pipe(-1.08,-1.106,.084,"iron")
-        pipe(-1.106,-1.11,.062,"ink")
     elif name=="blizzard":
         pipe(-.16,-.453,.133,"iron",n=12)
         pipe(-.31,-.42,.146,"sky",n=12)
