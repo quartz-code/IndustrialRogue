@@ -43,7 +43,8 @@ func exercise() -> void:
 	seed(812)
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
-	if not press(current_scene.hud.panel,"Полигон 09  /  Бурмалда"): return
+	if not press(current_scene.hud.panel,"Полигон 09  /  Боссы"): return
+	if not press(current_scene.hud.panel,"Чертополох  →  Бурмалда"): return
 	await scene_changed
 	var game := current_scene as Lab
 	game.set_physics_process(false)

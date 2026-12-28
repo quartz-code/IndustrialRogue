@@ -3,6 +3,7 @@ extends "res://main.gd"
 const Field = preload("res://director/field.gd")
 const Title = preload("res://ui/director_title.gd")
 const Escape = preload("res://director/escape.gd")
+@export var trial := Field.Trial.THISTLE
 var exhaust := preload("res://director/machine_fx.gd").new()
 var escape: Escape
 var battle: Field
@@ -36,13 +37,25 @@ func _ready() -> void:
 	view.center(run.guns)
 	run.guns.look.y = -.075 if view.outside else 0.
 	view.update(0.,actor,camera,run.guns)
-	hud.note("Полигон 09  •  Уничтожьте Чертополох   /   ЛКМ — огонь")
+	if battle.opponent is Field.Regent:
+		score.duel()
+		titles.regent = true
+		_start_camera()
+		_frame_intro()
+	else:
+		hud.note("Полигон 09  •  Уничтожьте Чертополох   /   ЛКМ — огонь")
+
+func watch_boss(field: Run) -> void:
+	field.boss_arrived.connect(func(rank: int):
+		hud.note("%s • Ранг %d   /   Уходите с линии огня" % [battle.reinforcement().to_upper(),rank]))
+	field.boss_fired.connect(func(p: Vector3): sound.at(Parts.spec(19).mesh,p,-9.))
 
 func create_field() -> Run:
 	var court := Field.Court.new()
 	world.add_child(court)
 	court.build(art)
 	battle = Field.new()
+	battle.trial = trial
 	battle.press.locked.connect(func(_point: Vector3): sound.cue("wave",-7.,"SFX"))
 	battle.press.dropped.connect(func(point: Vector3):
 		exhaust._shockwave(point,battle.press.RADIUS,exhaust.FUCHSIA)
@@ -58,7 +71,14 @@ func _impact(point: Vector3) -> void:
 
 func _reveal() -> void:
 	battle.director.fired.connect(_impact)
+	titles.regent = false
+	score.start()
+	_start_camera()
+	_frame_intro()
+
+func _start_camera() -> void:
 	intro = 0.
+	hud.hide()
 	hud.fade = 0.
 	if hud.gauges: hud.gauges.hit_time = 0.
 	shot_camera = Camera3D.new()
@@ -67,10 +87,17 @@ func _reveal() -> void:
 	shot_camera.fov = 52.
 	handling.reset(actor)
 	speed = 0.
-	score.start()
-	_frame_intro()
 
 func _frame_intro(dt := 0.) -> void:
+	if titles.regent:
+		var guard := battle.opponent as Field.Regent
+		var slide := smoothstep(0.,3.8,intro)
+		guard.rig.pose(dt,intro,slide*.8,0.,0.,false)
+		shot_camera.global_position = guard.position + Vector3(7,1.3,6).lerp(Vector3(2.2,3.8,10),slide)
+		shot_camera.look_at(guard.position+Vector3(-1.9*slide,2.77,0.))
+		titles.visible = intro>=.8
+		titles.display(intro-3.8,1.,1,"")
+		return
 	var boss := battle.director
 	var move := smoothstep(0.,5.9,intro)
 	boss.position.z = -46. + 18.*move
@@ -94,10 +121,11 @@ func _release() -> void:
 	hud.show()
 	titles.show()
 	battle.guns.taps = 0
-	var delta_pos := actor.to_local(battle.director.position)
+	var target: Node3D = battle.opponent if titles.regent else battle.director
+	var delta_pos := actor.to_local(target.position)
 	battle.guns.look = Vector2(atan2(-delta_pos.x,-delta_pos.z),0.)
 	view.update(0.,actor,camera,battle.guns)
-	titles.display(battle.seconds,1.,1,"БМ-09   /   Девять жизней")
+	titles.display(battle.seconds,1.,1,"Перекрёстный залп и таран" if titles.regent else "БМ-09   /   Девять жизней")
 
 func _evacuate_pilot() -> void:
 	var boss := battle.director
@@ -118,13 +146,27 @@ func _physics_process(dt: float) -> void:
 		return
 	if intro>=0.:
 		intro += dt
-		if intro>=11.: _release()
+		score.advance(dt,1,false)
+		alarms.advance(dt,false,sun)
+		if intro>=(3.8 if titles.regent else 11.): _release()
 		else: _frame_intro(dt)
 		return
 	super._physics_process(dt)
 	if ended or escape: return
+	if battle.completed:
+		finish(true)
+		return
 	if intro>=0.:
 		hud.hide()
+		return
+	if titles.regent:
+		var guard := battle.opponent as Field.Regent
+		titles.visible = mode==Mode.FIGHT and guard!=null
+		if not guard: return
+		score.advance(dt,3 if guard.enraged() else 2,mode!=Mode.FIGHT)
+		if titles.visible:
+			alarms.advance(dt,guard.enraged(),sun)
+			titles.display(battle.seconds,float(guard.hp)/guard.hull,2 if guard.enraged() else 1,guard.hint())
 		return
 	titles.visible = mode==Mode.FIGHT and battle.introduced
 	score.advance(dt,battle.rules.phase,mode!=Mode.FIGHT)
@@ -142,8 +184,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if escape:
 				finish(true)
 				return
-			battle.director.position.z = -28.
-			score.current.seek(11.)
+			if not titles.regent:
+				battle.director.position.z = -28.
+				score.current.seek(11.)
 			_release()
 		return
 	super._unhandled_input(event)
@@ -163,6 +206,7 @@ func finish(win: bool) -> void:
 	score.stop()
 	sound.garage()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	hud.menu("Руководство эвакуировано" if win and battle.completed else "Испытание завершено")
+	var result := "Регент повержен" if trial==Field.Trial.DUEL else "Руководство эвакуировано"
+	hud.menu(result if win and battle.completed else "Испытание завершено")
 	hud.button("Ещё раз",-204,-26,192,func(): get_tree().reload_current_scene())
 	hud.button("Главное меню",12,-26,192,_menu)

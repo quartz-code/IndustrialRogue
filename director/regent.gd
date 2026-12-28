@@ -28,7 +28,7 @@ func deploy(art: Art, level: int, players: int) -> void:
 	hull = (200 if copy else 460) + 60*(rank-1)
 	hp = hull
 	cannon = {range=RANGE,wind=1.48,duration=.24,speed=0.,rest=.98,retreat=0.,damage=18+4*rank}
-	ram = {range=24.,wind=1.23,duration=1.,speed=25.,rest=1.85,retreat=5.,damage=24+5*rank}
+	ram = {range=24.,wind=1.23,duration=1.,speed=25.,rest=1.85,retreat=10.,damage=24+5*rank}
 	tractor = rig
 	add_child(rig)
 	rig.build(art)
@@ -131,5 +131,5 @@ func hint() -> String:
 	if stun>0.: return "Оглушён   /   Открывайте огонь"
 	if phase==Phase.WINDUP:
 		return ("Перекрёстный залп" if shooting else "Таран отвалом")+"   /   %.1f с"%remaining
-	if phase==Phase.RECOVER: return "Перезарядка   /   Открывайте огонь"
+	if phase==Phase.RECOVER: return "Перезарядка   /   Цельтесь выше отвала"
 	return "Уходите с линии огня" if shooting else "Уклоняйтесь от тарана"

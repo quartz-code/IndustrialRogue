@@ -3,8 +3,12 @@ extends "res://run.gd"
 const Machine = preload("res://director/burmalda.gd")
 const Rules = preload("res://director/encounter.gd")
 const Guard = preload("res://director/yard_thistle.gd")
+const Regent = preload("res://director/regent.gd")
 const Court = preload("res://models/director_yard.gd")
 const ENTRY := Vector3(49,0,-14)
+enum Trial { THISTLE, DUEL, SUCCESSION }
+var trial := Trial.THISTLE
+var opponent: Guard
 var press := preload("res://director/press.gd").new()
 var director: Machine
 var escort: Guard
@@ -16,8 +20,14 @@ var cooled := false
 signal reveal
 signal evacuating
 
-func _guard(at: Vector3, level_rank: int) -> Guard:
-	var bot := Guard.new()
+func _guard(at: Vector3, level_rank: int, kind: Rules.Kind, copy := false) -> Guard:
+	var bot: Guard
+	if kind==Rules.Kind.REGENT:
+		var regent := Regent.new()
+		regent.copy = copy
+		bot = regent
+	else:
+		bot = Guard.new()
 	add_child(bot)
 	bot.deploy(art, level_rank, 1)
 	bot.position = at
@@ -31,7 +41,10 @@ func _guard(at: Vector3, level_rank: int) -> Guard:
 func supplies(_has_plan: bool, _outings: int) -> void:
 	add_child(press)
 	press.build(art)
-	_guard(Vector3(0,0,20),1)
+	if trial==Trial.THISTLE:
+		opponent = _guard(Vector3(0,0,20),1,Rules.Kind.THISTLE)
+	else:
+		opponent = _guard(Vector3(0,0,20),2,Rules.Kind.REGENT)
 	max_hp = 180
 	hp = max_hp
 
@@ -43,11 +56,14 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 			amount = roundi(amount*director.damage_multiplier())
 	if (amount if amount>=0 else power) >= bot.hp:
 		if bot is Guard:
-			if not rules.record_victory(bot.get_meta("serial"),bot.rank,bot==escort):
+			var kind := Rules.Kind.REGENT if bot is Regent else Rules.Kind.THISTLE
+			if not rules.record_victory(bot.get_meta("serial"),bot.rank,bot==escort,kind):
 				bot.hp = 0
 				destroyed.emit(bot.position)
 				_retire()
 				return
+			opponent = null
+			completed = trial==Trial.DUEL
 		elif bot == director:
 			completed = true
 			press.hide()
@@ -65,6 +81,7 @@ func _retire() -> void:
 func _arrive() -> void:
 	introduced = true
 	rules.begin_encounter()
+	if trial==Trial.SUCCESSION: hp = max_hp
 	director = Machine.new()
 	add_child(director)
 	director.deploy(art)
@@ -100,16 +117,21 @@ func waves(dt: float, point: Node3D, _intensity:=1., _scale:=1., _players:=1) ->
 	director.change(rules.phase,rules.call_state==Rules.Call.WARNING)
 	if rules.call_state==Rules.Call.ACTIVE:
 		if not escort:
-			escort = _guard(ENTRY,rules.call_rank)
+			escort = _guard(ENTRY,rules.call_rank,rules.call_kind,true)
 			boss_arrived.emit(rules.call_rank)
 	else: _retire()
 	return false
 
+func reinforcement() -> String:
+	return "Регент" if rules.call_kind==Rules.Kind.REGENT else "Чертополох"
+
 func instruction() -> String:
 	if completed: return "Проверка пройдена"
-	if not introduced: return "Уничтожьте Чертополох"
+	if not introduced:
+		if opponent is Regent: return opponent.hint()
+		return "Уничтожьте Чертополох"
 	if rules.call_state == Rules.Call.WARNING:
-		return "РЕЛЕ   %d/2    •    Вызов через %.1f с" % [rules.relay_hits,rules.remaining]
-	if escort: return "Чертополох %d   •   %.0f с   /   %s"%[rules.call_rank,rules.remaining,director.hint]
+		return "РЕЛЕ   %d/2    •    %s через %.1f с" % [rules.relay_hits,reinforcement(),rules.remaining]
+	if escort: return "%s %d   •   %.0f с   /   %s"%[reinforcement(),rules.call_rank,rules.remaining,director.hint]
 	if cooled and director.hint.is_empty(): return "Охлаждение двигателя"
 	return director.hint

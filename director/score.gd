@@ -18,6 +18,10 @@ func _ready() -> void:
 		voice.bus = "Music"
 		voice.finished.connect(_finished.bind(voice))
 
+func duel() -> void:
+	active = true
+	_change(HUNT,-6.)
+
 func start() -> void:
 	active = true
 	_change(OPENING,-11.)
