@@ -273,8 +273,21 @@ func exercise() -> void:
 	game.assembly.cancel(game)
 	await barrier("cancelled")
 	await wait_for(func(): return Time.get_ticks_msec()>=w.next_ready and n.members[n.local_id].rev==n.sequence,"ready debounce completed")
+	if rank==0:
+		# Cancel and click before the workshop's next frame sends the idle pose.
+		var look:=Vector2(game.actor.rotation.y,game.camera.rotation.x)
+		n.motion(game.actor.position,look,Vector3.ZERO,true)
+		w.ready_click()
+		check(not n.members[1].ready and n.members[1].rev<n.sequence,"no readiness during service")
+		n.submit(Spec.snapshot(game.profile,w.cabin),false)
+		n.motion(game.actor.position,look,Vector3.ZERO,false)
+		check(not n.members[1].ready and n.members[1].rev==n.sequence,"new edit cancels queued ready")
+		await wait_for(func(): return Time.get_ticks_msec()>=w.next_ready,"ready after edit debounce")
+		n.motion(game.actor.position,look,Vector3.ZERO,true)
+		check(n.members[1].busy,"last pose still servicing")
 	w.ready_click()
-	await wait_for(w.all_ready,"ready after cancellation")
+	await wait_for(func(): return is_instance_valid(w) and w.all_ready(),"ready after cancellation")
+	if failed: return
 	await barrier("again")
 	use(7)
 	await wait_for(func(): return each(func(m): return m.car.hood and not m.ready),"readiness reset")
@@ -304,6 +317,11 @@ func exercise() -> void:
 			await create_timer(20).timeout
 			check(false,"expected process termination")
 			return
+		# A final movement packet may arrive while the host waits for goodbyes.
+		var before_close:int=n.pose_packets
+		n.stopping=true
+		n.relay(1,game.actor.position,Vector2.ZERO,Vector3.ZERO,false)
+		check(n.pose_packets==before_close,"no pose relay during shutdown")
 		await app.leave()
 		await create_timer(.4).timeout
 		app.begin(true)
