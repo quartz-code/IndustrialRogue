@@ -96,7 +96,7 @@ func impact() -> void:
 	rig.get_node("Chassis").material_overlay = _glow(Color("fff3bb66"))
 
 func push_away(_from: Vector3) -> void:
-	if special.move!=Special.Move.NONE and special.elapsed<1.:
+	if special.move!=Special.Move.NONE and special.elapsed<1. and special.flight<=0.:
 		special.cancel()
 		_rest(1.7)
 		hint = "Атака сорвана"
@@ -326,7 +326,8 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 	var moving := phase==Phase.STRIKE and not shooting
 	var load_up := 1.-remaining/charge_time if phase==Phase.WINDUP else 0.
 	if feint: load_up = .78*sin(PI*clampf(remaining/FEINT_TIME,0.,1.))
-	var flight := clampf(1.-remaining/duration,0.,1.) if airborne else -1.
+	var flight := clampf(1.-remaining/duration,0.,1.) if airborne else special.flight
+	if flight>0.: moving = true
 	rig.pose(stage,1. if moving else 0.,clock,maxf(load_up,special.brace),flight,overheated)
 	if special.move==Special.Move.TAIL:
 		rig.drive.sweep(special.brace)
@@ -345,7 +346,11 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 func _special(target: Vector3) -> void:
 	pending = false
 	var kind := Special.Move.CLAWS
-	if stage>=2:
+	if stage==3:
+		kind = Special.Move.FRENZY if sequence%2==0 else Special.Move.LIVES
+	elif sequence%3==1:
+		kind = Special.Move.ORDER
+	elif stage==2:
 		kind = Special.Move.TAIL if position.distance_to(target)<Special.TAIL_RADIUS and sequence%2==0 else Special.Move.LIVES
 	if kind==Special.Move.CLAWS and not Court.clear_path(position,target): kind = Special.Move.LIVES
 	sequence += 1
@@ -371,7 +376,9 @@ func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bo
 	if special.move!=Special.Move.NONE:
 		special.step(dt,target,self,rig)
 		hint = special.hint
-		if special.move==Special.Move.NONE: _rest(.65)
+		if special.move==Special.Move.NONE:
+			_rest(.65)
+			_separate_driver(car)
 		return false
 	remaining -= dt
 	if phase == Phase.WINDUP:

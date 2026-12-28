@@ -1,8 +1,10 @@
 extends "res://director/pattern.gd"
 const Rig = preload("res://models/burmalda_rig.gd")
-enum Move { NONE, CLAWS, LIVES, TAIL }
+enum Move { NONE, CLAWS, LIVES, TAIL, ORDER, FRENZY }
 const TAIL_RADIUS := 19.
 const CLAW_WIDTH := 2.45
+var flight := -1.
+var leg := 0
 var move := Move.NONE
 var elapsed := 0.
 var hint := ""
@@ -16,6 +18,7 @@ var brace := 0.
 var origin := Vector3.ZERO
 
 func cancel() -> void:
+	flight = -1.
 	move = Move.NONE
 	hint = ""
 	brace = 0.
@@ -35,6 +38,11 @@ func begin(kind: Move, point: Vector3, target: Vector3) -> void:
 	var forward := origin.direction_to(aim)
 	var side := forward.cross(Vector3.UP)
 	match move:
+		Move.ORDER:
+			hint = "Приказ директора  /  Три пресса"
+		Move.FRENZY:
+			leg = 0
+			_wall(origin)
 		Move.CLAWS:
 			hint = "Лазерные когти  /  Выйдите из полос"
 			for i in 3:
@@ -74,6 +82,10 @@ func step(dt: float, target: Vector3, body: Node3D, rig: Rig) -> void:
 	var done := false
 	brace = smoothstep(0.,.85,elapsed)
 	match move:
+		Move.ORDER:
+			done = elapsed>2.75
+		Move.FRENZY:
+			done = _bounce(body,target,rig)
 		Move.CLAWS:
 			for i in 3:
 				var age := elapsed-1.26-absf(i-1)*(.46 if i==0 else .92)
@@ -147,3 +159,51 @@ func _orbs(dt: float, target: Vector3, rig: Rig) -> void:
 			beams[i].hide()
 			if hit: harm.emit(9,a)
 			if hit or blocked: impact.emit(flat(b),1.65)
+
+# Keep the middle of the arc high enough to pass over every bunker.
+# Both wall pads are inside the chassis turning envelope.
+func _wall(point: Vector3) -> void:
+	origin = point
+	elapsed = 0.
+	flight = -1.
+	var side := 1. if point.x<=0. else -1.
+	aim = Vector3(side*49.,0.,clampf(point.z,-36.,36.))
+	hint = "Кошачье безумие  /  Стена %d из 2"%(leg+1)
+	if leg==2:
+		aim = ends[0]
+		hint = "Кошачье безумие  /  Уйдите из круга"
+	if not marks.is_empty(): marks.pop_back().queue_free()
+	marks.append(disc(aim,12.))
+
+func _bounce(body: Node3D, target: Vector3, rig: Rig) -> bool:
+	var delay := .94 if leg!=1 else .48
+	var duration := maxf(.9,origin.distance_to(aim)/64.)
+	var t := clampf((elapsed-delay)/duration,0.,1.)
+	brace = smoothstep(0.,delay,elapsed)*(1.-smoothstep(0.,.18,t))
+	flight = t
+	charge(marks[0],elapsed/(delay+duration))
+	var dir := origin.direction_to(aim)
+	if not dir.is_zero_approx():
+		body.rotation.y = lerp_angle(body.rotation.y,atan2(-dir.x,-dir.z),smoothstep(0.,delay,elapsed))
+	body.position = origin.lerp(aim,smoothstep(.15,.85,t))+Vector3.UP*44.*t*(1.-t)
+	if t<1.: return false
+	rig.compress()
+	impact.emit(aim,12.)
+	if target.distance_to(aim)<=12. and Ground.clear_path(aim,target): harm.emit(22,aim)
+	leg += 1
+	if leg==3: return true
+	if leg==2:
+		# Search safe landing centres around the locked driver. The footprint
+		# predicate is shared with the regular pounce.
+		var landing := Vector3.ZERO
+		var best := INF
+		for i in 24:
+			for d: float in [10.8,7.,4.,14.,18.,22.]:
+				var p := target+Vector3.BACK.rotated(Vector3.UP,TAU*i/24.)*d
+				var cost := absf(d-10.8)+p.distance_to(aim)*.002
+				if cost<best and body.fits(p) and Ground.clear_path(p,target):
+					best = cost
+					landing = p
+		ends.append(landing)
+	_wall(aim)
+	return false

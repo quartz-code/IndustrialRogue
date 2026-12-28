@@ -111,13 +111,17 @@ func waves(dt: float, point: Node3D, _intensity:=1., _scale:=1., _players:=1) ->
 	if cooled: systems._thermal_step(-dt*38.)
 	if not introduced: return false
 	# Resolve after the driver's movement and before any weapons this tick.
-	if press.advance(dt,pos,not director.calling):
-		damage(press.DAMAGE,press.ring.position)
 	var clear := pos.distance_to(ENTRY)>13. and director.position.distance_to(ENTRY)>16.
 	rules.step(dt,100.*director.hp/Machine.HULL,2 if escort else 1,bots.size(),clear,relay_strikes,false,not director.airborne)
 	relay_strikes = 0
 	director.hot = systems.temperature >= 70.
 	director.change(rules.phase,rules.call_state==Rules.Call.WARNING)
+	if director.special.move==Machine.Special.Move.ORDER:
+		press.order(director.special.aim)
+	else:
+		press.disarm()
+	if press.advance(dt,pos,not director.calling):
+		damage(press.DAMAGE,press.ring.position)
 	if rules.call_state==Rules.Call.ACTIVE:
 		if not escort:
 			escort = _guard(ENTRY,rules.call_rank,rules.call_kind,true)

@@ -57,8 +57,11 @@ func build(art: Art) -> void:
 		var pos := Vector3.BACK.rotated(Vector3.UP,angle)*3.83
 		plate.plate(pos+Vector3.UP*.74,Vector3(.61,.71,.22),Steel.BLACK,.04,Vector3(0,angle,.4))
 	hammer = _steel(trolley,plate,art)
+	hammer.name = "Hammer"
 	piston = art.drum(trolley,Vector3.ZERO,1.13,1.,Steel.SILVER)
+	piston.name = "Piston"
 	beacon = art.drum(hammer,Vector3.DOWN*.06,3.48,.23,Color.WHITE)
+	beacon.name = "Beacon"
 	beacon.material_override = preload("res://models/bots.gd")._glow(Color("ff3659"))
 	ring = art.drum(self,Vector3.ZERO,RADIUS,.04,Color.WHITE)
 	(ring.mesh as CylinderMesh).radial_segments = 56
@@ -78,6 +81,11 @@ func _pose(load: float) -> void:
 	piston.scale.y = HEIGHT-2.-hammer.position.y
 	piston.position.y = hammer.position.y + piston.scale.y*.5
 	beacon.visible = remaining>0. or recovery>.43
+	if ordered:
+		for wing in wings:
+			wing.get_node("Hammer").position.y = hammer.position.y
+			wing.get_node("Piston").transform = piston.transform
+			wing.get_node("Hammer/Beacon").visible = beacon.visible
 
 func advance(dt: float, point: Vector3, can_lock: bool) -> bool:
 	if dt<=0.: return false
@@ -95,9 +103,15 @@ func advance(dt: float, point: Vector3, can_lock: bool) -> bool:
 		var hit := car.distance_to(anchor)<=RADIUS
 		recovery = LIFT
 		ring.hide()
+		if ordered:
+			for zone in zones:
+				zone.hide()
+				if car.distance_to(Vector3(zone.position.x,0.,zone.position.z))<=RADIUS: hit = true
+				dropped.emit(Vector3(zone.position.x,0.,zone.position.z))
 		dropped.emit(anchor)
 		anchor = Vector3.INF
 		return hit
+	if ordered: return false
 	bridge.position.z = move_toward(bridge.position.z,car.z,dt*34.)
 	trolley.position.x = move_toward(trolley.position.x,car.x,dt*34.)
 	if not can_lock or anchor.distance_to(car)>ANCHOR:
@@ -115,3 +129,52 @@ func advance(dt: float, point: Vector3, can_lock: bool) -> bool:
 		_pose(0.)
 		locked.emit(anchor)
 	return false
+
+# Three trolleys share one bridge and one impact tick. Slide the whole
+# formation inward at the boundary, leaving open lanes between the discs.
+var ordered := false
+var wings: Array[Node3D] = []
+var zones: Array[MeshInstance3D] = []
+
+func order(point: Vector3) -> void:
+	if ordered: return
+	if wings.is_empty():
+		for i in 2:
+			var wing := trolley.duplicate() as Node3D
+			bridge.add_child(wing)
+			wings.append(wing)
+			var zone := ring.duplicate() as MeshInstance3D
+			add_child(zone)
+			zones.append(zone)
+	ordered = true
+	anchor = Vector3(point.x,0,point.z)
+	bridge.position.z = anchor.z
+	trolley.position.x = anchor.x
+	elapsed = 0.
+	recovery = 0.
+	remaining = WARNING
+	ring.position = anchor+Vector3.UP*.21
+	ring.show()
+	var step := 16.
+	var side := -1. if point.x>0. else 1.
+	var offsets := [side*step,side*step*2. if absf(point.x)>40. else -side*step]
+	for i in 2:
+		wings[i].position.x = point.x+float(offsets[i])
+		zones[i].position = Vector3(wings[i].position.x,.21,point.z)
+		wings[i].show()
+		zones[i].show()
+	ring.material_override.set_shader_parameter("charge",0.)
+	_pose(0.)
+	locked.emit(anchor)
+
+func disarm() -> void:
+	if not ordered: return
+	ordered = false
+	for wing in wings: wing.hide()
+	for zone in zones: zone.hide()
+	ring.hide()
+	remaining = 0.
+	recovery = 0.
+	elapsed = 0.
+	anchor = Vector3.INF
+	_pose(0.)
