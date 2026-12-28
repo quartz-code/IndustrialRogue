@@ -3,6 +3,7 @@ extends Control
 const Ink = preload("res://ui/ink.gd")
 const Run = preload("res://run.gd")
 var run:Run
+var trial := false
 var bearing := Vector2.ZERO
 var hit_direction:=Vector3.ZERO
 var hit_time:=0.
@@ -77,15 +78,18 @@ func _draw() -> void:
 	g.polygon([mid-80,0,mid+80,0,mid+61,55,mid-61,55],g.INK)
 	var seconds := floori(run.seconds)
 	g.text(mid-67,39,"%02d:%02d"%[seconds/60,seconds%60],27,g.PAPER,134,g.CENTER,g.heavy)
-	var phase:=fmod(run.seconds,Run.WAVE_TIME)
-	var rest:=phase>=Run.WAVE_TIME-Run.REST
 	g.box(mid-64,55,128,26,g.INK)
-	g.text(mid-64,74,"ПЕРЕРЫВ" if rest else "ВОЛНА %d"%run.wave_number(),15,g.CYAN if rest else g.GOLD,128,g.CENTER,g.heavy)
-	g.box(mid-64,81,128*phase/Run.WAVE_TIME,3,g.GOLD)
-	g.polygon([size.x-163,20,size.x-21,20,size.x-21,63,size.x-177,63],g.INK)
-	g.circle(size.x-142,41,12,g.GOLD,2,g.PAPER)
-	g.circle(size.x-142,41,5,g.INK)
-	g.text(size.x-123,48,"+%d КР."%(run.kills*3 if run.team_credits<0 else run.team_credits),18,g.MILK,90,g.LEFT,g.heavy)
+	if trial:
+		g.text(mid-64,74,"ПОЛИГОН 09",15,g.GOLD,128,g.CENTER,g.heavy)
+	else:
+		var phase:=fmod(run.seconds,Run.WAVE_TIME)
+		var rest:=phase>=Run.WAVE_TIME-Run.REST
+		g.text(mid-64,74,"ПЕРЕРЫВ" if rest else "ВОЛНА %d"%run.wave_number(),15,g.CYAN if rest else g.GOLD,128,g.CENTER,g.heavy)
+		g.box(mid-64,81,128*phase/Run.WAVE_TIME,3,g.GOLD)
+		g.polygon([size.x-163,20,size.x-21,20,size.x-21,63,size.x-177,63],g.INK)
+		g.circle(size.x-142,41,12,g.GOLD,2,g.PAPER)
+		g.circle(size.x-142,41,5,g.INK)
+		g.text(size.x-123,48,"+%d КР."%(run.kills*3 if run.team_credits<0 else run.team_credits),18,g.MILK,90,g.LEFT,g.heavy)
 	ability(g,23,size.y-84,0,run.surge,"Маховик")
 	ability(g,size.x-247,size.y-84,1,run.suction,"Сборщик")
 	if hit_time>0 and get_viewport().get_camera_3d():
@@ -94,14 +98,16 @@ func _draw() -> void:
 		var direction:=Vector2(relative.x,relative.z).normalized()
 		var angle:=direction.angle()
 		var fade:=minf(1.,hit_time*4.)
+		# Keep frontal indicators clear of the capsule and the lower boss bar.
+		var arc := (.30 if direction.y<0. else .245) if trial else .17
 		for i in 3:
-			var radius:=size.y*(.17+.025*i)
+			var radius:=size.y*(arc+.025*i)
 			draw_arc(size*.5,radius,angle-.44,angle+.44,22,Color(1.,.18,.06,fade*(1.-.3*i)),9.-i*2,true)
-		draw_set_transform(size*.5+direction*size.y*.235,angle+PI/2)
+		draw_set_transform(size*.5+direction*size.y*(arc+.065),angle+PI/2)
 		draw_colored_polygon(PackedVector2Array([Vector2(-16,7),Vector2(0,-11),Vector2(16,7)]),Color(1.,.88,.45,fade))
 		draw_set_transform(Vector2.ZERO)
 	elif bearing.length_squared()>.01:
-		var point := size*.5+bearing*Vector2(size.x*.37,size.y*.22)
+		var point := size*.5+bearing*Vector2(size.x*.37,size.y*(.33 if trial else .22))
 		draw_set_transform(point,bearing.angle()+PI/2)
 		g.polygon([-17,9,0,-13,17,9,0,2],g.RED,3)
 		g.line(-10,16,0,12,g.INK,5)

@@ -13,7 +13,7 @@ var ended := false
 
 func _ready() -> void:
 	profile.path = "user://bm09-lab.save"
-	prefs.path = "user://bm09-lab.cfg"
+	leave_session.connect(_menu)
 	super._ready()
 	add_child(titles)
 	titles.hide()
@@ -24,6 +24,9 @@ func _ready() -> void:
 	music.finished.connect(_pursuit)
 	board()
 	launch()
+	hud.battle(battle,actor)
+	hud.gauges.trial = true
+	view.edge_limit = 59.
 	actor.position = Vector3(0,0,42)
 	view.center(run.guns)
 	run.guns.look.y = -.075 if view.outside else 0.
@@ -134,6 +137,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	super._unhandled_input(event)
 
+func _menu() -> void:
+	get_tree().change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+
 func finish(win: bool) -> void:
 	if ended: return
 	ended = true
@@ -148,4 +154,4 @@ func finish(win: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.menu("Руководство эвакуировано" if win and battle.completed else "Испытание завершено")
 	hud.button("Ещё раз",-204,-26,192,func(): get_tree().reload_current_scene())
-	hud.button("Выход",12,-26,192,func(): get_tree().quit())
+	hud.button("Главное меню",12,-26,192,_menu)

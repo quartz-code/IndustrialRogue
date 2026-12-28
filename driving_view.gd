@@ -5,6 +5,7 @@ const PIVOT:=Vector3(0,3.38,0)
 var impact:=0.
 var recoil:=0.
 var outside:=true
+var edge_limit:=43.8
 var distance:=7.5
 var boom:=7.5
 var spring:=SphereShape3D.new()
@@ -48,7 +49,7 @@ func update(dt:float,body:CharacterBody3D,cam:Camera3D,guns,shake:=0.) -> void:
 		q.motion=body.basis*frame.z*reach
 		var safe:=reach*body.get_world_3d().direct_space_state.cast_motion(q)[0]
 		# Arena collision walls are lower than the camera. Keep the boom inside their footprint.
-		var edge:=preload("res://models/scrapyard.gd").WALL-1.2 if body.get_parent().has_meta("scrapyard") else 43.8
+		var edge:=preload("res://models/scrapyard.gd").WALL-1.2 if body.get_parent().has_meta("scrapyard") else edge_limit
 		for axis in [0,2]:
 			var step:float=q.motion[axis]/reach
 			if absf(step)>.001: safe=minf(safe,maxf(0.,(edge*signf(step)-body.position[axis])/step))

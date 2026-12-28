@@ -1,6 +1,33 @@
 # БМ-09 · Карта зависимостей боя
 
-Граф составлен по исходникам двух веток с общим предком `02ab2e3`. Стрелки показывают вызовы и потоки данных. Пунктиром обозначены предложения для следующего этапа.
+## Одиночный полигон · work/burmalda
+
+```mermaid
+flowchart TD
+  Menu["Главное меню · Полигон 09"] --> Arena["director/arena.gd · камера, звук и HUD"]
+  Arena --> Field["director/field.gd · поле на базе Run"]
+  Field --> Guard["director/yard_thistle.gd · Чертополох"]
+  Guard -->|победа| History["director/encounter.gd · ранг, фаза и вызов"]
+  History -->|помощник без награды| Guard
+  Field --> Boss["director/burmalda.gd · атаки и попадания"]
+  History -->|переходы| Boss
+  Guns["arsenal.gd · выстрел игрока"] -->|корпус или реле| Field
+  Field -->|попадания по реле| History
+  Boss -->|запрос видимости| Cover["models/director_yard.gd · укрытия"]
+  Guard --> Cover
+  Boss --> Beam["models/quartz.gd · прицел и лучи"]
+  Boss --> Rig["models/burmalda_rig.gd · машина"]
+  Beam -->|координаты стволов| Rig
+  Rig --> Pilot["models/burmalda_pilot.gd · котёнок"]
+  Rig --> Hardware["models/bm09.glb · Е-40 и выпуск"]
+  Field -->|победа| Escape["director/escape.gd · эвакуация"]
+  Escape -->|перенос той же кабины| Rig
+  Escape --> Arena
+```
+
+`tests/director_run.gd` проходит этот путь через меню с ПТ-7. `tests/director.gd` отдельно проверяет успешный призыв и эвакуацию. Кооператив базовой игры использует протокол 429. Полигон доступен отдельно от сетевой вылазки.
+
+Ниже приведены исходные схемы веток с общим предком `02ab2e3`. Пунктир обозначает предложения для совместной вылазки.
 
 ## Основа · work/v0.4.2.8 · 5001e14
 

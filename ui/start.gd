@@ -11,8 +11,9 @@ func setup(host) -> void:
 		"home":
 			button("Одиночная игра",244,app.start_game,true)
 			button("Сетевая игра",309,app.show_page.bind("network"))
-			button("Настройки",374,app.show_page.bind("settings"))
-			button("Выход",439,get_tree().quit)
+			button("Полигон 09  /  Бурмалда",374,app.start_trial)
+			button("Настройки",439,app.show_page.bind("settings"))
+			button("Выход",504,get_tree().quit)
 		"network":
 			button("Создать комнату",247,app.show_page.bind("create"),true)
 			button("Подключиться",312,app.show_page.bind("join"))
