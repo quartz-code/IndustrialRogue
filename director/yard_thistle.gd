@@ -7,6 +7,9 @@ var covers: Array[AABB] = []
 
 func deploy(art: Art, level: int, players: int) -> void:
 	super.deploy(art, level, players)
+	_build_covers()
+
+func _build_covers() -> void:
 	yard = false
 	edge_limit = 56.0
 	for x: float in [-25, 25]:

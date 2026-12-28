@@ -80,10 +80,13 @@ func _wind(direction:Vector3,car:Node3D) -> void:
 	super._wind(direction,car)
 	_update_lanes()
 
+func _choose_attack(distance:float) -> void:
+	shooting=(rank<2 and crew<3) or distance>ram.range
+
 # One locked salvo. Only the host resolves hits, with a second cover check.
 func advance(dt:float,target:Vector3,velocity:Vector3,pressure:float,car:Node3D=null,bodies:Array=[]) -> bool:
 	if phase==Phase.CHASE:
-		shooting=(rank<2 and crew<3) or position.distance_to(target)>ram.range
+		_choose_attack(position.distance_to(target))
 	var primed:=phase==Phase.WINDUP
 	var contact:=super.advance(dt,target,velocity,pressure,car,bodies)
 	if not shooting: return contact
@@ -91,6 +94,9 @@ func advance(dt:float,target:Vector3,velocity:Vector3,pressure:float,car:Node3D=
 	fired.emit(position)
 	var offset:=target-position
 	offset.y=0.
+	return _salvo(offset)
+
+func _salvo(offset:Vector3) -> bool:
 	for lane in lanes:
 		var forward:=basis*lane.basis.z.normalized()
 		var along:=offset.dot(forward)
