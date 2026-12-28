@@ -67,3 +67,22 @@ static func on_line(p: Vector3, a: Vector3, b: Vector3, radius: float) -> bool:
 	if a.distance_squared_to(b)<.001: return false
 	var nearest := Geometry3D.get_closest_point_to_segment(flat(p),a,b)
 	return flat(p).distance_to(nearest)<=radius and Ground.clear_path(nearest,p)
+
+# Local +Y along the trajectory. The glowing warhead and stabilisers stay
+# legible even when the projectile is travelling towards the camera.
+func projectile(guided: bool) -> MeshInstance3D:
+	var core := art.drum(self,Vector3.UP*.1,.48,1.34,Art.WHITE)
+	(core.mesh as CylinderMesh).top_radius = .34
+	core.material_override = Bot._glow(HOT)
+	var fins := preload("res://models/mesh_builder.gd").new()
+	fins.rod(Vector3.DOWN*.72,Vector3.DOWN*.19,.51,Art.INK,8,.54)
+	fins.rod(Vector3.DOWN*.41,Vector3.DOWN*.24,.56,Art.GOLD,8)
+	fins.rod(Vector3.UP*.61,Vector3.UP*.74,.42,Art.INK,8)
+	fins.rod(Vector3.UP*.74,Vector3.UP*1.08,.38,PINK if guided else Art.GOLD,8,.12)
+	for i in 4:
+		var outer := Vector3.RIGHT.rotated(Vector3.UP,i*PI*.5)
+		fins.rod(outer*.42,outer*.73-Vector3.UP*.82,.17,PINK if guided else Art.GOLD,5,.075)
+	var shell := MeshInstance3D.new()
+	shell.mesh = fins.bake()
+	core.add_child(shell)
+	return core

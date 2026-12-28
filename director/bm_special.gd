@@ -62,8 +62,7 @@ func begin(kind: Move, point: Vector3, target: Vector3) -> void:
 		Move.LIVES:
 			hint = "Девять жизней  /  За укрытие"
 			for i in 9:
-				var orb := art.drum(self,Vector3.ZERO,.59,1.44,Color.WHITE)
-				orb.material_override = Bot._glow(HOT)
+				var orb := projectile(true)
 				orb.hide()
 				marks.append(orb)
 				beams.append(line(PINK))
@@ -147,7 +146,7 @@ func _orbs(dt: float, target: Vector3, rig: Rig) -> void:
 		b.y = lerpf(tip.y,1.25,smoothstep(0.,.42,age))
 		orb.visible = true
 		orb.position = b
-		orb.basis = Basis(Quaternion(Vector3.UP,dir))
+		orb.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized())) if b!=a else orb.basis
 		span(beams[i],b,b-dir*3.1,.32,.32)
 		starts[i] = b
 		ends[i] = dir

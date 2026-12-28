@@ -25,11 +25,21 @@ var markers: Array[MeshInstance3D] = []
 var shells: Array[MeshInstance3D] = []
 var goals: Array[Vector3] = []
 var hazards: Array[Hazard] = []
+var fire := ShaderMaterial.new()
+var curtain: ArrayMesh
+var clock := 0.
 var crossed := false
 var previous := Vector3.ZERO
 var aim_range := 0.
 
 func mount(rig: Rig) -> void:
+	fire.shader = preload("res://assets/shaders/regent_fire.gdshader")
+	var mesh := preload("res://models/mesh_builder.gd").new()
+	for x: float in [-1.6,0.,1.6]:
+		mesh.quad(Vector3(x,0,-1.2),Vector3(x,0,1.2),Vector3(x,2.,1.2),Vector3(x,2.,-1.2),HOT)
+	for z: float in [-.67,.67]:
+		mesh.quad(Vector3(-2.44,0,z),Vector3(2.44,0,z),Vector3(2.44,2.,z),Vector3(-2.44,2.,z),HOT)
+	curtain = mesh.bake()
 	for i in 2:
 		var plate := art.group(rig)
 		plates.append(plate)
@@ -44,8 +54,7 @@ func mount(rig: Rig) -> void:
 		beams.append(line(HOT))
 		beams.append(line(Color("ff551956")))
 	for i in 3:
-		var shell := art.drum(self,Vector3.ZERO,.45,1.63,Art.GOLD)
-		shell.material_override = Bot._glow(HOT)
+		var shell := projectile(false)
 		shell.hide()
 		shells.append(shell)
 		var mark := disc(Vector3.ZERO,SHELL_RADIUS,false)
@@ -159,16 +168,18 @@ func _burn(a: Vector3, b: Vector3) -> void:
 	item.base = art.group(self,a.lerp(b,.5))
 	item.mark = line(Color("ff461c95"))
 	span(item.mark,a+Vector3.UP*.21,b+Vector3.UP*.21,FIRE_WIDTH*2.,.09)
-	var side := a.direction_to(b).cross(Vector3.UP)
-	for j in 5:
-		var pos := side*(j-2)*.91
-		var flame := art.drum(item.base,pos+Vector3.UP*.55,.39,1.55,Art.RED)
-		(flame.mesh as CylinderMesh).top_radius = .035
-		flame.material_override = Bot._glow(HOT if j%2 else FIRE)
-		flame.rotation.z = sin(j*4.)*.36
+	item.base.look_at(b)
+	var flame := MeshInstance3D.new()
+	flame.mesh = curtain
+	flame.material_override = fire
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	item.base.add_child(flame)
 	hazards.append(item)
 
 func _age(dt: float, driver: Vector3) -> void:
+	if hazards.is_empty(): return
+	clock += dt
+	fire.set_shader_parameter("clock",clock)
 	for i in range(hazards.size()-1,-1,-1):
 		var h := hazards[i]
 		h.age += dt
