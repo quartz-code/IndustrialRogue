@@ -46,6 +46,10 @@ func exercise() -> void:
 	check(f.guns.boom > 2.9,"external camera at the start line")
 	game.view.outside = false
 	var stages := 0
+	var jumped := false
+	var landed := false
+	var dashes := 0
+	var braked := false
 	var escort := false
 	var skipped := false
 	for i in 3600:
@@ -56,13 +60,24 @@ func exercise() -> void:
 		if not f.bots.is_empty():
 			var aim: Vector3 = f.guns.center(f.bots[0])
 			var delta := game.actor.to_local(aim) - Chassis.ZENIT.eye
-			f.guns.look = Vector2(atan2(-delta.x,-delta.z),asin(delta.normalized().y))
+			f.guns.look = Vector2(atan2(-delta.x,-delta.z),clampf(asin(delta.normalized().y),-.92,.52))
 			f.guns.taps = 1
 			if f.introduced:
-				stages |= 1 << (f.director.stage-1)
+				var boss := f.director
+				stages |= 1 << (boss.stage-1)
+				if boss.stage==2:
+					jumped = jumped or boss.airborne
+					landed = landed or (jumped and boss.connected and not boss.airborne)
+				if boss.stage==3 and not boss.shooting:
+					if boss.phase==boss.Phase.STRIKE and not boss.airborne:
+						dashes |= 1 << boss.combo
+					if dashes==7 and boss.overheated: braked = true
 				escort = escort or f.escort!=null
 		game._physics_process(DT)
 	check(skipped and stages==7,"skip intro and play all three phases")
+	check(landed,"first pounce completes before opening the relay")
+	check(braked,"all three dashes followed by overheating")
+	check(game.exhaust.peak_effects>0,"machine effects emitted")
 	check(f.rules.relay_hits==2 and not escort,"two cockpit shots interrupt the call")
 	check(f.completed and f.kills==2 and f.hp>0,"complete the encounter with the starter PT-7")
 	if not game.escape:

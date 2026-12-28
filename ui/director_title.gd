@@ -9,6 +9,9 @@ var clock := -3.0
 var ratio := 1.0
 var phase := 1
 var notice := ""
+var entered := 0.
+const HEADLINES := ["ПЛАНОВАЯ ПРОВЕРКА","СВЕРХУРОЧНАЯ СМЕНА","ТЫГЫДЫК"]
+const TACTICS := ["Двойной залп и таран","Уходите из зоны прыжка","Бейте после трёх рывков"]
 
 func _ready() -> void:
 	layer = 5
@@ -18,6 +21,8 @@ func _ready() -> void:
 	canvas.draw.connect(_paint)
 
 func display(t: float, health: float, stage: int, message: String) -> void:
+	# The combat clock stops with gameplay, including during pause.
+	if stage!=phase or (clock<0. and t>=0.): entered = t
 	clock = t
 	ratio = clampf(health, 0., 1.)
 	phase = clampi(stage, 1, 3)
@@ -29,7 +34,24 @@ func _paint() -> void:
 	if clock < 0.:
 		_intro(g)
 	else:
+		_phase_card(g)
 		_bar(g)
+
+func _phase_card(g: Ink) -> void:
+	var age := clock-entered
+	if age<0. or age>=1.94: return
+	var slide := smoothstep(0.,.21,age)-smoothstep(1.59,1.94,age)
+	var scale := minf(1.12,canvas.size.x/1280.)
+	var anchor := Vector2(-437.*(1.-slide)*scale,canvas.size.y*.61)
+	canvas.draw_set_transform(anchor,-.062,Vector2.ONE*scale)
+	var accent := [g.GOLD,PINK,g.RED][phase-1] as Color
+	g.polygon([-26,-65,188,-65,169,-30,-26,-30],accent,3)
+	g.text(26,-40,"ФАЗА  "+["I","II","III"][phase-1],20,g.INK,130,g.LEFT,g.heavy)
+	g.stripes(184,-61,phase+2,24,accent)
+	g.polygon([-26,-34,410,-34,383,21,-26,21],g.INK)
+	g.text(20,5,HEADLINES[phase-1],30,g.MILK,355,g.LEFT,g.slant)
+	g.polygon([-26,20,358,20,339,52,-26,52],accent,3)
+	g.text(20,43,TACTICS[phase-1],18,g.INK,310,g.LEFT,g.heavy)
 
 func _intro(g: Ink) -> void:
 	var reveal := smoothstep(-3., -2.72, clock)
@@ -63,7 +85,7 @@ func _bar(g: Ink) -> void:
 	var s := canvas.size
 	var factor := clampf((s.x - 510.) / 600., .6, 1.)
 	canvas.draw_set_transform(Vector2(s.x * .5, s.y - 20.), 0., Vector2.ONE * factor)
-	var accent := g.RED if phase == 3 else g.GOLD
+	var accent := [g.GOLD,PINK,g.RED][phase-1] as Color
 	g.polygon([-284,-58,284,-58,267,0,-267,0],g.INK)
 	g.polygon([-283,-56,-206,-56,-214,-30,-275,-30],accent)
 	g.text(-276,-36,"БМ-09",16,g.INK,62,g.CENTER,g.heavy)
@@ -72,6 +94,9 @@ func _bar(g: Ink) -> void:
 	g.text(169,-34,"%d%%" % ceili(ratio * 100.),19,g.MILK,92,g.RIGHT,g.heavy)
 	g.box(-258,-23,516,12,g.STEEL)
 	g.box(-258,-23,516 * ratio,12,accent)
+	# Nine cells, with the three groups respecting the real HP thresholds.
+	for cutoff: float in [.10,.20,.30+.35/3.,.30+.7/3.,.65+.35/3.,.65+.7/3.]:
+		g.box(-259.+516.*cutoff,-23,2,12,g.INK)
 	for cutoff: float in [.30,.65]:
 		var x := -258. + 516. * cutoff
 		g.box(x-3,-25,6,16,g.INK)

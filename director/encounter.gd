@@ -47,7 +47,7 @@ func _finish() -> void:
 # Inputs are sampled by the host. Both counts include BM-09. Hits are new impacts
 # on the relay during a visible warning, not a cumulative count.
 func step(dt: float, hp_percent: float, bosses: int, enemies: int, safe_entry: bool,
-		hits := 0, paused := false) -> void:
+		hits := 0, paused := false, grounded := true) -> void:
 	if paused or dt < 0.0:
 		return
 	if hp_percent <= 30.0:
@@ -56,7 +56,7 @@ func step(dt: float, hp_percent: float, bosses: int, enemies: int, safe_entry: b
 		return
 	if hp_percent <= 65.0 and phase == Phase.I:
 		phase = Phase.II
-	if call_state == Call.READY and phase == Phase.II and hp_percent <= 50.0 and _best_rank > 0:
+	if grounded and call_state == Call.READY and phase == Phase.II and hp_percent <= 50.0 and _best_rank > 0:
 		call_state = Call.WARNING
 		call_rank = mini(_best_rank, 2)
 		remaining = WARNING_TIME

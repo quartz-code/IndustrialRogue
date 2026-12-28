@@ -12,6 +12,10 @@ var volley_due := true
 var shooting := false
 var lock := Vector3.ZERO
 var charge_time := 0.
+var _yaw_start := 0.
+var _yaw_end := 0.
+var _call_turn := 0.
+var _call_locked := false
 const RELAY := AABB(Vector3(-1.35, 2.45, -9.25), Vector3(2.7, 2.1, 1.1))
 const BODY := AABB(Vector3(-5.9, .35, -8.05), Vector3(11.8, 8.6, 15.3))
 const GEAR := [0., 26., 0., 42.]
@@ -52,9 +56,14 @@ func deploy(art: Art) -> void:
 	relay.hide()
 	lane = art.box(self, Vector3.ZERO, Vector3.ONE, Color.WHITE)
 	landing = art.drum(self, Vector3.ZERO, SPLASH, .08, Color.WHITE)
-	for mark in [lane,landing]:
+	(landing.mesh as CylinderMesh).radial_segments = 64
+	for mark: MeshInstance3D in [lane,landing]:
 		mark.top_level = true
-		mark.material_override = _glow(Color("ff432e88"))
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://assets/shaders/director_danger.gdshader")
+		material.set_shader_parameter("jump",mark==landing)
+		material.set_shader_parameter("extent",SPLASH)
+		mark.material_override = material
 		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mark.hide()
 	_rest(.7)
@@ -88,7 +97,9 @@ func tuning() -> Dictionary:
 	return {damage = [0, 20, 24, 14][stage]}
 
 func damage_multiplier() -> float:
-	return 1.5 if overheated else 1.
+	if overheated: return 1.5
+	if stage==3 and phase!=Phase.RECOVER and not shooting and not airborne: return .5
+	return 1.
 
 func _rest(seconds: float) -> void:
 	overheated = false
@@ -112,10 +123,11 @@ func change(next: int, signal_open: bool) -> void:
 			hint = ""
 		else:
 			_rest(1.1)
-		# Phase III always opens with an uninterrupted three-dash sequence.
-		if stage != next: volley_due = next == 2
+		# Each transformation starts with its signature movement.
+		if stage != next: volley_due = false
 		stage = next
 		calling = signal_open
+		_call_locked = false
 		relay.visible = calling
 
 # Conservative turning radius, including the corners of the ram.
@@ -177,7 +189,7 @@ func _lock_volley(target: Vector3) -> bool:
 	var right := aim.normalized().cross(Vector3.UP)
 	for side: float in [-1.,1.]:
 		if not Court.clear_path(position+right*6.12*side,target): return false
-	rotation.y = atan2(-aim.x,-aim.z)
+	_face(aim)
 	lock = position + aim + Vector3.UP*.18
 	volley_due = false
 	overheated = false
@@ -186,7 +198,6 @@ func _lock_volley(target: Vector3) -> bool:
 	charge_time = [0.,1.65,1.45,1.25][stage]
 	remaining = charge_time
 	hint = "Е-40  •  Уйдите из прицела"
-	quartz.display(rig,lock,0.,false)
 	winding.emit(lock,false)
 	return true
 
@@ -201,12 +212,7 @@ func _volley(target: Vector3) -> bool:
 		overheated = true
 		hint = "Перегрев  •  Огонь по корпусу"
 		return false
-	var burst := phase == Phase.STRIKE
-	var charge := 1. if burst else 1.-remaining/charge_time
-	var kick := .58*sin(PI*remaining/BEAM_TIME) if burst else 0.
-	rig.aim_guns(lock,smoothstep(0.,.22,charge),kick)
-	quartz.display(rig,lock,charge,burst)
-	if not burst:
+	if phase != Phase.STRIKE:
 		hint = "Е-40  •  Уйдите из прицела    %.1f с" % remaining
 	# Both beams share one impact. Only the leading edge can deal damage.
 	if not release: return false
@@ -217,6 +223,13 @@ func _volley(target: Vector3) -> bool:
 	if not Court.clear_path(position,target) or not Court.clear_path(lock,target): return false
 	hit_point = target + target.direction_to(position)*1.6 + Vector3.UP
 	return true
+
+func _face(dir: Vector3) -> void:
+	_yaw_start = rotation.y
+	_yaw_end = atan2(-dir.x,-dir.z)
+
+func _swivel(fraction: float) -> void:
+	rotation.y = lerp_angle(_yaw_start,_yaw_end,smoothstep(0.,1.,fraction))
 
 func _prepare(target: Vector3, velocity: Vector3) -> void:
 	overheated = false
@@ -234,22 +247,25 @@ func _prepare(target: Vector3, velocity: Vector3) -> void:
 	if goal.distance_to(start) < 4. or target.distance_to(start) < NOSE+1.:
 		goal = _detour(dir,target)
 	dir = start.direction_to(goal)
-	rotation.y = atan2(-dir.x,-dir.z)
+	_face(dir)
 	var length := goal.distance_to(start)
 	duration = .97 if jump else maxf(.18,length/float(GEAR[stage]))
-	remaining = [0.,1.35,1.3,.73][stage]
+	charge_time = [0.,1.35,1.3,.73][stage]
+	remaining = charge_time
 	phase = Phase.WINDUP
 	connected = false
 	if jump:
 		landing.global_position = goal + Vector3.UP*.2
 		landing.show()
-		hint = "Прыжок  •  Уйдите из круга"
+		hint = "Прыжок  •  Тепловой захват" if hot else "Прыжок  •  Уйдите из круга"
 	else:
 		lane.global_position = start.lerp(goal,.5)+dir*(NOSE*.5)+Vector3.UP*.2
-		lane.rotation.y = rotation.y
+		lane.rotation.y = _yaw_end
 		lane.scale = Vector3(HALF_LANE*2.,.07,length+NOSE)
+		lane.material_override.set_shader_parameter("dash",stage==3)
+		lane.material_override.set_shader_parameter("extent",length+NOSE)
 		lane.show()
-		hint = "Таран  •  Уходите вбок" if stage == 1 else "Тыгыдык  •  Рывок %d / 3"%(combo+1)
+		hint = "Таран  •  Уходите вбок" if stage == 1 else "Броня 50%%  •  Рывок %d / 3"%(combo+1)
 	winding.emit(position,true)
 
 # A driver can also approach during recovery or drive into the landing zone.
@@ -282,14 +298,38 @@ func _ram(before: Vector3, target: Vector3, velocity: Vector3, dt: float) -> boo
 
 func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, car: Node3D=null, _bodies: Array=[]) -> bool:
 	clock += dt
+	var hit := _simulate(dt,target,velocity,car)
+	var moving := phase==Phase.STRIKE and not shooting
+	var load_up := 1.-remaining/charge_time if phase==Phase.WINDUP else 0.
+	var flight := clampf(1.-remaining/duration,0.,1.) if airborne else -1.
+	rig.pose(stage,1. if moving else 0.,clock,load_up,flight,overheated)
+	if lane.visible: lane.material_override.set_shader_parameter("charge",load_up)
+	if landing.visible: landing.material_override.set_shader_parameter("charge",.58*load_up if not airborne else .58+.42*flight)
+	if shooting:
+		var burst := phase == Phase.STRIKE
+		var charge := 1. if burst else load_up
+		var kick := .93*sin(PI*pow(remaining/BEAM_TIME,2.)) if burst else 0.
+		rig.aim_guns(lock,smoothstep(.38,.57,charge),kick)
+		quartz.display(rig,lock,charge,burst)
+	return hit
+
+func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bool:
 	if flash > 0.:
 		flash = maxf(0.,flash-dt)
 		if flash == 0.: rig.get_node("Chassis").material_overlay = null
-	rig.pose(stage,1. if phase==Phase.STRIKE and not shooting else 0.,clock)
 	if phase != Phase.STRIKE or shooting:
 		_separate_driver(car)
-		if calling: return false
+		if calling:
+			if not _call_locked:
+				_face(target-position)
+				_call_locked = true
+				_call_turn = 0.
+			_call_turn += dt
+			_swivel(_call_turn/.46)
+			return false
 	remaining -= dt
+	if phase == Phase.WINDUP:
+		_swivel((1.-remaining/charge_time)/.52)
 	if shooting: return _volley(target)
 	if phase == Phase.RECOVER:
 		if remaining <= 0.:
@@ -315,7 +355,9 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 		hit = target.distance_to(goal)<=SPLASH
 	else:
 		var before := position
-		position = start.lerp(goal,t)
+		# Accelerate under load and brake on a miss. Sweep the entire travelled segment.
+		var eased := smoothstep(0.,1.,t)
+		position = start.lerp(goal,lerpf(t,eased,.78 if stage==3 else .57))
 		hit = _ram(before,target,velocity,dt)
 		if hit: remaining = 0.
 	_separate_driver(car)
@@ -323,6 +365,7 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 		connected = true
 		hit_point = target + Vector3.UP
 	if remaining <= 0.:
+		rig.compress()
 		combo += 1
 		if stage == 3 and combo < 3: _rest(.2)
 		else:

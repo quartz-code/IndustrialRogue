@@ -3,6 +3,7 @@ extends "res://main.gd"
 const Field = preload("res://director/field.gd")
 const Title = preload("res://ui/director_title.gd")
 const Escape = preload("res://director/escape.gd")
+var exhaust := preload("res://director/machine_fx.gd").new()
 var escape: Escape
 var battle: Field
 var titles := Title.new()
@@ -24,6 +25,11 @@ func _ready() -> void:
 	music.finished.connect(_pursuit)
 	board()
 	launch()
+	world.add_child(exhaust)
+	exhaust.cue.connect(func(id: String, p: Vector3, db: float): sound.at(id,p,db))
+	exhaust.quake.connect(func(p: Vector3, amount: float):
+		var proximity := 1.-smoothstep(10.,49.,actor.position.distance_to(p))
+		view.impact = maxf(view.impact,amount*proximity))
 	hud.battle(battle,actor)
 	hud.gauges.trial = true
 	view.edge_limit = 59.
@@ -65,11 +71,13 @@ func _reveal() -> void:
 	music.play()
 	_frame_intro()
 
-func _frame_intro() -> void:
+func _frame_intro(dt := 0.) -> void:
 	var boss := battle.director
 	var move := smoothstep(0.,5.9,intro)
 	boss.position.z = -46. + 18.*move
+	boss.clock = intro
 	boss.rig.pose(1,1.-move,intro)
+	exhaust.arrive(dt,boss,intro)
 	var pos := Vector3(15,1.3,25).lerp(Vector3(2.4,10.8,16.),move)
 	var focus := Vector3(0,6,0).lerp(Vector3(0,12.1,7.5),move)
 	if intro>=8.:
@@ -90,7 +98,7 @@ func _release() -> void:
 	var delta_pos := actor.to_local(battle.director.position)
 	battle.guns.look = Vector2(atan2(-delta_pos.x,-delta_pos.z),0.)
 	view.update(0.,actor,camera,battle.guns)
-	titles.display(0.,1.,1,"БМ-09   /   Девять жизней")
+	titles.display(battle.seconds,1.,1,"БМ-09   /   Девять жизней")
 
 func _evacuate_pilot() -> void:
 	var boss := battle.director
@@ -106,12 +114,13 @@ func _physics_process(dt: float) -> void:
 	if ended: return
 	if escape:
 		fx.tick(dt,actor,0.)
+		exhaust.tick(dt,actor,0.)
 		if escape.tick(dt): finish(true)
 		return
 	if intro>=0.:
 		intro += dt
 		if intro>=11.: _release()
-		else: _frame_intro()
+		else: _frame_intro(dt)
 		return
 	super._physics_process(dt)
 	if ended or escape: return
@@ -121,6 +130,7 @@ func _physics_process(dt: float) -> void:
 	titles.visible = mode==Mode.FIGHT and battle.introduced
 	music.stream_paused = mode!=Mode.FIGHT
 	if titles.visible:
+		exhaust.update_machine(dt,battle.director)
 		titles.display(battle.seconds,float(battle.director.hp)/Field.Machine.HULL,
 			battle.director.stage,battle.instruction())
 

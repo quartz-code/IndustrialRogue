@@ -22,7 +22,7 @@ var cabin: MeshInstance3D
 var _kitten := preload("res://models/burmalda_pilot.gd").new()
 var emitters: Array[MeshInstance3D] = []
 var _blade: MeshInstance3D
-var _tail: MeshInstance3D
+var drive := preload("res://models/bm09_overdrive.gd").new()
 var _wheels: Array[MeshInstance3D] = []
 var _upper: Array[MeshInstance3D] = []
 var _lower: Array[MeshInstance3D] = []
@@ -32,6 +32,16 @@ var _last := -1.0
 var _hunt := 0.0
 var _spin := 0.0
 var _stride := 0.0
+var _rage := 0.
+var _shock := 0.
+var _brace := 0.
+var _thrust := 0.
+var _last_position := Vector3.INF
+var _yaw := 0.
+var _twist := 0.
+var _wheel_turn := 0.
+var _stroke := 0.
+var _heat := 0.
 
 func _part(parent: Node3D, mesh: ArrayMesh, label: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -46,7 +56,8 @@ func build(art: Art) -> void:
 	_art = art
 	_hull = _part(self, _body(), "Chassis")
 	_blade = _part(_hull, _plough(), "Blade")
-	_tail = _part(_hull, _stinger(), "Tail")
+	_hull.add_child(drive)
+	drive.build(art)
 	cabin = _part(_hull,_cab(), "Capsule")
 	_pilot()
 	var cover := Builder.new()
@@ -214,21 +225,6 @@ func _paw() -> ArrayMesh:
 		b.rod(knuckle,knuckle+Vector3(0,-.79,-.67),.4,PALE,7,.06)
 	return b.bake()
 
-func _stinger() -> ArrayMesh:
-	var b := Builder.new()
-	var prev := Vector3.ZERO
-	for i in 12:
-		var angle := .24*i+.16
-		var p := prev+Vector3(.46,sin(angle),cos(angle))*1.11
-		b.rod(prev,p,.69,TYRE,8)
-		b.rod(prev,prev.lerp(p,.24),.76,GOLD,8)
-		prev = p
-	for s: float in [-1.,1.]:
-		var prong := prev+Vector3(.54*s,.3,-1.2)
-		b.rod(prev,prong,.45,STEEL,7,.33)
-		b.rod(prong,prong+Vector3(0,-.28,-1),.33,PINK,7,.04)
-	return b.bake()
-
 func _pilot() -> void:
 	cabin.add_child(_kitten)
 	_kitten.build(_art)
@@ -295,51 +291,97 @@ func _span(link: Node3D, a: Vector3, b: Vector3) -> void:
 	link.position = a
 	link.basis = Basis(Quaternion(Vector3.UP,axis.normalized())).scaled_local(Vector3(1,axis.length(),1))
 
-func pose(stage: int, gait: float, time: float) -> void:
-	var dt := clampf(time-_last,0.,.1)
-	var target := 1. if stage >= 2 else 0.
-	_hunt = target if _last < 0. else move_toward(_hunt,target,dt*1.65)
+func compress() -> void:
+	_shock = 1.
+
+func pose(stage: int, gait: float, time: float, charge := 0., flight := -1., hot := false) -> void:
+	var dt := clampf(time-_last,0.,.1) if _last>=0. else 0.
 	_last = time
-	var t := smoothstep(0.,1.,_hunt)
-	_stride += dt*lerpf(3.,9. if stage == 3 else 6.,gait)
-	var pulse := _stride
-	for i in _covers.size():
-		_covers[i].visible = stage >= i+2
-	var bounce := sin(time*2.7)*.07+gait*t*cos(pulse*2.)*.17
-	_hull.position.y = 7.24+bounce+t*.45
-	_kitten.pose(time,stage,gait)
+	var distance := 0.
+	var yaw := global_rotation.y
+	var delta_yaw := 0.
+	if _last_position.is_finite() and dt > 0.:
+		distance = clampf((_last_position-global_position).dot(global_basis.z),-65.*dt,65.*dt)
+		delta_yaw = angle_difference(_yaw,yaw)
+	_last_position = global_position
+	_yaw = yaw
+	_twist = lerpf(_twist,clampf(delta_yaw/maxf(.001,dt*5.),-1.,1.),1.-exp(-dt*13.))
+	_hunt = move_toward(_hunt,1. if stage>=2 else 0.,dt*1.12)
+	_rage = move_toward(_rage,1. if stage==3 else 0.,dt*1.26)
+	_brace = move_toward(_brace,charge,dt*6.8)
+	_thrust = move_toward(_thrust,gait,dt*10.)
+	_heat = move_toward(_heat,1. if hot else 0.,dt*5.)
+	_shock = maxf(0.,_shock-dt*1.93)
+	var rebound := sin((1.-_shock)*TAU)*_shock
+	var hunt := smoothstep(.12,1.,_hunt)
+	var rage := smoothstep(0.,1.,_rage)
+	var leap := sin(PI*maxf(0.,flight))
+	var brace := smoothstep(.04,1.,_brace)
+	var reach := sin(PI*clampf((flight-.42)/.58,0.,1.))
+	# Rotate tyres by distance, including opposing wheel travel in a pivot.
+	_spin = fmod(_spin-distance*(1.-hunt)/1.98,TAU)
+	_wheel_turn = fmod(_wheel_turn-delta_yaw*2.52*(1.-hunt),TAU)
+	_stride = fposmod(_stride+(absf(distance)+absf(delta_yaw)*6.66)/12.6,1.)
+	_stroke = move_toward(_stroke,clampf((absf(distance)+absf(delta_yaw)*6.66)/maxf(.001,dt*18.),0.,1.),dt*10.)
+	var gallop := sin(_stride*TAU)*rage*_stroke
+	# Load the rear springs, release into the leap, then damp the landing.
+	var sink := lerpf(.29,1.95, hunt)*brace + lerpf(.46,1.68,hunt)*rebound
+	var rise := 1.15*sin(_hunt*PI) + .36*gallop + .25*leap
+	_hull.position = Vector3(0,7.24+.95*hunt-.74*rage+rise-sink+.075*sin(time*2.7),.56*brace-.44*_thrust)
+	_hull.rotation = Vector3(-.053*brace-.084*rage-.097*rebound+.24*leap-.28*reach+.057*gallop,
+		-.085*_twist,.117*_twist+.036*gallop)
+	_kitten.pose(time,stage,_thrust)
+	_kitten.rotation.x = -.019*brace+.024*rebound
+	_kitten.rotation.z = -.026*_twist
 	for i in 2:
+		var cover := _covers[i]
+		var close := (hunt if i==0 else rage)*(1.-_heat)
+		cover.visible = close>.001
+		cover.position.y = .79-1.63*close
+		cover.rotation.x = -(1.-close)*1.32
 		var gun := emitters[i]
 		var side := 1. if i else -1.
-		gun.position = Vector3(6.12*side,4.03+.36*t,-4.7)
-		gun.rotation = Vector3(-.11-.08*t+sin(time*2.+i)*.024,side*(.065+t*.1),0.)
-	_blade.position = Vector3(0,-5.27+t*2.55,-7.64+t*2.57)
-	_blade.scale = Vector3(1.-t*.35,1.-t*.82,1.)
-	_blade.rotation.x = .37+.65*t
-	_tail.position = Vector3(0,-.9,5.9)
-	_tail.visible = t>.01
-	_tail.scale = Vector3.ONE*maxf(t,.01)
-	_tail.rotation = Vector3(-.05,.17*sin(time*2.),-.1+.09*sin(time*1.63))
-	_spin = fmod(_spin-dt*gait*6.*(1.-t), TAU)
+		gun.position = Vector3(6.12*side,4.03+.36*hunt,-4.7)
+		gun.rotation = Vector3(-.11-.08*hunt+.18*rage+.17*leap+.11*brace+sin(time*2.+i)*.024,
+			side*(.065+hunt*.1+.18*rage),side*(.21*rage+.12*brace))
+	var fold := smoothstep(0.,.62,_hunt)
+	_blade.position = Vector3(0,-4.78-.05*brace+fold*2.11,-7.64+fold*2.75)
+	_blade.rotation.x = .55-.42*brace+fold*1.01
+	drive.pose(time,smoothstep(.04,.97,_hunt),rage,brace,_thrust,_twist)
 	for i in 8:
 		var side := 1. if i%2 else -1.
-		var z := float(i>>1)*4.08-6.12
+		var axle := i>>1
+		var lift := smoothstep(.24+axle*.084,.74+axle*.084,_hunt)
+		var z := float(axle)*4.08-6.12
 		var wheel := _wheels[i]
-		wheel.position = Vector3(side*(4.97+t*.82),lerpf(2.,_hull.position.y+1.91,t),z)
-		wheel.basis = Basis(Vector3.RIGHT,_spin)*Basis(Vector3.UP,PI if side < 0. else 0.)
+		wheel.position = Vector3(side*(4.97+lift*.82+sin(PI*lift)*1.72),lerpf(2.,_hull.position.y+1.91,lift),z)
+		var swivel := -.31*_twist*signf(z)*(1.-lift)
+		wheel.basis = Basis(Vector3.UP,swivel)*Basis(Vector3.RIGHT,_spin+side*_wheel_turn)*Basis(Vector3.UP,PI if side < 0. else 0.)
 	for i in 4:
-		var side := 1. if i%2 else -1.
-		var front := i<2
-		var end := -1. if front else 1.
-		var step := pulse+PI if i in [0,3] else pulse
-		var root := _hull.position+Vector3(side*4.86,.8,4.35*end)
-		var foot := Vector3(side*6.66,maxf(sin(step),0.)*gait*1.26,end*7.66+cos(step)*gait*1.6)
-		var folded := Vector3(side*7.26,3.88+sin(time*2.+side)*.27,-8.25) if front else Vector3(side*3.1,4.8,4.5)
-		foot = folded.lerp(foot,t)
-		var joint := root.lerp(foot+Vector3.UP, .48)+Vector3(side*.65,.22,end*1.69)
-		if front: joint.z += 2.9*t
-		joint.x += side*.28*t
-		_feet[i].position = foot
-		_feet[i].rotation.y = -side*.11
-		_span(_upper[i],root,joint)
-		_span(_lower[i],joint,foot+Vector3.UP*1.65)
+		_leg(i,time,brace,leap,reach,rage)
+
+func _leg(i: int, time: float, brace: float, leap: float, reach: float, rage: float) -> void:
+	var side := 1. if i%2 else -1.
+	var front := i<2
+	var end := -1. if front else 1.
+	var root := _hull.transform*Vector3(side*4.86,.8,4.35*end)
+	var deploy := smoothstep(.02 if front else .17,.68 if front else .8,_hunt)
+	var folded := Vector3(side*7.26,3.88+sin(time*2.+side)*.27+brace*.7,-8.25-brace*.81) if front else Vector3(side*3.1,4.8,4.5)
+	# Opposite feet have a half-cycle offset. The planted half travels back
+	# exactly as fast as the chassis moves forward, then the toes clear the road.
+	var cycle := fposmod(_stride+(.5 if i in [0,3] else 0.),1.)
+	var swing := sin(PI*clampf((cycle-.5)*2.,0.,1.))
+	var stride := _stroke*(1.-leap)*rage
+	var slide := (.25-absf(cycle-.5))*12.6
+	var spread := sin(PI*deploy)*1.96+rage*.76+brace*.52
+	var foot := Vector3(side*(6.66+spread),swing*2.3*stride,end*(7.66+brace*.76)+stride*slide)
+	foot.y += leap*(3.28 if front else 2.26)
+	foot.z += (leap*2.78-reach*3.23) if front else leap*2.31
+	foot = folded.lerp(foot,deploy)
+	var joint := root.lerp(foot+Vector3.UP,.48)
+	joint += Vector3(side*(1.14+brace*.76+leap*.66),.48+brace*.48,end*(2.22+brace*.84))
+	if front: joint.z += 3.78*deploy
+	_feet[i].position = foot
+	_feet[i].rotation = Vector3(-.43*leap+.38*reach+.25*swing*stride,-side*(.11+.12*brace),0.)
+	_span(_upper[i],root,joint)
+	_span(_lower[i],joint,_feet[i].transform*(Vector3.UP*1.65))

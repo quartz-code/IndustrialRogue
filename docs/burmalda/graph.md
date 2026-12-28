@@ -18,6 +18,9 @@ flowchart TD
   Boss --> Beam["models/quartz.gd · прицел и лучи"]
   Boss --> Rig["models/burmalda_rig.gd · машина"]
   Beam -->|координаты стволов| Rig
+  Boss -->|фаза, удар и перегрев| Effects["director/machine_fx.gd · частицы, звук, тряска"]
+  Boss --> Danger["director_danger.gdshader · разметка"]
+  Rig --> Drive["models/bm09_overdrive.gd · хвост и ускорители"]
   Rig --> Pilot["models/burmalda_pilot.gd · котёнок"]
   Rig --> Hardware["models/bm09.glb · Е-40 и выпуск"]
   Field -->|победа| Escape["director/escape.gd · эвакуация"]

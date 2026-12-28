@@ -76,6 +76,36 @@ func volleys() -> void:
 			check(not boss._lock_volley(Vector3(x,0,z)),"no lock across a bunker")
 	boss.change(1,false)
 
+func choreography() -> void:
+	var start := Vector3(0,0,-28)
+	var target := Vector3(0,0,9)
+	boss.rotation.y = 0.
+	wind(1,start,target)
+	var lane := boss.lane.global_basis.z.normalized()
+	check(boss.basis.z.dot(lane)<-.99,"no instant U-turn")
+	step(.32)
+	check(absf(boss.basis.z.dot(lane))<.8,"chassis passing through turn")
+	step(.57)
+	check(boss.basis.z.dot(lane)>.999 and boss.phase==Boss.Phase.WINDUP,"aligned with warning before launch")
+	boss.push_away(target)
+	wind(2,start,target)
+	var chassis := boss.rig.get_node("Chassis") as Node3D
+	for i in 58: step()
+	var high := chassis.position.y
+	for i in 19: step()
+	check(chassis.position.y<high-.26,"pounce loads suspension")
+	var foot := boss.rig.get_node("Paw0") as Node3D
+	var planted := foot.position.y
+	for i in 31: step()
+	check(boss.airborne and foot.position.y>planted+2.,"paws tuck during flight")
+	check(resolve()==1,"slam resolves once")
+	wind(3,start,target)
+	for i in 41: step()
+	check(boss.rig.drive.jets[0].is_visible_in_tree() and boss.damage_multiplier()==.5,"boosters and dash armour")
+	boss.push_away(target)
+	check(boss.damage_multiplier()==1.,"interrupted sprint loses armour")
+	boss.change(1,false)
+
 func exercise() -> void:
 	var art := Boss.Art.new()
 	var yard := Boss.Court.new()
@@ -87,6 +117,7 @@ func exercise() -> void:
 	art.collider(car,Vector3(2.64,1.6,4.04)).position.y = .8
 	await physics_frame
 	volleys()
+	choreography()
 	var north := Vector3(0,0,-28)
 	var target := Vector3(0,0,4)
 	wind(1,north,target)

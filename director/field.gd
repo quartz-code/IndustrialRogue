@@ -87,7 +87,7 @@ func waves(dt: float, point: Node3D, _intensity:=1., _scale:=1., _players:=1) ->
 	if cooled: systems._thermal_step(-dt*38.)
 	if not introduced: return false
 	var clear := pos.distance_to(ENTRY)>13. and director.position.distance_to(ENTRY)>16.
-	rules.step(dt,100.*director.hp/Machine.HULL,2 if escort else 1,bots.size(),clear,relay_strikes)
+	rules.step(dt,100.*director.hp/Machine.HULL,2 if escort else 1,bots.size(),clear,relay_strikes,false,not director.airborne)
 	relay_strikes = 0
 	director.hot = systems.temperature >= 70.
 	director.change(rules.phase,rules.call_state==Rules.Call.WARNING)
