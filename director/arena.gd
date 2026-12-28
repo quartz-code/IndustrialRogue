@@ -2,6 +2,8 @@ extends "res://main.gd"
 ## Isolated test encounter. The story path and profile settlement remain untouched.
 const Field = preload("res://director/field.gd")
 const Title = preload("res://ui/director_title.gd")
+const Escape = preload("res://director/escape.gd")
+var escape: Escape
 var battle: Field
 var titles := Title.new()
 var music := AudioStreamPlayer.new()
@@ -39,6 +41,7 @@ func create_field() -> Run:
 	court.build(art)
 	battle = Field.new()
 	battle.reveal.connect(_reveal)
+	battle.evacuating.connect(_evacuate_pilot)
 	return battle
 
 func _impact(point: Vector3) -> void:
@@ -86,15 +89,29 @@ func _release() -> void:
 	view.update(0.,actor,camera,battle.guns)
 	titles.display(0.,1.,1,"БМ-09   /   Девять жизней")
 
+func _evacuate_pilot() -> void:
+	var boss := battle.director
+	escape = Escape.new()
+	world.add_child(escape)
+	escape.begin(boss.rig,art,boss.stage,boss.clock)
+	escape.launched.connect(func(): sound.cue("evac",-10.,"SFX"))
+	sound.cue("latch",-14.,"SFX")
+	titles.hide()
+	hud.hide()
+
 func _physics_process(dt: float) -> void:
 	if ended: return
+	if escape:
+		fx.tick(dt,actor,0.)
+		if escape.tick(dt): finish(true)
+		return
 	if intro>=0.:
 		intro += dt
 		if intro>=11.: _release()
 		else: _frame_intro()
 		return
 	super._physics_process(dt)
-	if ended: return
+	if ended or escape: return
 	if intro>=0.:
 		hud.hide()
 		return
@@ -103,12 +120,14 @@ func _physics_process(dt: float) -> void:
 	if titles.visible:
 		titles.display(battle.seconds,float(battle.director.hp)/Field.Machine.HULL,
 			battle.director.stage,battle.instruction())
-		if battle.completed: finish(true)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if ended: return
-	if intro>=0.:
-		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE,KEY_SPACE]:
+	if escape or intro>=0.:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_SPACE]:
+			if escape:
+				finish(true)
+				return
 			battle.director.position.z = -28.
 			music.seek(11.)
 			_release()

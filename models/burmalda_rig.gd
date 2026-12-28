@@ -18,6 +18,7 @@ const MUZZLE := Vector3(0,.628,-1.589)
 const GUN_SCALE := 3.7
 var _art: Art
 var _hull: MeshInstance3D
+var cabin: MeshInstance3D
 var _kitten := preload("res://models/burmalda_pilot.gd").new()
 var emitters: Array[MeshInstance3D] = []
 var _blade: MeshInstance3D
@@ -46,6 +47,7 @@ func build(art: Art) -> void:
 	_hull = _part(self, _body(), "Chassis")
 	_blade = _part(_hull, _plough(), "Blade")
 	_tail = _part(_hull, _stinger(), "Tail")
+	cabin = _part(_hull,_cab(), "Capsule")
 	_pilot()
 	var cover := Builder.new()
 	cover.plate(Vector3.ZERO,Vector3(2.07,1.58,.18),TYRE,.08)
@@ -130,8 +132,14 @@ func _body() -> ArrayMesh:
 		b.plate(Vector3(i*2.35,-.85,7.31),Vector3(2,1.66,.35),INK,.08)
 		for j in [-1,0,1]:
 			b.plate(Vector3(i*2.35,-.85+j*.43,7.57),Vector3(1.7,.22,.21),STEEL,.06)
+	return b.bake()
+
+const CAB_CENTER := Vector3(0,4.73,-4.63)
+
+func _cab() -> ArrayMesh:
+	var b := Builder.new()
 	# Armoured circular window and recessed seat.
-	var centre := Vector3(0,4.73,-4.63)
+	var centre := CAB_CENTER
 	b.rod(centre+Vector3.BACK*3.5,centre,3.98,TYRE,24)
 	b.rod(centre,centre+Vector3.FORWARD*.28,3.86,GOLD,24)
 	b.rod(centre,centre+Vector3.FORWARD*.32,3.55,INK,24)
@@ -222,7 +230,7 @@ func _stinger() -> ArrayMesh:
 	return b.bake()
 
 func _pilot() -> void:
-	_hull.add_child(_kitten)
+	cabin.add_child(_kitten)
 	_kitten.build(_art)
 	var parts := Hardware.instantiate()
 	var stacks := parts.get_node("Stacks") as MeshInstance3D
@@ -265,7 +273,7 @@ void fragment() {
 }
 """
 	dome.material_override = glass
-	_hull.add_child(dome)
+	cabin.add_child(dome)
 	var serial := _art.sign3(_hull,Vector3(0,.92,-7.79),"БМ  /  09",INK,.020)
 	serial.rotation.y = PI
 	serial.outline_size = 0

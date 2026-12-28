@@ -13,6 +13,7 @@ var completed := false
 var introduced := false
 var cooled := false
 signal reveal
+signal evacuating
 
 func _guard(at: Vector3, level_rank: int) -> Guard:
 	var bot := Guard.new()
@@ -47,6 +48,7 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 		elif bot == director:
 			completed = true
 			_retire()
+			evacuating.emit()
 	super.strike(bot,origin,amount)
 
 func _retire() -> void:

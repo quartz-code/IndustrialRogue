@@ -112,8 +112,17 @@ func exercise() -> void:
 	f.systems.temperature = 95.
 	game._physics_process(DT)
 	check(f.cooled and f.systems.temperature<94.5,"coolant pad")
+	var cabin := boss.rig.cabin
 	f.strike(boss,boss.position,2000)
-	game._physics_process(DT)
+	check(game.escape and game.escape.camera.current and not game.hud.visible,"escape shot replaces HUD")
+	check(cabin.get_parent()==game.escape.pod,"the original cabin separates")
+	await process_frame
+	for i in 225:
+		game._physics_process(DT)
+		if i==28: await capture("09-eject")
+		if i==118:
+			check(game.escape.pod.position.y > game.escape.origin.y+8. and game.escape.jets[0].visible,"capsule ascends under power")
+			await capture("10-escape")
 	check(game.ended and f.completed and f.bots.is_empty(),"safe finish")
 	check(not FileAccess.file_exists(game.profile.path),"no profile settlement")
 	check(not game.music.playing,"victory stops pursuit")
