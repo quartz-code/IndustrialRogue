@@ -1,6 +1,7 @@
 extends "res://fx.gd"
 ## Dedicated instance of the game's bounded MultiMesh batches. All points stay
 ## in world space after emission, including when the BM-09 pivots mid-combo.
+const Regent = preload("res://director/regent.gd")
 const Machine = preload("res://director/burmalda.gd")
 const FUCHSIA := Color("ff276e")
 const DUST := Color("dfab71aa")
@@ -15,6 +16,10 @@ var _vent_in := 0.
 var _pulse_in := 0.
 var _previous := Vector3.INF
 var _ribbons: Array[Vector3] = []
+var _regent_id := 0
+var _regent_last := Vector3.ZERO
+var _regent_attack := false
+var _tread_in := 0.
 signal cue(id: String, point: Vector3, volume: float)
 signal quake(point: Vector3, amount: float)
 
@@ -165,3 +170,41 @@ func update_machine(dt: float, b: Machine) -> void:
 		cue.emit("selector",point,-9.)
 	_call = b.calling
 	tick(dt,b,0.)
+
+# Use the same bounded pool as BM-09. The arena advances it once per tick
+# even when both machines are present. No trails connecting separate spawns.
+func regent(dt: float, guard: Regent) -> void:
+	if _regent_id!=guard.get_instance_id():
+		_regent_id = guard.get_instance_id()
+		_regent_last = guard.position
+		_regent_attack = false
+		_tread_in = 0.
+		if guard.copy: cue.emit("throttle",guard.position,-6.)
+	var attacking := guard.phase==guard.Phase.STRIKE
+	if attacking and not _regent_attack:
+		if guard.shooting:
+			for i in 2:
+				var tip := guard.to_global(guard.rig.muzzle(i))
+				_burst(tip,8,7.)
+				_add(Kind.CLOUD,tip,guard.basis.z*2.,Vector3.ONE*1.35,HOT,.15)
+		else: cue.emit("throttle",guard.position,-8.)
+	elif _regent_attack and not attacking and not guard.shooting:
+		var blade := guard.to_global(Vector3(0,.35,4.42))
+		_burst(blade,14,9.)
+		quake.emit(blade,.13)
+		cue.emit("brake",blade,-7.)
+	_regent_attack = attacking
+	_tread_in -= dt
+	if _tread_in>0.: return
+	_tread_in = .055
+	var travel := _regent_last.distance_to(guard.position)
+	if travel>.2 and travel<3.:
+		for side: float in [-1.,1.]:
+			var offset := guard.basis*Vector3(1.63*side,.091,-2.62)
+			var p := guard.position+offset
+			_stream(_regent_last+offset,p,.55,Color("2d2429a8"),1.8)
+			var drift := guard.basis*Vector3(side*1.45,1.8,-3.6)
+			_add(Kind.CLOUD,p,drift,Vector3(1.3,1.05,2.1),DUST,.65)
+			if attacking:
+				_burst(guard.to_global(Vector3(1.79*side,.19,4.25)),2,6.)
+	_regent_last = guard.position

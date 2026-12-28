@@ -166,12 +166,15 @@ func _physics_process(dt: float) -> void:
 		score.advance(dt,3 if guard.enraged() else 2,mode!=Mode.FIGHT)
 		if titles.visible:
 			alarms.advance(dt,guard.enraged(),sun)
+			exhaust.regent(dt,guard)
+			exhaust.tick(dt,guard,0.)
 			titles.display(battle.seconds,float(guard.hp)/guard.hull,2 if guard.enraged() else 1,guard.hint())
 		return
 	titles.visible = mode==Mode.FIGHT and battle.introduced
 	score.advance(dt,battle.rules.phase,mode!=Mode.FIGHT)
 	if titles.visible:
 		alarms.advance(dt,battle.rules.phase==3,sun)
+		if battle.escort is Field.Regent: exhaust.regent(dt,battle.escort)
 		exhaust.update_machine(dt,battle.director)
 		titles.display(battle.seconds,float(battle.director.hp)/Field.Machine.HULL,
 			battle.director.stage,battle.instruction())

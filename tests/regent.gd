@@ -33,7 +33,7 @@ func exercise() -> void:
 	var boss := spawn()
 	car.position = Vector3(0,0,22)
 	simulate(boss,1)
-	check(boss.shooting and boss.phase==boss.Phase.WINDUP and boss.lanes[1].visible,"two guns prime")
+	check(boss.shooting and boss.phase==boss.Phase.WINDUP and boss.lanes[1].visible and boss.sights[0].visible,"two guns prime")
 	for i in 2:
 		var tip := boss.rig.guns[i].to_global(boss.rig.TIP)
 		check(tip.is_equal_approx(boss.to_global(boss.rig.muzzle(i))),"muzzle follows the rotating emitter")
@@ -67,7 +67,7 @@ func exercise() -> void:
 	car.position = Vector3(0,0,22)
 	simulate(boss,5)
 	boss.push_away(car.position)
-	check(simulate(boss,92)==0 and not boss.lanes[0].visible,"pulse cancels the telegraph")
+	check(simulate(boss,92)==0 and not boss.lanes[0].visible and not boss.sights[1].visible,"pulse cancels the telegraph")
 	boss.free()
 	car.free()
 	print("REGENT checks=",checks," failed=",failures)

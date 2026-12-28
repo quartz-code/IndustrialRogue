@@ -11,14 +11,17 @@ const SHAPES := [
 	AABB(Vector3(-2.03,2.24,.72),Vector3(.98,1.06,2.52)),
 	AABB(Vector3(1.05,2.24,.72),Vector3(.98,1.06,2.52))]
 var rig := Rig.new()
+var sights: Array[MeshInstance3D] = []
 var plough_next := false
 var clock := 0.
 var lengths := [0.,0.]
 var aim_range := 0.
 var copy := false
+var arriving := false
 
 func deploy(art: Art, level: int, players: int) -> void:
 	_build_covers()
+	arriving = copy
 	edge_limit = 55.
 	heavy = true
 	footprint = 3.5
@@ -39,6 +42,12 @@ func deploy(art: Art, level: int, players: int) -> void:
 		lane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lane.hide()
 		lanes.append(lane)
+		# The driver's own vehicle can obscure the ground markers.
+		var guide := art.box(self,Vector3.ZERO,Vector3.ONE,Color.WHITE)
+		guide.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		guide.material_override = _glow(Color("ff401abd"))
+		guide.hide()
+		sights.append(guide)
 	_animate(0.,0.)
 
 func intersection(a: Vector3, b: Vector3) -> Vector3:
@@ -67,7 +76,16 @@ func _choose_attack(distance: float) -> void:
 	ram.range = ram.speed
 	shooting = (not plough_next and distance>8.) or distance>ram.range
 
+# A called guard only has 18 s. Drive out of the side gate briskly,
+# brake before acquisition, then keep the usual telegraph and pursuit.
+func _chase(dt: float, aim: Vector3, v: Vector3, pressure: float, d: float) -> Vector3:
+	var motion := super._chase(dt,aim,v,pressure,d)
+	if not arriving: return motion
+	var boost := smoothstep(RANGE-3.,RANGE+4.,d)
+	return motion.limit_length(4.) * (1.+4.4*boost)
+
 func _update_lanes() -> void:
+	arriving = false
 	plough_next = shooting
 	if not shooting: return
 	rig.focus(aim_range)
@@ -85,6 +103,9 @@ func _update_lanes() -> void:
 		lanes[i].rotation.y = atan2(dir.x,dir.z)
 		lanes[i].position = start + dir*length*.5
 		lanes[i].scale.z = maxf(.01,length)
+		sights[i].rotation.y = lanes[i].rotation.y
+		sights[i].position = lanes[i].position+Vector3.UP*rig.muzzle(i).y
+		sights[i].scale = Vector3(.026,.026,maxf(.01,length))
 
 # Damage resolves once, even at the crossing. Test the actual muzzle lines
 # and their clipped endpoints, including a driver who moved behind a wall.
@@ -117,6 +138,7 @@ func _animate(dt: float, _distance_to_car: float) -> void:
 		warning.position.z = 4.4 + charge*2.
 		warning.scale = Vector3(2.8,1.,1.4)
 		warning.material_override = _glow(ALERT)
+	for guide in sights: guide.visible = shooting and armed
 	for lane in lanes:
 		lane.visible = shooting and (armed or firing)
 		if not lane.visible: continue

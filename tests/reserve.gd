@@ -35,6 +35,7 @@ func exercise() -> void:
 	for i in 50: game._physics_process(DT)
 	await capture("03-lock")
 	for i in 31: game._physics_process(DT)
+	check(game.exhaust.peak_effects>0,"muzzle effects in duel")
 	await capture("04-fire")
 	key(game,KEY_ESCAPE)
 	game._physics_process(DT)
@@ -92,15 +93,26 @@ func exercise() -> void:
 	var cover := Camera3D.new()
 	game.world.add_child(cover)
 	cover.make_current()
-	cover.fov = 43.
-	cover.position = f.escort.position+Vector3(7,3.8,10)
-	cover.look_at(cover.position+Vector3(-13.5,0,-10))
+	cover.fov = 46.
+	cover.position = f.escort.position+Vector3(8.7,3.3,12.)
+	cover.look_at(cover.position+Vector3(-13.3,-.24,-10))
 	game.hud.hide()
 	game.titles.hide()
 	await capture("07-pair")
 	game.camera.make_current()
 	game.hud.show()
 	game.titles.show()
+	var warning := 0
+	var launch := 0
+	for i in 300:
+		game._physics_process(DT)
+		if f.escort.phase==f.escort.Phase.WINDUP: warning += 1
+		if f.escort.phase==f.escort.Phase.STRIKE:
+			launch = i+1
+			break
+	print("ASSIST launch ticks after checkpoint ",launch," windup ",warning)
+	check(launch>0 and warning>=88,"Regent reaches firing range promptly but still telegraphs for 1.48 s")
+	check(game.exhaust.peak_effects>0,"effects while both bosses are active")
 	var drops := f.drops.size()
 	f.strike(f.escort,Vector3.ZERO,9999)
 	check(f.kills==1 and f.drops.size()==drops and not f.escort and f.bots.size()==1,"no duplicate reward")
