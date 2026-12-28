@@ -5,8 +5,12 @@ const MUZZLE:=[.68,1.11,.474,.413]
 const STATUS:=["ГОТОВ","СЕКТОР","НАВОДКА","ПИТАНИЕ","ПРЕГРАДА","ПОИСК","НАГРЕВ"]
 var stations:Array[Dictionary]=[]
 var rockets:Array[Dictionary]=[]
+var boom:=0.
 var look:=Vector2.ZERO
 var trigger:=0
+var taps:=0
+const STROKE:=[.055,.165,.112,.085]
+const RECOVERY:=[.095,.235,.17,.19]
 var selected:=0
 var servo_delay:=0.
 var prior_power:=true
@@ -22,14 +26,16 @@ func configure(config:Dictionary,modes:=0) -> void:
 	for i in 3:
 		var code:int=config.get(Parts.GUNS[i],-1)
 		var chip:bool=config.get(Parts.CONTROLS[i],-1)==22
-		var active:=code==18 or (chip and bool(modes&(1<<i)))
-		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,flash=0.})
+		var active:=chip and bool(modes&(1<<i))
+		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,burst=0,flash=0.,request=0.,pressed=false})
 		if code>=0 and stations[selected].code<0: selected=i
 
 func toggle(slot:int) -> bool:
 	if slot<0 or slot>=3 or not stations[slot].chip: return false
 	var g:=stations[slot]
 	g.auto=not g.auto
+	g.burst=0
+	g.request=0.
 	g.target=null
 	g.scan=0.
 	return true
@@ -54,7 +60,7 @@ static func clear_path(i:int,ray:Vector3) -> bool:
 
 static func wall(body:Node3D,a:Vector3,b:Vector3) -> Vector3:
 	if not body.is_inside_tree() or a.is_equal_approx(b): return b
-	var q:=PhysicsRayQueryParameters3D.create(a,b,1)
+	var q:=PhysicsRayQueryParameters3D.create(a,b,5)
 	if body is CollisionObject3D: q.exclude=[body.get_rid()]
 	return body.get_world_3d().direct_space_state.intersect_ray(q).get("position",b)
 
@@ -75,11 +81,15 @@ static func contacts(bots:Array,a:Vector3,b:Vector3) -> Array:
 func lock_on(r,body:Node3D,i:int,p:Vector3,reach:float):
 	var closest=null
 	var best:=reach*reach
+	stations[i].blocked=5
 	for bot in r.bots:
 		var goal:=center(bot)
 		var gap:=p.distance_squared_to(goal)
-		if gap>=best or not sector(i,body.basis.inverse()*(goal-p)): continue
+		if gap>=best: continue
+		stations[i].blocked=1
+		if not sector(i,body.basis.inverse()*(goal-p)): continue
 		if not clear_path(i,body.basis.inverse()*(goal-p)): continue
+		stations[i].blocked=4
 		if not wall(body,p,goal).is_equal_approx(goal): continue
 		best=gap
 		closest=bot
@@ -115,11 +125,19 @@ func step(dt:float,r,body:Node3D) -> void:
 	missiles(dt,r,body)
 	var eye:=body.to_global(preload("res://chassis.gd").ZENIT.eye)
 	var axis:=body.basis*Basis.from_euler(Vector3(look.y,look.x,0))*Vector3.FORWARD
+	if boom>2.9:
+		var pivot_eye:=body.to_global(preload("res://driving_view.gd").PIVOT)
+		eye=wall(body,pivot_eye,pivot_eye-axis*boom)
 	var aim:=eye+axis*100.
 	var manual:=false
 	for i in stations.size():
 		var g:=stations[i]
 		if g.code<0: continue
+		var pressed:=bool(trigger & (1 if i==0 else 2))
+		# A brief click can finish traversing, but never queues a second round.
+		g.request=maxf(0.,g.request-dt)
+		if pressed and not g.pressed and not g.auto and g.delay<=.09: g.request=.095
+		g.pressed=pressed
 		g.delay=maxf(0.,g.delay-dt)
 		var spec:=Parts.spec(g.code)
 		var pivot:Vector3=body.to_global(Parts.MOUNTS[40+i].pos+Vector3.UP*.225)
@@ -135,7 +153,7 @@ func step(dt:float,r,body:Node3D) -> void:
 				g.target=lock_on(r,body,i,pivot,reach)
 				g.scan=.12
 			if not is_instance_valid(g.target) or g.target.hp<=0:
-				g.status=5
+				g.status=g.get("blocked",5)
 				continue
 			goal=center(g.target)
 			if pivot.distance_to(goal)>reach:
@@ -153,8 +171,9 @@ func step(dt:float,r,body:Node3D) -> void:
 			continue
 		var yaw:=atan2(-v.x,-v.z)
 		var pitch:=asin(v.normalized().y)
-		g.yaw=rotate_toward(g.yaw,yaw,dt*spec.slew)
-		g.pitch=move_toward(g.pitch,pitch,dt*spec.slew)
+		var travel:float=dt*spec.slew*(1. if g.auto else 2.1)
+		g.yaw=rotate_toward(g.yaw,yaw,travel)
+		g.pitch=move_toward(g.pitch,pitch,travel)
 		if absf(angle_difference(g.yaw,yaw))>.018 or absf(g.pitch-pitch)>.018:
 			g.status=2
 			continue
@@ -171,9 +190,17 @@ func step(dt:float,r,body:Node3D) -> void:
 		if spec.energy>0 and (r.systems.depleted or r.systems.energy<spec.energy):
 			g.status=3
 			continue
-		if g.delay>0 or r.attack_delay>0 or (not g.auto and not (trigger & (1 if i==0 else 2))): continue
+		if not g.auto and not pressed and g.request<=0:
+			if g.delay<=0: g.burst=0
+			continue
+		if g.delay>.000001 or r.attack_delay>0: continue
 		if not r.systems.weapon_load(spec.energy,spec.thermal): continue
-		g.delay=spec.period*r.cooldown/.64*(.5 if r.surge>0 else 1.)*(1.5 if r.systems.phase>=3 else 1.)
+		var interval:float=spec.period
+		if spec.has("burst"):
+			g.burst=(g.burst+1)%spec.burst
+			interval=spec.gap if g.burst else spec.period*spec.burst-spec.gap*(spec.burst-1)
+		g.delay=interval*r.cooldown/.64*(.5 if r.surge>0 else 1.)*(1.5 if r.systems.phase>=3 else 1.)
+		g.request=0.
 		g.cycle+=1
 		shots+=1
 		var power:=maxi(1,roundi(spec.damage*r.power*.1))
@@ -210,7 +237,7 @@ func pose(body:Node3D,dt:float) -> void:
 		var frame:=Basis.from_euler(Vector3(g.pitch,g.yaw,0))
 		var ring:=node.get_node("Ring") as Node3D
 		node.basis=frame
-		node.position=Parts.MOUNTS[40+i].pos+pivot-frame*pivot+frame.z*g.flash*.55
+		node.position=Parts.MOUNTS[40+i].pos+pivot-frame*pivot+frame.z*STROKE[g.code-18]*pow(g.flash/RECOVERY[g.code-18],2.)
 		ring.transform=node.transform.affine_inverse()*Transform3D(Basis(Vector3.UP,g.yaw),Parts.MOUNTS[40+i].pos)
 		if g.chip:
 			var chip:=body.get_node_or_null("Suspension/"+Parts.CONTROLS[i]) as Node3D

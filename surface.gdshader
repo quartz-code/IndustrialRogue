@@ -1,12 +1,14 @@
 shader_type spatial;
 render_mode specular_disabled;
 #include "res://assets/shaders/coat.gdshaderinc"
+#include "res://assets/shaders/yard.gdshaderinc"
 uniform sampler2D grit : filter_linear_mipmap,repeat_enable;
 uniform vec4 paint : source_color = vec4(1.);
 uniform int finish = 0;
 uniform bool facility = false;
 uniform bool grid = false;
 uniform bool scenery = false;
+uniform bool horizon = false;
 uniform int detail = 2;
 uniform float bands : hint_range(2.,6.,1.) = 3.;
 uniform float softness : hint_range(.01,.45) = .15;
@@ -47,7 +49,10 @@ void fragment(){
 	float rim = smoothstep(.71,.91,glancing)*(1.-smoothstep(8.,24.,dist));
 	float spec = .1;
 	vec3 emission = vec3(0.);
-	if(f==6 || f==7){
+	if(f==11){
+		base=yard_surface(local,cloud,grain,grit);
+		spec=0.;
+	}else if(f==6 || f==7){
 		// Darken wheel runs and introduce long, wind-streaked dunes between them.
 		float soil = texture(grit,uv*vec2(.016,.039)).r;
 		vec2 bay = grid ? mod(uv,14.)-7. : uv;
@@ -109,6 +114,11 @@ void fragment(){
 		float skylight=step(.59,COLOR.b)*step(.14,COLOR.b-COLOR.r);
 		emission+=strip*vec3(.69,.85,.96)+skylight*vec3(.055,.122,.18);
 		base*=.82+.18*smoothstep(.15,2.,height);
+	}
+	if(horizon){
+		// Compress distant orange rock values so silhouettes stay readable through dust.
+		base *= f==8 ? vec3(.53,.57,.72) : vec3(.74,.82,.95);
+		if(f==8) emission+=vec3(.024,.023,.059);
 	}
 	ALBEDO = base;
 	EMISSION = emission;

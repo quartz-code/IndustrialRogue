@@ -1,17 +1,21 @@
 extends Node3D
 
+const Yard=preload("res://models/scrapyard.gd")
 const Art = preload("res://art.gd")
 const Profile = preload("res://profile.gd")
 const Engineering = preload("res://engineering.gd")
 var systems:Engineering
 const LIMIT := 40
-const LENGTH := 180.0
+const WAVE_TIME := 30.0
+const REST := 4.0
 const Bot = preload("res://models/bots.gd")
 const Upgrades = preload("res://upgrades.gd")
 const MAX_DROPS := 64
 
+signal spark(pos:Vector3)
 signal struck(origin: Vector3, target: Vector3)
 signal destroyed(pos: Vector3)
+signal warning(pos:Vector3,crawler:bool)
 signal hurt(from_pos: Vector3)
 signal experienced()
 
@@ -22,7 +26,7 @@ var _slots: Array[int] = []
 var art := Art.new()
 var bots: Array[Bot] = []
 var drops: Array[Node3D] = []
-var seconds := LENGTH
+var seconds := 0.
 var hp: int
 var max_hp: int
 var radius: float
@@ -41,6 +45,7 @@ var spawn_delay := 0.0
 var guns:=preload("res://arsenal.gd").new()
 var attack_delay := 0.0
 var spawned := 0
+var yard:=false
 var plan: Node3D
 var found := false
 
@@ -59,7 +64,7 @@ var extra := 0.0
 var rerolls := 1
 
 func cache_at(id: int, pos: Vector3) -> Node3D:
-	var crate := art.model(self,"kit"+str(id),pos)
+	var crate := art.model(self,"kit"+str(id),Yard.on_ground(pos) if yard else pos)
 	var title := art.sign3(crate,Vector3(0,3.04,0),"ЧЕРТЁЖ" if id==3 else SUPPLIES[id],Art.WHITE,.007)
 	title.outline_size = 16
 	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -129,6 +134,12 @@ func supplies(has_plan:bool, outings:int) -> void:
 		cases.append(cache_at(i,locations[(start+i)%3]))
 
 func _spawn_point(player: Node3D) -> Vector3:
+	if yard:
+		var first:=Yard.portal_for(player.position,spawned)
+		for j in 6:
+			var p:=Yard.portal_for(player.position,spawned+j)
+			if not bots.any(func(other:Bot) -> bool: return p.distance_squared_to(other.position)<4.): return p
+		return first
 	var early := spawned < 10
 	var angle := player.rotation.y + (sin(spawned*5.0)*.71 if early else spawned*2.4)
 	var distance := randf_range(10,12) if early else randf_range(14,22)
@@ -155,10 +166,12 @@ func spawn(player: Node3D, health_scale:=1.) -> void:
 		return
 	var bot := Bot.new()
 	var heavy := spawned % 4 == 3
-	var tier := int((LENGTH - seconds)/60.0)
+	var tier := floori(seconds/60.)
 	var health := mini(Upgrades.POWER_CAP,24 + 6*tier) if heavy else 20 + 2*tier
 	add_child(bot)
-	bot.setup(art,heavy,roundi(health*health_scale),spawned)
+	bot.yard=yard
+	bot.winding.connect(warning.emit)
+	bot.setup(art,heavy,mini(255,roundi((health+maxi(0,tier-2)*4)*health_scale)),spawned)
 	bot.set_meta("serial",spawned+1)
 	bot.position = _spawn_point(player)
 	var aim := player.position - bot.position
@@ -185,6 +198,7 @@ func strike(bot: Bot, origin: Vector3,amount:=-1) -> void:
 	if bot.hp<=0: return
 	if amount<0: attack_delay = cooldown*(.5 if surge>0 else 1.0)
 	bot.hp -= power if amount<0 else amount
+	if bot.flash<.09: spark.emit(bot.position)
 	bot.impact()
 	if amount<0: struck.emit(origin,bot.position)
 	if bot.hp<=0:
@@ -229,11 +243,26 @@ func _space_pack() -> void:
 	for bot in bots:
 		bot.separation = bot.separation.limit_length(3.0)
 
-func wave(point:Node3D, intensity:=1., health_scale:=1.) -> void:
-	var count := 1 if seconds>154 else (3 if seconds>65 else 5)
+func wave_number() -> int:
+	return 1+floori(seconds/WAVE_TIME)
+
+func pressure() -> float:
+	return minf(1.,seconds/180.)
+
+func waves(dt:float,point:Node3D,intensity:=1.,health_scale:=1.) -> bool:
+	seconds+=dt
+	var phase:=fmod(seconds,WAVE_TIME)
+	if phase>=WAVE_TIME-REST:
+		spawn_delay=0.
+		return false
+	spawn_delay-=dt
+	if spawn_delay>0: return false
+	var stage:=wave_number()-1
+	var count:=mini(6,2+stage)
 	for i in count:
 		spawn(point,health_scale)
-	spawn_delay = (2.55 if count==1 else 4.5-(1-seconds/LENGTH)*1.5)/intensity
+	spawn_delay=maxf(1.35,3.55-stage*.28)/intensity
+	return true
 
 func tick(delta: float, player: Node3D) -> void:
 	field_tick(delta,player)
@@ -242,12 +271,9 @@ func tick(delta: float, player: Node3D) -> void:
 			found = true
 			plan.queue_free()
 			plan = null
-	seconds = maxf(0,seconds-delta)
+	waves(delta,player)
 	safe = maxf(0,safe-delta)
-	spawn_delay -= delta
 	attack_delay -= delta
-	if spawn_delay<=0:
-		wave(player)
 	_spread_delay -= delta
 	if _spread_delay<=0:
 		_space_pack()
@@ -255,10 +281,9 @@ func tick(delta: float, player: Node3D) -> void:
 	var nearest: Bot
 	threat_range = INF
 	var velocity: Vector3 = player.velocity if player is CharacterBody3D else Vector3.ZERO
-	var pressure := 1.0 - seconds / LENGTH
 	for bot in bots:
-		if bot.advance(delta,player.position,velocity,pressure):
-			damage(18 if bot.heavy else 10,bot.position)
+		if bot.advance(delta,player.position,velocity,pressure(),player):
+			damage(bot.tuning().damage,bot.hit_point)
 		var distance := player.position.distance_to(bot.position)
 		if distance < threat_range:
 			threat_range = distance

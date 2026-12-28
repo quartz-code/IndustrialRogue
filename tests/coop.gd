@@ -68,6 +68,12 @@ func run() -> void:
 	if rank%2:
 		check(p.fit(0,0) and p.buy(3) and p.save(),"turbo and armor")
 	if count==4 or shots: equip(p)
+	else:
+		check(p.buy(20),"PT controller")
+		p.held=p.shelves()[22][0]
+		check(p.commit_mount(43,p.held,false),"PT mount")
+		p.automatic[p.at(40)]=true
+		check(p.save(),"PT automation selected")
 	var before:=p.credits
 	app.begin(rank==0)
 	await wait_for(func(): return app.game!=null,"joined")
@@ -94,18 +100,25 @@ func run() -> void:
 		await barrier("retry")
 	if rank==0: battle.start()
 	await wait_for(func(): return battle.phase==P.COUNTDOWN,"countdown")
-	check(battle.own.run.seconds==180 and battle.crew.size()==count,"loaded")
+	check(battle.own.run.seconds==0 and battle.crew.size()==count,"loaded")
 	if count==4:
 		for d:Match.Driver in battle.crew.values():
-			check(d.run.guns.stations[0].code==[21,19,18,19][d.slot] and d.run.guns.stations[0].auto==(d.slot!=3),"gun sync")
+			check(d.run.guns.stations[0].code==[21,19,18,19][d.slot] and d.run.guns.stations[0].auto==(d.slot in [0,1]),"gun sync")
 	if rank==0:
 		for d:Match.Driver in battle.crew.values(): d.run.attack_delay=2.
 	await wait_for(func(): return battle.phase==P.COMBAT,"combat")
 	flag("combat")
+	if rank==1:
+		battle.key_pressed(KEY_V)
+		check(not app.game.view.outside,"independent cockpit")
 	battle.override_keys=1
 	await create_timer(.8).timeout
 	check(battle.own.distance>1,"moved")
 	await barrier("drive")
+	if rank==1:
+		check(not app.game.camera.get_cull_mask_value(2),"cockpit layer")
+		battle.key_pressed(KEY_V)
+		check(app.game.view.outside,"chase restored")
 	battle.override_keys=16 | (192 if count==4 else 0)
 	battle.key_pressed(KEY_Q)
 	battle.key_pressed(KEY_F)
@@ -116,7 +129,7 @@ func run() -> void:
 		check(d.body.position.z<19 and d.run.systems.spec.hull==battle.crew[1].run.max_hp+(25 if d.slot%2 else 0),"remote pose and engineering")
 		check(d.paint==App.Game.Livery.preset([5,3,1,4][d.slot]),"individual livery")
 	check(rank==0 or battle.ack>0,"input ack")
-	check(battle.own.run.seconds<180 and battle.own.run.seconds>169,"host clock")
+	check(battle.own.run.seconds>0 and battle.own.run.seconds<11,"host clock")
 	await barrier("drive_done")
 	if count==4:
 		if rank==1: battle.key_pressed(KEY_R)
@@ -136,6 +149,7 @@ func run() -> void:
 		sim.field.plan.position=battle.own.body.position
 		sim.loot(.01,sim.active())
 		check(sim.field.found,"scanner plan")
+		battle.own.run.safe=25.
 		sim.gain(sim.field.need-sim.field.xp)
 	await wait_for(func(): return battle.own.picking>0 and battle.own.run.offers.size()==3,"private offer")
 	var r:=battle.own.run
@@ -153,9 +167,14 @@ func run() -> void:
 		battle.request(rank%3,r.generation)
 		await wait_for(func(): return r.ranks[card]==1,"personal choice")
 	else:
-		await wait_for(func(): return r.pending==0,"automatic choice")
-		check(t-r.seconds>7 and r.ranks.max()==1,"combat continues")
+		var pos:=battle.own.body.position
+		var heat:=r.systems.temperature
+		await create_timer(.8).timeout
+		check(battle.drafting and t==r.seconds and r.pending==1 and pos==battle.own.body.position and heat==r.systems.temperature,"all frozen until last pick")
+		battle.request(0,r.generation)
+	await wait_for(func(): return not battle.drafting and r.pending==0,"team resumes")
 	await barrier("upgrades")
+	if rank==0: battle.key_pressed(KEY_F)
 	if count==4 and rank==0:
 		for d:Match.Driver in battle.crew.values():
 			print("WEAPONS ",d.slot," shots=",d.run.guns.shots," damage=",d.run.guns.damage)
@@ -166,6 +185,13 @@ func run() -> void:
 			d.body.position=Vector3(-2+4*(d.slot%2),0,18-5*int(d.slot/2))
 			d.drive.reset(d.body)
 		victim.body.position=Vector3(2,0,18)
+		# Isolate the staged rescue assertions from a cluster left by the preceding wave.
+		var rescue_site:=victim.body.position
+		for bot in battle.field.bots.duplicate():
+			if bot.position.distance_to(rescue_site)>14.: continue
+			battle.field.bots.erase(bot)
+			bot.queue_free()
+		battle.field.spawn_delay=8.
 		battle.sim.disable(victim)
 	await wait_for(func(): return victim.down>0,"disabled")
 	if rank==0:
@@ -188,24 +214,49 @@ func run() -> void:
 		battle.key_pressed(KEY_TAB)
 		check(old!=0 and (count==2 or old!=battle.watching),"spectator")
 	await barrier("spectate")
-	if rank==0 and count==4: battle.field.seconds=2.
+	if rank==0:
+		battle.own.run.safe=0.
+		if count==4: battle.field.seconds=179.
 	if count==2:
 		Engine.time_scale=4.
 		Engine.physics_ticks_per_second=240
 		Engine.max_physics_steps_per_frame=32
 	# Drive the surviving car around the perimeter and choose repair or offensive upgrades.
-	var next_corner:=0
-	var corners:=[Vector3(-25,0,24),Vector3(-25,0,-24),Vector3(25,0,-24),Vector3(25,0,24)]
 	var limit:=Time.get_ticks_msec()+120000
-	while battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
+	var reversing_until:=-1.
+	var next_probe:=0.
+	var previous:=battle.own.body.position
+	var route:=[Vector3(0,0,-23),Vector3(25,0,-24),Vector3(25,0,25),Vector3(-24,0,25),Vector3(-25,0,-22)]
+	var waypoint:=0
+	while is_instance_valid(battle) and battle.phase==P.COMBAT and Time.get_ticks_msec()<limit:
+		if rank==0 and r.seconds>181 and not battle.drafting:
+			battle.key_pressed(KEY_ESCAPE)
+			battle.evacuate()
+			break
 		if rank==0:
 			var body:=battle.own.body
-			var v:Vector3=corners[next_corner]-body.position
-			if v.length()<9: next_corner=(next_corner+1)%4
-			var a:=angle_difference(body.rotation.y,atan2(-v.x,-v.z))
-			battle.override_keys=1|(4 if a>.08 else (8 if a<-.08 else 0))
-			if (r.hp<50 or r.threat_range<3.) and r.reloads[0]<=0: battle.key_pressed(KEY_Q)
-			if (r.threat_range<4 or battle.field.bots.size()>4) and r.reloads[1]<=0: battle.key_pressed(KEY_F)
+			# Follow the open lanes from smoke.gd with keyboard steering.
+			if body.position.distance_to(route[waypoint])<11.:
+				waypoint=(waypoint+1)%route.size()
+			var local:=body.to_local(route[waypoint])
+			var angle:=atan2(-local.x,-local.z)
+			var command:=1|(4 if angle>.11 else (8 if angle<-.11 else 0))
+			var imminent:=false
+			for enemy in battle.field.bots:
+				if enemy.phase not in [2,1] or (enemy.phase==1 and enemy.remaining>.2): continue
+				var offset:=enemy.to_local(body.position)
+				if absf(offset.x)<3.5 and offset.z>0 and offset.z<10.:
+					imminent=true
+					break
+			# Recover from a blocked bumper. Steering alone cannot turn a stopped car.
+			if r.seconds>=next_probe and r.offers.is_empty():
+				if previous.distance_to(body.position)<1.5 and r.seconds>reversing_until+1.:
+					reversing_until=r.seconds+.85
+				previous=body.position
+				next_probe=r.seconds+.65
+			battle.override_keys=6 if r.seconds<reversing_until else command
+			if imminent and r.reloads[0]<=0 and r.reloads[1]>0: battle.key_pressed(KEY_Q)
+			if imminent and r.safe_drive<=0 and r.reloads[1]<=0: battle.key_pressed(KEY_F)
 			if r.offers.size()==3:
 				var chosen:=0
 				for option in [6,0,1,3,7,5,4]:
@@ -216,8 +267,12 @@ func run() -> void:
 		await process_frame
 	Engine.time_scale=1.
 	Engine.physics_ticks_per_second=60
-	check(battle.phase==P.RESULTS and battle.summary.win,"victory")
-	if count==2: check(battle.summary.time>=179.99,"180 seconds")
+	if not is_instance_valid(battle):
+		check(false,"session lost during endurance test")
+		await finish()
+		return
+	check(battle.phase==P.RESULTS and battle.summary.win,"evacuation")
+	if count==2: check(battle.summary.time>181,"endless clock")
 	var p1=app.game.profile
 	var credits:int=p1.credits
 	check(p1.outings==1 and p1.blueprint and credits>before and battle.saved,"rewards")
@@ -237,6 +292,31 @@ func run() -> void:
 	check(not app.game.run and battle.crew.is_empty() and not net.members[net.local_id].ready,"clean")
 	await barrier("back")
 	await again("second")
+	var outer:=preload("res://models/scrapyard.gd").on_ground(Vector3(48.5,0,-51.5))
+	if rank==0:
+		battle.own.body.position=outer
+		battle.own.drive.reset(battle.own.body)
+	await wait_for(func(): return driver(0).body.position.distance_to(outer)<.5,"outer-sector pose sync")
+	await barrier("outer synced")
+	# The second sortie remains a defeat. Observe one complete host attack first.
+	var origin:=driver(0).body.position
+	var initial:=driver(0).run.hp
+	if rank==0:
+		battle.own.run.attack_delay=3.
+		battle.field.spawn(battle.own.body)
+		var attacker=battle.field.bots.back()
+		attacker.position=preload("res://models/scrapyard.gd").on_ground(outer-Vector3.BACK*6.3)
+	var phases:=0
+	var deadline:=Time.get_ticks_msec()+4000
+	while Time.get_ticks_msec()<deadline and phases!=14:
+		for enemy in (battle.field.bots if rank==0 else battle.replicas.bots.values()):
+			if enemy.position.distance_to(origin)<10. and enemy.phase!=0:
+				phases|=1<<enemy.phase
+				if enemy.phase==1 and enemy.basis.z.z<=.96: check(false,"windup bearing")
+		await process_frame
+	check(phases==14,"remote windup strike recovery")
+	await wait_for(func(): return driver(0).run.hp<initial,"confirmed enemy hit")
+	await barrier("attack replicated")
 	if rank==0:
 		for d:Match.Driver in battle.crew.values(): battle.sim.disable(d)
 	await wait_for(func(): return battle.phase==P.RESULTS,"defeat")
@@ -332,6 +412,15 @@ func visuals() -> void:
 		battle.broadcast()
 	await barrier("formation")
 	if arsenal:
+		if OS.get_environment("IR_DRIVING")=="1":
+			if rank==0:
+				battle.own.run.guns.look=Vector2(-.37,-.2)
+				app.game.view.update(.016,battle.own.body,app.game.camera,battle.own.run.guns)
+			await snap("07_coop")
+			if rank==0: await app.leave()
+			else: await wait_for(func(): return app.page=="home","shoot closed")
+			await finish()
+			return
 		if rank==0: camera(Vector3(-6,4,11) if count==2 else Vector3(-8,6,6),Vector3(0,1,18))
 		await snap("23_pair" if count==2 else "24_four")
 		if rank==1:
@@ -415,7 +504,7 @@ func visuals() -> void:
 		await snap("14_spectator",1)
 	if rank==0:
 		battle.set_physics_process(true)
-		battle.field.seconds=.03
+		battle.finish(true)
 	await wait_for(func(): return battle.phase==P.RESULTS,"won")
 	if rank==0: await wait_for(battle.can_return,"all receipts")
 	await barrier("show_summary")

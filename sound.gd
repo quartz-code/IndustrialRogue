@@ -53,6 +53,7 @@ func cue(id: String, db := -15.0, bus := "UI") -> void:
 	for voice in interface_voices:
 		if not voice.playing:
 			voice.bus = bus
+			voice.pitch_scale = random.randf_range(.966,1.034) if bus=="SFX" else 1.
 			voice.stream = clips[id]
 			voice.volume_db = db+random.randf_range(-1.,.5)
 			voice.play()

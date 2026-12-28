@@ -1,0 +1,132 @@
+name: Build and stage v0.4.2.8
+
+on:
+  push:
+    branches: [work/v0.4.2.8]
+    paths-ignore: ["docs/gameplay/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: scrapyard-release-v0.4.2.8
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/work/v0.4.2.8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Fetch the exact tested scrapyard commit
+        run: |
+          git clone --branch work/v0.4.2.8 https://github.com/quartz-code/IndustrialRogue.git .
+          git checkout --detach "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Install official Godot and templates with project SHA-512 checks
+        run: |
+          set -eu
+          base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
+          for suffix in linux.x86_64.zip export_templates.tpz; do
+            file="Godot_v4.7.2-stable_$suffix"
+            digest=$(awk -v key="$suffix" '$2=="fetch" && $3==key {print substr($4,1,128)}' tools/setup_environment.sh)
+            curl --retry 5 --retry-connrefused --connect-timeout 30 -fLsS "$base/$file" -o "$RUNNER_TEMP/$file"
+            echo "$digest  $RUNNER_TEMP/$file" | sha512sum -c -
+          done
+          unzip -p "$RUNNER_TEMP/"*linux.x86_64.zip Godot_v4.7.2-stable_linux.x86_64 > "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot"
+          echo "GODOT=$RUNNER_TEMP/godot" >> "$GITHUB_ENV"
+          templates="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$templates"
+          unzip -jq "$RUNNER_TEMP/"*.tpz 'templates/linux_*x86_64' 'templates/windows_*x86_64*.exe' templates/version.txt -d "$templates"
+
+      - name: Export and check both packages
+        run: |
+          "$GODOT" --headless --import
+          tools/run_tests.sh --skip-import
+          tools/run_multiplayer_tests.sh
+          tools/build_desktop.sh
+          cd .local-test/desktop.*
+          sha256sum -c SHA256SUMS.txt
+          unzip -q *-Linux-*.zip -d unpacked
+          unzip -q *-Windows-*.zip -d unpacked
+          cd unpacked
+          test -x *-Linux-*/IndustrialRogue.x86_64
+          executable=$(realpath *-Linux-*/IndustrialRogue.x86_64)
+          cd "$GITHUB_WORKSPACE"
+          for pack in .local-test/desktop.*/unpacked/*/*.pck; do tools/test_arsenal_pack.sh "$pack"; done
+          if ! command -v Xvfb || ! ldconfig -p | grep -q libXtst.so.6; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb libxtst6 libgl1-mesa-dri
+          fi
+          timeout 300 python3 tools/test_linux_export.py "$executable"
+
+      - name: Cooperative regression
+        run: tools/run_coop_tests.sh
+
+      - name: Upload game builds
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: IndustrialRogue-v0.4.2.8
+          retention-days: 3
+          include-hidden-files: true
+          if-no-files-found: error
+          path: |
+            .local-test/desktop.*/*.zip
+            .local-test/desktop.*/SHA256SUMS.txt
+
+      - name: Check existing release assets
+        id: existing-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v0.4.2.8 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-assets" 2> "$RUNNER_TEMP/release-error"; then
+            for name in IndustrialRogue-v0.4.2.8-Linux-x86_64.zip IndustrialRogue-v0.4.2.8-Windows-x86_64.zip SHA256SUMS.txt; do
+              grep -Fxq "$name" "$RUNNER_TEMP/release-assets" || { echo "Existing release is missing $name; refusing a partial replacement" >&2; exit 1; }
+            done
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          elif grep -Fqi 'release not found' "$RUNNER_TEMP/release-error"; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            cat "$RUNNER_TEMP/release-error" >&2
+            exit 1
+          fi
+
+      - name: Stage tested builds for external checksum verification
+        if: steps.existing-release.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.4.2.8
+          name: IndustrialRogue v0.4.2.8 — Scrapyard 07
+          body_path: docs/gameplay/v0.4.2.8/RELEASE.md
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: true
+          fail_on_unmatched_files: true
+          files: |
+            .local-test/desktop.*/*.zip
+            .local-test/desktop.*/SHA256SUMS.txt
+
+      - name: Verify the staged downloads and publish only this commit
+        if: steps.existing-release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.4.2.8
+        run: |
+          set -euo pipefail
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" = 3
+          mkdir "$RUNNER_TEMP/verified"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/verified"
+          for file in .local-test/desktop.*/*.zip .local-test/desktop.*/SHA256SUMS.txt; do
+            cmp "$file" "$RUNNER_TEMP/verified/$(basename "$file")"
+          done
+          (cd "$RUNNER_TEMP/verified" && sha256sum -c SHA256SUMS.txt)
+          test -z "$(git ls-remote origin "refs/tags/$TAG")"
+          gh release edit "$TAG" --draft=false --prerelease
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"

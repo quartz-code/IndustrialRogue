@@ -22,6 +22,8 @@ var profile := Profile.new()
 var hud := Hud.new()
 var world: Node3D
 var actor: CharacterBody3D
+var gate_view:={look=Vector2.ZERO,boom=0.}
+var view:=preload("res://driving_view.gd").new()
 var camera: Camera3D
 const Lift = preload("res://models/lift.gd")
 var lift:Lift
@@ -233,12 +235,23 @@ func resume(next: Mode) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _unhandled_input(event: InputEvent) -> void:
-	if mode==Mode.FIGHT and run and run.hp>0 and (not session or session.sortie.own.picking<=0):
+	if mode==Mode.DRIVE or (mode==Mode.FIGHT and run and run.hp>0 and (not session or not session.sortie.drafting)):
+		var aim:Variant=gate_view if mode==Mode.DRIVE else run.guns
+		if mode==Mode.FIGHT and event is InputEventMouseButton and event.pressed:
+			if event.button_index==MOUSE_BUTTON_LEFT: aim.taps|=1
+			if event.button_index==MOUSE_BUTTON_RIGHT: aim.taps|=2
 		if event is InputEventMouseMotion:
-			var v:Vector2=run.guns.look-event.relative*.0025*prefs.values.sensitivity
-			run.guns.look=v.clamp(Vector2(-1.5,-.7),Vector2(1.5,.7))
+			var v:Vector2=aim.look-event.relative*.0025*prefs.values.sensitivity
+			aim.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
+		if event is InputEventMouseButton and event.pressed and view.outside and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			view.distance=clampf(view.distance+(-.75 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .75),5.,12.)
+			view.save()
 		if not session and event is InputEventKey and event.pressed and not event.echo:
-			if weapon_key(event.physical_keycode if event.physical_keycode else event.keycode): return
+			var key:int=event.physical_keycode if event.physical_keycode else event.keycode
+			if mode==Mode.DRIVE:
+				if key==KEY_V: view.toggle(aim)
+				if key==KEY_C: view.center(aim)
+			elif weapon_key(key): return
 	if session and session.sortie.phase!=0:
 		if event is InputEventKey and event.pressed and not event.echo:
 			session.sortie.key_pressed(event.physical_keycode if event.physical_keycode else event.keycode)
@@ -299,6 +312,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				sound.cue("menu")
 				hud.pause(prefs.values,change_setting,unpause)
+				if previous==Mode.FIGHT: hud.button("Эвакуация",-431,238,238,evacuate)
 				if leave_session.has_connections():
 					hud.button("Главное меню",193,238,238,leave_session.emit)
 		elif mode == Mode.STORE and key in [KEY_1,KEY_2,KEY_3]:
@@ -468,13 +482,20 @@ func board() -> void:
 	shape.radius = profile.chassis.body_radius
 	shape.height = profile.chassis.body_height
 	hit.shape = shape
-	profile.chassis.generator.setup(art,actor,true,profile.resolve(profile.mounted),profile.mounts,profile.chassis.hinge)
+	profile.chassis.generator.setup(art,actor,true,profile.resolve(profile.mounted),profile.mounts,profile.chassis.hinge,true)
 	for site:Dictionary in profile.mounts.values():
 		var code:=profile.catalog(profile.mounted[site.key])
-		if site.kind in ["gun","control"] and code>=0:
+		if site.side in ["back","roof","flank"] and code>=0:
 			var part:=Service.component(art,actor.get_node("Suspension"),code)
 			part.name=site.key
 			part.position=site.pos
+			part.rotation.y=site.yaw
+	Service.local_materials(actor)
+	Livery.markings(art,actor.get_node("Suspension"),profile.chassis)
+	Livery.apply(actor,profile.chassis,profile.current.style)
+	for mesh:GeometryInstance3D in actor.find_children("*","GeometryInstance3D",true,false):
+		mesh.layers=2
+	camera.set_cull_mask_value(2,false)
 	handling.reset(actor)
 	hud.transition()
 	art.cockpit(camera)
@@ -483,8 +504,10 @@ func board() -> void:
 	world.add_child(fx)
 	speed = 0
 	resume(Mode.DRIVE)
+	view.center(gate_view)
+	view.update(0.,actor,camera,gate_view)
 	hud.status.text = "Z  /  07     •     %.1f м/с     •     корпус %d"%[driving_stats.cruise,driving_stats.hull]
-	hud.hint.text = "W S   ход   •   A D   руль   •   Пробел   тормоз"
+	hud.hint.text = "W S   ход   •   A D   руль   •   Пробел   ручник   •   V   вид"
 
 func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	var limit:float=driving_stats.cruise
@@ -500,7 +523,7 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	if mode==Mode.FIGHT: distance+=actor.position.distance_to(start)
 	sound.drive(delta,speed,brake,handling.bump)
 	handling.view(delta,camera,prefs.values.shake)
-	if mode==Mode.FIGHT: look_weapon()
+	view.update(delta,actor,camera,run.guns if mode==Mode.FIGHT else gate_view,prefs.values.shake)
 	profile.chassis.generator.animate(actor,delta,speed,handling.steer)
 	fx.tick(delta,actor,speed)
 	if mode == Mode.DRIVE:
@@ -511,6 +534,8 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 func launch() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 68
+	sun.light_color=Color("ffe1c1")
+	sun.light_energy=.78
 	world.remove_child(actor)
 	clear_world()
 	world.add_child(actor)
@@ -518,6 +543,7 @@ func launch() -> void:
 	distance=0.
 	run = Run.new()
 	world.add_child(run)
+	run.yard=true
 	run.setup(profile)
 	run.guns.shot.connect(fire_visual.bind(run,true))
 	run.guns.explosion.connect(detonate)
@@ -528,19 +554,34 @@ func launch() -> void:
 	run.destroyed.connect(func(pos: Vector3) -> void: sound.at("burst",pos))
 	run.struck.connect(func(_origin: Vector3,pos: Vector3) -> void: sound.at("pulse",pos,-20))
 	run.experienced.connect(func() -> void: sound.cue("xp",-22))
-	run.hurt.connect(func(_pos: Vector3) -> void: sound.cue("damage",-12,"SFX"))
+	run.warning.connect(enemy_warning)
+	run.spark.connect(weapon_hit)
+	run.hurt.connect(enemy_hit)
 	run.destroyed.connect(fx.blast)
 	run.struck.connect(fx.strike)
-	run.hurt.connect(func(_from: Vector3) -> void: handling.shock())
 	run.collected.connect(hud.note)
 	actor.position = Vector3(0,0,20)
+	actor.position.y=preload("res://models/scrapyard.gd").height(0.,20.)
 	actor.rotation = Vector3.ZERO
 	speed = 0
 	handling.reset(actor)
 	hud.transition()
 	resume(Mode.FIGHT)
 	hud.hint.text = ""
-	hud.note("Собирайте шестерёнки и ящики с флажками")
+	view.center(run.guns)
+	hud.note("V   Вид камеры    •    C   Вперёд    •    Колесо   Дистанция")
+
+func enemy_warning(pos:Vector3,crawler:bool) -> void:
+	if actor.position.distance_squared_to(pos)<22.*22.:
+		sound.at("ignition" if crawler else "servo",pos,-10.)
+
+func enemy_hit(point:Vector3,own:=true) -> void:
+	fx.collision(point)
+	sound.at("crash",point-Vector3.UP*.8,-9.)
+	if own:
+		handling.shock()
+		view.impact=.22
+		if hud.gauges: hud.gauges.hit(point-actor.position)
 
 func combat(delta: float) -> void:
 	if mode != Mode.FIGHT:
@@ -555,20 +596,25 @@ func combat(delta: float) -> void:
 	hud.battle(run,actor)
 	Vehicle.instruments(camera,delta,speed,float(run.hp)/run.max_hp,float(run.xp)/run.need,
 		run.safe_drive>0,run.reloads[1]>run.durations[1]-.5,run.safe>run.immunity-.24)
-	if run.hp<=0 or run.seconds<=0:
-		finish(run.hp>0)
+	if run.hp<=0:
+		finish(false)
 	elif run.pending>0:
 		offer()
+
+func evacuate() -> void:
+	if not session and mode==Mode.PAUSE and previous==Mode.FIGHT and run.hp>0:
+		resume(Mode.FIGHT)
+		finish(true)
 
 func finish(win: bool) -> void:
 	if mode != Mode.FIGHT:
 		return
 	var reward := run.kills*3
 	profile.remember_modes(run.guns)
-	profile.record(win,run.kills,reward,Run.LENGTH-run.seconds,distance)
+	profile.record(win,run.kills,reward,run.seconds,distance)
 	profile.blueprint = profile.blueprint or run.found
 	var saved := profile.save()
-	var title := "Смена завершена" if win else "Эвакуация"
+	var title := "Эвакуация" if win else "Поражение"
 	garage()
 	sound.cue("success" if win else "evac",-14,"Music")
 	hud.result(win,run.kills,reward,run.level)
@@ -578,6 +624,8 @@ func finish(win: bool) -> void:
 var unlock_at := 0
 
 func offer() -> void:
+	run.guns.taps=0
+	for gun in run.guns.stations: gun.request=0.
 	mode = Mode.CARDS
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	sound.cue("level")
@@ -656,7 +704,9 @@ func open_fleet() -> void:
 	view.open(self)
 
 func buttons() -> int:
-	return int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))+2*int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))
+	var taps:=run.guns.taps
+	run.guns.taps=0
+	return taps | int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) | (int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))<<1)
 
 func weapon_audio(dt:float) -> void:
 	var guns:=run.guns
@@ -670,20 +720,15 @@ func weapon_audio(dt:float) -> void:
 	if not powered and guns.prior_power: sound.cue("cutoff",-19)
 	guns.prior_power=powered
 
-func look_weapon() -> void:
-	var rest:=camera.basis
-	camera.rotation.y+=run.guns.look.x
-	camera.rotation.x+=run.guns.look.y
-	camera.get_node("InstrumentBinnacle").basis=camera.basis.inverse()*rest
-
 func weapon_key(key:int) -> bool:
 	var a:=run.guns
 	if key>=KEY_1 and key<=KEY_3: a.selected=key-KEY_1
-	elif key==KEY_C: a.look=Vector2.ZERO
+	elif key==KEY_C: view.center(a)
+	elif key==KEY_V: view.toggle(a)
 	elif key==KEY_R:
 		var g:=a.stations[a.selected]
 		if not g.chip:
-			hud.note("Встроенная автоматика" if g.code==18 else "Требуется СУО МК-I")
+			hud.note("Требуется СУО МК-I")
 			return true
 		if session and not session.sortie.host: session.sortie.switch_mode.rpc_id(1,session.sortie.uid,a.selected)
 		else: a.toggle(a.selected)
@@ -694,17 +739,15 @@ func weapon_key(key:int) -> bool:
 func fire_visual(i:int,a:Vector3,b:Vector3,r:Run,local:bool) -> void:
 	var g:=r.guns.stations[i]
 	if g.code<0: return
-	g.flash=.145 if g.code==19 else .053
-	sound.at(Parts.spec(g.code).mesh,a-Vector3.UP*.8,-18)
-	if local and g.code in [19,21]:
-		if session: session.sortie.own.drive.shock()
-		else: handling.shock()
-	fx._burst(a,4,2.)
-	if g.code==21: fx.launch_rocket(a,b)
+	var kind:int=g.code-18
+	g.flash=r.guns.RECOVERY[kind]
+	var clip:String=Parts.spec(g.code).mesh
+	if local:
+		sound.cue(clip,[-13.,-8.,-11.,-10.][kind],"SFX")
+		view.recoil=maxf(view.recoil,r.guns.STROKE[kind])
 	else:
-		fx.strike(a-Vector3.UP,b-Vector3.UP)
-		if g.code==20:
-			for n in 4: fx.strike(a-Vector3.UP,b-Vector3.UP+Vector3(randf_range(-1,1),randf_range(-1,1),0))
+		sound.at(clip,a-Vector3.UP*.8,-14.)
+	fx.gunfire(a,b,kind)
 
 func detonate(p:Vector3) -> void:
 	for m in fx.flames.duplicate():
@@ -712,3 +755,7 @@ func detonate(p:Vector3) -> void:
 	fx.blast(p-Vector3.UP)
 	fx._burst(p,18,8.)
 	sound.at("detonate",p)
+
+func weapon_hit(pos:Vector3) -> void:
+	fx._burst(pos+Vector3.UP*.95,8,7.)
+	sound.at("latch",pos,-20)

@@ -7,7 +7,7 @@ const HOT := Color("fff3c1")
 const ORANGE := Color("f46529")
 const SHIELD := Color("66dacc")
 enum Kind { STREAK, CLOUD, SHARD, TRACK, RING, TRACE }
-const BUDGET := [96,72,48,184,5,8]
+const BUDGET := [96,72,48,184,5,32]
 
 class Particle:
 	var kind: int
@@ -88,6 +88,11 @@ func _burst(center: Vector3, count: int, speed: float) -> void:
 		_add(Kind.STREAK,center+aim*.18,launch,Vector3(.048,.048,.53),
 			HOT if i%2 else YELLOW,_rng.randf_range(.14,.28),Basis.looking_at(aim))
 
+func collision(point:Vector3) -> void:
+	_burst(point,8+Rendering.level*2,7.)
+	_add(Kind.CLOUD,point,Vector3.UP*.65,Vector3.ONE*.95,HOT,.12)
+	_add(Kind.RING,point,Vector3.ZERO,Vector3.ONE*1.25,ORANGE,.19)
+
 func blast(pos: Vector3) -> void:
 	var center := pos + Vector3.UP
 	var count := 4 + Rendering.level*2
@@ -102,6 +107,31 @@ func blast(pos: Vector3) -> void:
 		_add(Kind.CLOUD,center+Vector3.RIGHT.rotated(Vector3.UP,i*PI*.5)*.37,
 			Vector3.UP*1.4,Vector3.ONE*(1.9-i*.24),ORANGE if i%2 else HOT,.205)
 	_add(Kind.RING,pos+Vector3.UP*.13,Vector3.ZERO,Vector3(2.4,1.8,2.4),YELLOW,.31)
+
+func gunfire(a:Vector3,b:Vector3,kind:int) -> void:
+	var ray:=b-a
+	if ray.length_squared()<.001: return
+	var dir:=ray.normalized()
+	var frame:=Basis.looking_at(dir)
+	var radius:float=[.22,.55,.44,.38][kind]
+	_add(Kind.CLOUD,a+dir*.14,dir*2.,Vector3(radius,radius,radius*1.65),HOT,.075,frame)
+	_burst(a,3+kind,3.)
+	if kind!=0:
+		_add(Kind.CLOUD,a+dir*.24,Vector3.UP*.8+dir*1.4,Vector3.ONE*radius*1.8,Color("96877780"),.27)
+	if kind==3:
+		launch_rocket(a,b)
+		return
+	var count:=6 if kind==2 else 1
+	for j in count:
+		var path:=ray
+		if j>0:
+			var theta:=TAU*j/5.+_rng.randf_range(-.25,.25)
+			path+=frame*Vector3(cos(theta),sin(theta),0)*ray.length()*_rng.randf_range(.065,.16)
+		var width:float=[.039,.078,.026][kind]
+		var life:float=[.065,.105,.076][kind]
+		var segment:=Basis.looking_at(path.normalized())
+		_add(Kind.TRACE,a+path*.5,Vector3.ZERO,Vector3(width,width,path.length()),HOT,life,segment)
+		_add(Kind.TRACE,a+path*.5,Vector3.ZERO,Vector3(width*2.7,width*2.7,path.length()),Color("ff942c88"),life*.85,segment)
 
 func strike(origin: Vector3, end: Vector3) -> void:
 	var delta := end-origin
@@ -127,9 +157,12 @@ func ability(id: int, pos: Vector3, local:=true) -> void:
 			_add(Kind.CLOUD,pos+dir*1.82+Vector3.UP*.27,dir*17,
 				Vector3(1.94,.97,1.94),Color("d8af7da3"),.51)
 
+const Yard=preload("res://models/scrapyard.gd")
+
 func _wheels(delta: float, actor: Node3D, speed: float) -> void:
 	var axle := actor.global_position + actor.global_basis.z*1.1
-	axle.y = .036
+	var yard:=actor.get_parent().has_meta("scrapyard")
+	axle.y = Yard.height(axle.x,axle.z)+.036 if yard else .036
 	var right := actor.global_basis.x
 	if _direction.is_zero_approx() or _last_axle.distance_to(axle)>2.0:
 		_last_axle = axle
@@ -138,6 +171,9 @@ func _wheels(delta: float, actor: Node3D, speed: float) -> void:
 		for side: int in [-1,1]:
 			var a := _last_axle + _direction*(side*1.09)
 			var b := axle + right*(side*1.09)
+			if yard:
+				a=Yard.on_ground(a,.036)
+				b=Yard.on_ground(b,.036)
 			if a.distance_squared_to(b)>.0001:
 				_add(Kind.TRACK,(a+b)*.5,Vector3.ZERO,Vector3(.387,.002,b.distance_to(a)+.045),
 					Color("371f154e"),2.4,Basis.looking_at(b-a))
@@ -148,6 +184,7 @@ func _wheels(delta: float, actor: Node3D, speed: float) -> void:
 		_dust_time = .132 - Rendering.level*.031
 		for side: int in [-1,1]:
 			var start := axle+right*(1.09*side)
+			if yard: start=Yard.on_ground(start,.038)
 			var drift := actor.global_basis.z*speed*.185+Vector3.UP*.86+right*side*.769
 			_add(Kind.CLOUD,start,drift,Vector3.ONE*_rng.randf_range(.86,1.44),Color("eac28c6b"),.64)
 
@@ -173,7 +210,12 @@ func tick(delta: float, actor: Node3D, speed: float) -> void:
 		var tint := p.color
 		var scale_factor := p.size
 		match k:
-			Kind.TRACK, Kind.TRACE:
+			Kind.TRACE:
+				# Retract the tail towards the recorded endpoint without overshooting.
+				p.point-=p.frame.z*p.size.z*.5*delta/p.life
+				scale_factor.z*=1.-t
+				tint.a *= 1.-t*t
+			Kind.TRACK:
 				tint.a *= 1.-t
 			Kind.CLOUD:
 				tint.a *= 1.-t*t

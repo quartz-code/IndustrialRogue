@@ -44,3 +44,26 @@ for name,base,span,width in [
     if name=='hail':
         y+=noise*np.sin(np.pi*u)**3
     save(name,y)
+
+# Separate seed keeps the mechanical and UI cues byte-identical.
+rng = np.random.default_rng(426)
+
+def sweep(t, low, drop, rate):
+    return np.sin(2*np.pi*(low*t + drop*(1-np.exp(-rate*t))/rate))
+
+def clack(t, delay, pitch):
+    age = np.maximum(0, t-delay)
+    return (t>=delay)*np.exp(-85*age)*(tone(age,pitch)+.55*hiss(t,5))
+
+t=time(.16)
+save('hornet', (hiss(t,4)+1.55*sweep(t,145,410,105))*np.exp(-39*t)
+     + .65*clack(t,.045,1260))
+t=time(.78)
+save('hammer', 2*sweep(t,58,185,51)*np.exp(-8*t) + hiss(t,7)*np.exp(-45*t)
+     + .82*hiss(t,50)*np.exp(-5*t) + .55*clack(t,.19,348))
+t=time(.56)
+save('blizzard', (1.3*hiss(t,5)+hiss(t,21)+1.8*sweep(t,93,260,70))*np.exp(-17*t)
+     + .85*clack(t,.226,490) + clack(t,.305,810))
+t=time(.82)
+save('hail', (1.5*sweep(t,82,320,43)+hiss(t,10))*np.exp(-21*t)
+     + (.85*hiss(t,28)+.42*sweep(t,780,-554,4))*np.sin(np.pi*t/.82)*np.exp(-2*t))

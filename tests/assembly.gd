@@ -179,7 +179,7 @@ func test() -> void:
 	if game.mode==Game.Mode.DRIVE:
 		game.launch()
 		game.drive(.25,1,1,false)
-		check(is_equal_approx(game.speed,6.*k) and absf(game.actor.rotation.y)>.61,"motor and sand steering in motion")
+		check(is_equal_approx(game.speed,6.*k) and is_equal_approx(game.actor.rotation.y,.25*6.*k*tan(.52)/2.25*sqrt(1.32*k)),"motor and sand steering in motion")
 		press(KEY_Q)
 		press(KEY_F)
 		check(game.run.reloads==[12.75,9.] and game.run.hp==135 and is_equal_approx(game.run.cooldown,.64),"battery, armor and radiator")

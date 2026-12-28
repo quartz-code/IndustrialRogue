@@ -3,7 +3,7 @@ extends RefCounted
 # One material per palette entry, including every instance of the same enemy.
 const FINISH := {
 	"paint": 1, "metal": 2, "rubber": 3, "glass": 4, "plastic": 5,
-	"concrete": 6, "concrete_grid": 6, "yard": 7, "rock": 8, "display": 9, "indicator": 10
+	"concrete": 6, "concrete_grid": 6, "yard": 7, "rock": 8, "display": 9, "indicator": 10, "scrapyard_ground": 11
 }
 const OUTLINED := ["painted_mesh","rover","module","drone","crawler","cog",
 	"kit0","kit1","kit2","kit3","paint","metal","rubber","glass","plastic"]
@@ -30,11 +30,14 @@ static func surface(node: MeshInstance3D, paint: Color, kind: String, grit: Imag
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://surface.gdshader")
 		mat.set_shader_parameter("grit",grit)
+		if kind=="scrapyard_ground":
+			mat.set_shader_parameter("roads",preload("res://assets/yard_roads.png"))
 		mat.set_shader_parameter("paint",paint)
 		mat.set_shader_parameter("finish",FINISH.get(kind, 0))
 		mat.set_shader_parameter("facility",kind=="facility")
 		mat.set_shader_parameter("grid",kind=="concrete_grid")
-		mat.set_shader_parameter("scenery",kind=="quarry")
+		mat.set_shader_parameter("scenery",kind in ["quarry","horizon"])
+		mat.set_shader_parameter("horizon",kind=="horizon")
 		mat.set_meta("outlined",kind in OUTLINED)
 		_palette[key] = mat
 		_configure(mat)

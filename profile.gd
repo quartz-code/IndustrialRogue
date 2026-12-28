@@ -103,7 +103,7 @@ func accessible(index:int) -> bool:
 	return mounts.has(index) and (mounts[index].side!="bay" or hood_open)
 
 func compatible(index:int, serial:int) -> bool:
-	if index in [43,44,45] and catalog(at(index-3)) not in [19,20,21]: return false
+	if index in [43,44,45] and catalog(at(index-3)) not in [18,19,20,21]: return false
 	return accessible(index) and owns(serial) and Chassis.accepts(mounts[index],catalog(serial))
 
 func can_fit(index:int, serial:int) -> bool:

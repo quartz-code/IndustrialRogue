@@ -199,18 +199,12 @@ func sky(env: Environment) -> void:
 	env.fog_sky_affect = .08
 
 func arena(root: Node3D) -> void:
-	var ground := solid(root,Vector3(0,-.2,0),Vector3(100,.4,100),STEEL)
-	surface(ground.get_child(0),Color("a67c56"),"yard")
-	scenery(root)
-	for j in 4:
-		var wall := StaticBody3D.new()
-		root.add_child(wall)
-		wall.rotation.y = j*PI/2
-		collider(wall,Vector3(91,2.6,1)).position = Vector3(0,1.3,-45)
-		box(wall,Vector3(0,1.42,-44.3),Vector3(7,1.92,.1),INK)
-		sign3(wall,Vector3(0,1.45,-44.2),"СЕКТОР   0%d"%(j+1),WHITE,.015)
-
-	Depot.arena(self,root)
+	root.set_meta("scrapyard",true)
+	var horizon:=model(root,"quarry")
+	horizon.scale=Vector3(1.43,1.,1.43)
+	horizon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	surface(horizon,Color.WHITE,"horizon")
+	preload("res://models/scrapyard.gd").build(self,root)
 
 func robot(root: Node3D, heavy: bool) -> void:
 	model(root,"crawler" if heavy else "drone")

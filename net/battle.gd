@@ -27,6 +27,7 @@ func setup(parent) -> void:
 	field.need=roundi(9*EXPERIENCE[connected])
 	for d:Driver in crew.values():
 		d.run.guns.shot.connect(parent.fire_event.bind(d.id))
+		d.run.spark.connect(parent.game.weapon_hit)
 		d.run.guns.explosion.connect(func(p): parent.effect(6,d.id,p,p))
 		d.run.bots=field.bots
 		d.run.drops=field.drops
@@ -45,12 +46,14 @@ func nearest(bot:Run.Bot,drivers:Array) -> Driver:
 	var chosen:Driver
 	var best:=INF
 	for d:Driver in drivers:
+		if d.picking>0: continue
+		if bot.locked_id==d.body.get_instance_id(): return d
 		var gap:=bot.position.distance_squared_to(d.body.position)
 		if targets.get(serial)==d.id: gap*=.68
 		if gap<best:
 			chosen=d
 			best=gap
-	targets[serial]=chosen.id
+	if chosen: targets[serial]=chosen.id
 	return chosen
 
 func attack(d:Driver,dt:float) -> void:
@@ -84,6 +87,7 @@ func gain(amount:int) -> void:
 	while field.xp>=field.need:
 		field.xp-=field.need
 		field.level+=1
+		match_node.freeze_cards(true)
 		field.need=roundi((9+2*(field.level-1))*EXPERIENCE[connected])
 		for d:Driver in active():
 			d.run.pending+=1
@@ -92,7 +96,7 @@ func gain(amount:int) -> void:
 
 func offer(d:Driver) -> void:
 	d.run.roll()
-	d.picking=Driver.PICK_TIME
+	d.picking=1.
 	match_node.cards_changed(d)
 
 func choose(d:Driver,index:int,token:int) -> void:
@@ -103,6 +107,7 @@ func choose(d:Driver,index:int,token:int) -> void:
 		d.picking=0.
 		match_node.cards_changed(d)
 		if d.run.pending>0: offer(d)
+		match_node.check_choices()
 
 func loot(dt:float,drivers:Array) -> void:
 	for d:Driver in drivers:
@@ -181,32 +186,31 @@ func step(dt:float) -> void:
 	if drivers.is_empty():
 		match_node.finish(false)
 		return
-	field.seconds=maxf(0.,field.seconds-dt)
+	if match_node.drafting: return
 	for d:Driver in drivers:
 		var r:=d.run
 		d.move(dt)
 		r.field_tick(dt,d.body)
 		r.safe=maxf(0.,r.safe-dt)
 		r.attack_delay-=dt
-		if d.picking>0:
-			d.picking=maxf(.000001,d.picking-dt)
-			if d.picking<=.00001: choose(d,0,r.generation)
 	recover(dt,drivers)
-	field.spawn_delay-=dt
-	if field.spawn_delay<=0:
-		field.wave(drivers[wave_index%drivers.size()].body,INTENSITY[connected],HEALTH[connected])
+	if field.waves(dt,drivers[wave_index%drivers.size()].body,INTENSITY[connected],HEALTH[connected]):
 		wave_index+=1
 	peak=maxi(peak,field.bots.size())
 	field._spread_delay-=dt
 	if field._spread_delay<=0:
 		field._space_pack()
 		field._spread_delay=.1
+	var bodies:=drivers.map(func(driver): return driver.body)
 	for bot in field.bots:
 		if drivers.is_empty(): break
 		var d:=nearest(bot,drivers)
-		if bot.advance(dt,d.body.position,d.body.velocity,1.-field.seconds/Run.LENGTH) and d.picking<=0:
+		if not d:
+			bot.advance(dt,bot.position,Vector3.ZERO,0.,null,bodies)
+			continue
+		if bot.advance(dt,d.body.position,d.body.velocity,field.pressure(),d.body,bodies):
 			var was:=d.run.hp
-			d.run.damage(18 if bot.heavy else 10,bot.position)
+			d.run.damage(bot.tuning().damage,bot.hit_point)
 			d.received+=was-d.run.hp
 			if d.run.hp<=0:
 				disable(d)
@@ -223,4 +227,3 @@ func step(dt:float) -> void:
 	clock_us+=Time.get_ticks_usec()-start
 	steps+=1
 	if active().is_empty(): match_node.finish(false)
-	elif field.seconds<=.000001: match_node.finish(true)

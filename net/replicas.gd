@@ -1,6 +1,8 @@
 extends RefCounted
 # Reliable membership changes, separate replaceable position batches.
+const Yard=preload("res://models/scrapyard.gd")
 const Run=preload("res://run.gd")
+const LOOT_BIT:=1<<30
 var bots:Dictionary={}
 var loot:Dictionary={}
 var flags:=-1
@@ -9,6 +11,12 @@ var peak_bytes:=0
 
 func _init(world:Run) -> void:
 	field=world
+
+# 13 bits yaw, 2 phase, 8 hull, 1 stun, 7 timer (1/60 s). Same 12 B per bot.
+static func pack_bot(b:Run.Bot) -> int:
+	var yaw:=roundi((wrapf(b.rotation.y,-PI,PI)+PI)*1000.)
+	var timer:=clampi(roundi(b.remaining*60.),0,127)
+	return yaw|(b.phase<<13)|(b.hp<<15)|(int(b.stun>0)<<23)|(timer<<24)
 
 func sync(link) -> void:
 	var state:=int(field.plan!=null)<<3
@@ -23,7 +31,7 @@ func sync(link) -> void:
 		if not bots.has(id):
 			bots[id]=b
 			changes.append_array([id,int(b.heavy),point(b.position)])
-		wave.append_array([id,point(b.position),roundi((b.rotation.y+PI)*1000.)|(b.hp<<16)|(int(b.stun>0)<<24)])
+		wave.append_array([id,point(b.position),pack_bot(b)])
 	for id in bots.keys():
 		if not seen.has(id):
 			changes.append_array([-id,0,0])
@@ -35,11 +43,11 @@ func sync(link) -> void:
 		seen[id]=true
 		if not loot.has(id):
 			loot[id]=obj
-			changes.append_array([10000+id,0,point(obj.position)])
+			changes.append_array([LOOT_BIT+id,0,point(obj.position)])
 		gears.append_array([id,point(obj.position)])
 	for id in loot.keys():
 		if not seen.has(id):
-			changes.append_array([-10000-id,0,0])
+			changes.append_array([-LOOT_BIT-id,0,0])
 			loot.erase(id)
 	if not changes.is_empty() or state!=flags:
 		flags=state
@@ -49,12 +57,12 @@ func sync(link) -> void:
 		link.send("positions",[link.uid,wave,gears])
 
 static func point(p:Vector3) -> int:
-	return (roundi((p.x+50.)*100)<<16)|roundi((p.z+50.)*100)
+	return (roundi((clampf(p.x,-Yard.WALL,Yard.WALL)+Yard.LIMIT)*100)<<16)|roundi((clampf(p.z,-Yard.WALL,Yard.WALL)+Yard.LIMIT)*100)
 static func unpack(v:int) -> Vector3:
-	return Vector3(clampf((v>>16)*.01-50.,-45.,45.),0,clampf((v&65535)*.01-50.,-45.,45.))
+	return Vector3(clampf((v>>16)*.01-Yard.LIMIT,-Yard.WALL,Yard.WALL),0,clampf((v&65535)*.01-Yard.LIMIT,-Yard.WALL,Yard.WALL))
 
 func change(state:int,changes:PackedInt32Array) -> void:
-	if state<0 or state>15 or changes.size()%3 or changes.size()>312: return
+	if state<0 or state>15 or changes.size()%3 or changes.size()>6*(Run.LIMIT+Run.MAX_DROPS): return
 	if not state&8 and field.plan:
 		field.plan.queue_free()
 		field.plan=null
@@ -64,10 +72,10 @@ func change(state:int,changes:PackedInt32Array) -> void:
 			field.cases[i]=null
 	for i in range(0,changes.size(),3):
 		var code:=changes[i]
-		var item:=absi(code)>10000
-		var id:=absi(code)-(10000 if item else 0)
+		var item:=absi(code)>=LOOT_BIT
+		var id:=absi(code)-(LOOT_BIT if item else 0)
 		var store:=loot if item else bots
-		if id<1 or id>9999: continue
+		if id<1 or id>=LOOT_BIT: continue
 		if code<0:
 			if store.has(id):
 				store[id].queue_free()
@@ -75,6 +83,7 @@ func change(state:int,changes:PackedInt32Array) -> void:
 			continue
 		if store.has(id) or store.size()>=(Run.MAX_DROPS if item else Run.LIMIT): continue
 		var p:=unpack(changes[i+2])
+		if field.yard: p=Yard.on_ground(p)
 		if item:
 			var gear:=field.art.model(field,"cog",p+Vector3.UP*.58)
 			gear.rotation.z=PI/4
@@ -82,6 +91,7 @@ func change(state:int,changes:PackedInt32Array) -> void:
 		else:
 			var b:=Run.Bot.new()
 			field.add_child(b)
+			b.yard=field.yard
 			b.setup(field.art,changes[i+1]==1,20,id-1)
 			b.position=p
 			bots[id]=b
@@ -93,19 +103,32 @@ func update(wave:PackedInt32Array,gears:PackedInt32Array) -> void:
 		if not b: continue
 		var data:=wave[i+2]
 		b.set_meta("dest",unpack(wave[i+1]))
-		b.set_meta("yaw",(data&65535)*.001-PI)
-		b.stun=float((data>>24)&1)
-		var hp:=(data>>16)&255
-		if b.hp>hp: b.impact()
+		var yaw:=(data&8191)*.001-PI
+		var stage:=(data>>13)&3
+		if stage==Run.Bot.Phase.WINDUP and b.phase!=stage:
+			field.warning.emit(b.position,b.heavy)
+		b.phase=stage
+		b.remaining=float((data>>24)&127)/60.
+		b.set_meta("yaw",yaw)
+		if stage!=Run.Bot.Phase.CHASE: b.rotation.y=yaw
+		b.stun=float((data>>23)&1)
+		var hp:=(data>>15)&255
+		if b.hp>hp:
+			b.impact()
+			field.spark.emit(b.position)
 		b.hp=hp
 	for i in range(0,gears.size(),2):
-		if loot.has(gears[i]): loot[gears[i]].set_meta("dest",unpack(gears[i+1])+Vector3.UP*.58)
+		if loot.has(gears[i]):
+			var p:=unpack(gears[i+1])
+			loot[gears[i]].set_meta("dest",Yard.on_ground(p,.58) if field.yard else p+Vector3.UP*.58)
 
 func animate(dt:float,eye:Vector3) -> void:
 	var w:=1.-exp(-dt*20.)
 	for b:Run.Bot in bots.values():
 		var before:=b.position
-		b.position=before.lerp(b.get_meta("dest",before),w)
+		var destination:Vector3=b.get_meta("dest",before)
+		var next:=before.lerp(destination,w if b.phase!=Run.Bot.Phase.STRIKE else 1.)
+		b.position=Yard.fit_bot(before,next) if field.yard else next
 		b.rotation.y=lerp_angle(b.rotation.y,b.get_meta("yaw",b.rotation.y),w)
 		b.replica(dt,b.position.distance_to(before),eye.distance_to(b.position))
 	for g:Node3D in loot.values():
