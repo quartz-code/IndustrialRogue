@@ -5,7 +5,8 @@ const Regent = preload("res://director/regent.gd")
 
 func capture(label: String) -> void:
 	if OS.get_cmdline_user_args().is_empty(): return
-	for i in 3: await process_frame
+	# Physics is stepped manually. Let the HUD's real-time fade finish.
+	for i in (15 if label in ["03-lock","06-call"] else 3): await process_frame
 	await RenderingServer.frame_post_draw
 	var filename := OS.get_cmdline_user_args()[0].path_join(label+".png")
 	check(root.get_texture().get_image().save_png(filename)==OK,filename)
@@ -86,15 +87,20 @@ func exercise() -> void:
 	if not check(f.escort is Regent and f.escort.copy and f.escort.rank==2 and f.bots.size()==2,"one rank II Regent"):
 		quit(1)
 		return
+	check("Регент II" in f.instruction() and not f.instruction().strip_edges().ends_with("/"),"assistant HUD")
 	await capture("06-call")
 	var cover := Camera3D.new()
 	game.world.add_child(cover)
 	cover.make_current()
-	cover.position = f.escort.position+Vector3(-6,4,12)
-	cover.look_at(f.escort.position+Vector3(-5,3,0))
+	cover.fov = 43.
+	cover.position = f.escort.position+Vector3(7,3.8,10)
+	cover.look_at(cover.position+Vector3(-13.5,0,-10))
 	game.hud.hide()
 	game.titles.hide()
 	await capture("07-pair")
+	game.camera.make_current()
+	game.hud.show()
+	game.titles.show()
 	var drops := f.drops.size()
 	f.strike(f.escort,Vector3.ZERO,9999)
 	check(f.kills==1 and f.drops.size()==drops and not f.escort and f.bots.size()==1,"no duplicate reward")

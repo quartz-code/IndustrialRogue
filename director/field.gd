@@ -132,6 +132,12 @@ func instruction() -> String:
 		return "Уничтожьте Чертополох"
 	if rules.call_state == Rules.Call.WARNING:
 		return "РЕЛЕ   %d/2    •    %s через %.1f с" % [rules.relay_hits,reinforcement(),rules.remaining]
-	if escort: return "%s %d   •   %.0f с   /   %s"%[reinforcement(),rules.call_rank,rules.remaining,director.hint]
+	if escort:
+		var rank := "II" if rules.call_rank==2 else "I"
+		var summary := "%s %s   •   %d с"%[reinforcement(),rank,ceili(rules.remaining)]
+		if not director.hint.is_empty(): return summary+"   /   "+director.hint
+		if escort.phase==escort.Phase.WINDUP:
+			return summary+"   /   "+("Залп помощника" if escort.shooting else "Таран помощника")
+		return summary+"   /   Корпус %d%%"%ceili(100.*escort.hp/escort.hull)
 	if cooled and director.hint.is_empty(): return "Охлаждение двигателя"
 	return director.hint

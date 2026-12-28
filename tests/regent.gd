@@ -44,6 +44,8 @@ func exercise() -> void:
 	simulate(boss,80)
 	check(not boss.shooting and boss.warning.visible and boss.ram.speed>25.,"enraged follow-up")
 	check(simulate(boss,100)==1 and boss.phase==boss.Phase.RECOVER,"one plough contact then rest")
+	simulate(boss,115)
+	check(boss.shooting and boss.phase==boss.Phase.WINDUP,"reverse far enough to alternate cannon and plough")
 	boss.free()
 	boss = spawn(Vector3.ZERO,true)
 	check(boss.hull==260,"summon is lighter")
