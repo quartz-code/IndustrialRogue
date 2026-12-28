@@ -6,6 +6,15 @@ const HULL := 1080
 const RELAY := AABB(Vector3(-1.35, 2.45, -9.25), Vector3(2.7, 2.1, 1.1))
 const BODY := AABB(Vector3(-5.9, .35, -8.05), Vector3(11.8, 8.6, 15.3))
 const GEAR := [0., 26., 0., 42.]
+# Half width and forward reach include the car, so the centre of a car on
+# the edge of the painted lane is the last point that can take damage.
+const HALF_LANE := 8.25
+const NOSE := 10.75
+const SPLASH := 12.
+const CLEARANCE := 10.1
+var overheated := false
+var airborne := false
+var interrupted := false
 var rig := Rig.new()
 var stage := 1
 var clock := 0.
@@ -31,7 +40,7 @@ func deploy(art: Art) -> void:
 	relay.material_override = _glow(Color("ff3181"))
 	relay.hide()
 	lane = art.box(self, Vector3.ZERO, Vector3.ONE, Color.WHITE)
-	landing = art.drum(self, Vector3.ZERO, 9.5, .08, Color.WHITE)
+	landing = art.drum(self, Vector3.ZERO, SPLASH, .08, Color.WHITE)
 	for mark in [lane,landing]:
 		mark.top_level = true
 		mark.material_override = _glow(Color("ff432e88"))
@@ -66,7 +75,12 @@ func push_away(_from: Vector3) -> void:
 func tuning() -> Dictionary:
 	return {damage = [0, 20, 24, 14][stage]}
 
+func damage_multiplier() -> float:
+	return 1.5 if overheated else 1.
+
 func _rest(seconds: float) -> void:
+	overheated = false
+	airborne = false
 	phase = Phase.RECOVER
 	remaining = seconds
 	lane.hide()
@@ -77,87 +91,166 @@ func _rest(seconds: float) -> void:
 func change(next: int, signal_open: bool) -> void:
 	if next != stage or signal_open != calling:
 		combo = 0
-		_rest(1.1)
+		if airborne:
+			# Changing stage cancels the impact, never the trajectory over a bunker.
+			interrupted = true
+			landing.hide()
+			hint = ""
+		else:
+			_rest(1.1)
 		stage = next
 		calling = signal_open
 		relay.visible = calling
 
-# Keep the entire footprint clear of the four bunkers. The jump only needs
-# clearance at touchdown. A ground charge stops before the first obstruction.
+# Conservative turning radius, including the corners of the ram.
 static func fits(p: Vector3) -> bool:
-	if maxf(absf(p.x),absf(p.z)) > 50.: return false
+	if maxf(absf(p.x), absf(p.z)) > 60. - CLEARANCE: return false
+	if p.y > Court.COVER.y + .1: return true
 	var dx := maxf(absf(absf(p.x)-25.)-Court.COVER.x*.5,0.)
 	var dz := maxf(absf(absf(p.z)-25.)-Court.COVER.z*.5,0.)
-	return dx*dx+dz*dz > 8.5*8.5
+	return dx*dx + dz*dz >= CLEARANCE*CLEARANCE
+
+static func _arc(a: Vector3, b: Vector3, t: float) -> Vector3:
+	return a.lerp(b,t) + Vector3.UP * (40.*t*(1.-t))
+
+func _route(dir: Vector3, reach: float, jump: bool) -> Vector3:
+	var count := ceili(reach * 2.)
+	# A high jump may cross a bunker only if the ascent and descent clear it.
+	if jump and count > 0:
+		var end := start + dir*reach
+		# At 15% and 85% of the arc the chassis is 5.1 m above ground.
+		# Test both low segments flat, including their exact inner endpoints.
+		var steps := ceili(count*.15)
+		var clear := true
+		for i in steps+1:
+			var t := .15*i/steps
+			if not fits(start.lerp(end,t)) or not fits(end.lerp(start,t)):
+				clear = false
+				break
+		if clear: return end
+	var result := start
+	for i in range(1, count+1):
+		var p := start + dir*minf(i*.5,reach)
+		if not fits(p): break
+		result = p
+	return result
+
+func _detour(dir: Vector3, target: Vector3) -> Vector3:
+	# Pick a visible tangent to the obstruction. Back out if the player is
+	# already at the blade, giving them room before the next telegraph.
+	var best := -INF
+	var result := start
+	for i in 16:
+		var candidate := _route(dir.rotated(Vector3.UP,i*TAU/16.), 21., false)
+		var length := start.distance_to(candidate)
+		if length < 5.: continue
+		var gap := candidate.distance_to(target)
+		var score := length + (gap if start.distance_to(target) < NOSE+1. else -gap)
+		if score > best:
+			best = score
+			result = candidate
+	return result
 
 func _prepare(target: Vector3, velocity: Vector3) -> void:
+	overheated = false
+	interrupted = false
 	start = position
 	var jump := stage == 2
 	var aim := target + (velocity.limit_length(15.)*.62 if jump and hot else Vector3.ZERO)
 	aim.y = 0.
 	var dir := start.direction_to(aim)
 	if dir.is_zero_approx(): dir = -basis.z
+	# Aim to land one chassis length short. A stationary driver takes the
+	# announced shockwave at the front of the machine, never under its centre.
+	var reach := clampf(start.distance_to(aim) + (-NOSE if jump else 8.), 0., [0.,65.,56.,37.][stage])
+	goal = _route(dir,reach,jump)
+	if goal.distance_to(start) < 4. or target.distance_to(start) < NOSE+1.:
+		goal = _detour(dir,target)
+	dir = start.direction_to(goal)
 	rotation.y = atan2(-dir.x,-dir.z)
-	goal = start
-	var reach := minf(aim.distance_to(start)+(0. if jump else 8.), [0.,65.,56.,37.][stage])
-	for i in range(1, ceili(reach*2.)+1):
-		var candidate := start + dir*minf(i*.5,reach)
-		if fits(candidate): goal = candidate
-		elif not jump: break
-	# If pinned against a bunker, return to the nearest open lane.
-	if goal.distance_to(start)<2. and target.distance_to(start)>12.:
-		var escape := Vector3(0,0,start.z) if absf(start.x)<absf(start.z) else Vector3(start.x,0,0)
-		if start.distance_to(escape)<3.: escape = Vector3.ZERO
-		dir = start.direction_to(escape)
-		for i in range(1,ceili(start.distance_to(escape))+1):
-			var p := start+dir*i
-			if not fits(p): break
-			goal = p
-		rotation.y = atan2(-dir.x,-dir.z)
 	var length := goal.distance_to(start)
 	duration = .97 if jump else maxf(.18,length/float(GEAR[stage]))
 	remaining = [0.,1.35,1.3,.73][stage]
 	phase = Phase.WINDUP
 	connected = false
-	winding.emit(position,true)
 	if jump:
 		landing.global_position = goal + Vector3.UP*.2
 		landing.show()
 		hint = "Прыжок  •  Уйдите из круга"
 	else:
-		lane.global_position = start.lerp(goal,.5)+Vector3.UP*.2
+		lane.global_position = start.lerp(goal,.5)+dir*(NOSE*.5)+Vector3.UP*.2
 		lane.rotation.y = rotation.y
-		lane.scale = Vector3(15.,.07,maxf(1.,length))
+		lane.scale = Vector3(HALF_LANE*2.,.07,length+NOSE)
 		lane.show()
 		hint = "Таран  •  Уходите вбок" if stage == 1 else "Тыгыдык  •  Рывок %d / 3"%(combo+1)
+	winding.emit(position,true)
 
-func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, _car: Node3D=null, _bodies: Array=[]) -> bool:
+# A driver can also approach during recovery or drive into the landing zone.
+# Use the shortest free exit, checking the car's own collider against the yard.
+func _separate_driver(car: Node3D) -> void:
+	if not car or position.y > 1.8: return
+	var p := to_local(car.position)
+	if absf(p.x) >= HALF_LANE or absf(p.z) >= NOSE: return
+	var correction := Vector3.ZERO
+	var best := INF
+	for side: float in [-1.,1.]:
+		for delta: Vector3 in [Vector3(side*(HALF_LANE+.01)-p.x,0,0), Vector3(0,0,side*(NOSE+.01)-p.z)]:
+			if delta.length_squared() >= best: continue
+			var motion := basis * delta
+			if car is CharacterBody3D and car.test_move(car.global_transform,motion): continue
+			correction = motion
+			best = delta.length_squared()
+	car.position += correction
+
+func _ram(before: Vector3, target: Vector3, velocity: Vector3, dt: float) -> bool:
+	# Sweep relative motion, including a car crossing the path in a single step.
+	var a := basis.inverse()*(target-velocity*dt-before)
+	var b := basis.inverse()*(target-position)
+	var front := AABB(Vector3(-HALF_LANE,-2.,-NOSE),Vector3(HALF_LANE*2.,4.,NOSE))
+	var entry: Variant = front.intersects_segment(a,b)
+	if entry == null: return false
+	var t := a.distance_to(entry) / maxf(.00001,a.distance_to(b))
+	position = before.lerp(position,clampf(t,0.,1.))
+	return true
+
+func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, car: Node3D=null, _bodies: Array=[]) -> bool:
 	clock += dt
 	if flash > 0.:
 		flash = maxf(0.,flash-dt)
 		if flash == 0.: rig.get_node("Chassis").material_overlay = null
 	rig.pose(stage,1. if phase==Phase.STRIKE else 0.,clock)
-	if calling: return false
+	if phase != Phase.STRIKE:
+		_separate_driver(car)
+		if calling: return false
 	remaining -= dt
 	if phase == Phase.RECOVER:
-		if remaining <= 0.: _prepare(target,velocity)
+		if remaining <= 0.:
+			_prepare(target,velocity)
+			_separate_driver(car)
 		return false
 	if phase == Phase.WINDUP:
 		if remaining<=0.:
 			phase = Phase.STRIKE
 			remaining = duration
+			airborne = stage == 2
 			lane.hide()
 		return false
 	var t := clampf(1.-remaining/duration,0.,1.)
-	var before := position
-	position = start.lerp(goal,t)
 	var hit := false
-	if stage == 2:
-		position.y = 32.*t*(1.-t)
-		hit = t>=1. and target.distance_to(goal)<=9.5
+	if airborne:
+		position = _arc(start,goal,t)
+		if t < 1.: return false
+		if interrupted:
+			_rest(1.1)
+			_separate_driver(car)
+			return false
+		hit = target.distance_to(goal)<=SPLASH
 	else:
-		var near := Geometry3D.get_closest_point_to_segment(target,before,position) if before!=position else position
-		hit = not connected and target.distance_to(near)<7.5
+		var before := position
+		position = start.lerp(goal,t)
+		hit = _ram(before,target,velocity,dt)
+		if hit: remaining = 0.
+	_separate_driver(car)
 	if hit:
 		connected = true
 		hit_point = target + Vector3.UP
@@ -167,5 +260,6 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, _c
 		else:
 			combo = 0
 			_rest(2.6 if stage==3 else 1.95)
+			overheated = true
 			hint = "Перегрев  •  Огонь по корпусу"
 	return hit

@@ -35,8 +35,8 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 	if bot.hp <= 0 or not bots.has(bot): return
 	if bot == director:
 		if director.hit_relay(origin): relay_strikes += 1
-		elif director.hint.begins_with("Перегрев") and amount > 0:
-			amount = roundi(amount*1.5)
+		elif amount > 0:
+			amount = roundi(amount*director.damage_multiplier())
 	if (amount if amount>=0 else power) >= bot.hp:
 		if bot is Guard:
 			if not rules.record_thistle(bot.get_meta("serial"),bot.rank,bot==escort):
