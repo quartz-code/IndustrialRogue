@@ -40,11 +40,18 @@ func pedal(code: Key, down: bool) -> void:
 	Input.flush_buffered_events()
 
 func exercise() -> void:
-	seed(812)
+	for route: String in ["Чертополох  →  Бурмалда","Регент  →  Бурмалда"]:
+		seed(812)
+		print("TRIAL ",route)
+		await journey(route)
+	print("DIRECTOR_RUN checks=",checks," failed=",failures)
+	quit(int(failures>0))
+
+func journey(route: String) -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
 	if not press(current_scene.hud.panel,"Полигон 09  /  Боссы"): return
-	if not press(current_scene.hud.panel,"Чертополох  →  Бурмалда"): return
+	if not press(current_scene.hud.panel,route): return
 	await scene_changed
 	var game := current_scene as Lab
 	game.set_physics_process(false)
@@ -69,6 +76,7 @@ func exercise() -> void:
 	await scene_changed
 	game = current_scene as Lab
 	check(game and not game.ended and not game.battle.introduced and game.battle.bots.size()==1,"retry starts fresh")
+	if game.intro>=0.: key(game,KEY_SPACE)
 	key(game,KEY_ESCAPE)
 	check(game.mode==game.Mode.PAUSE,"pause trial")
 	if not press(game.hud.panel,"Главное меню"): return
@@ -76,8 +84,6 @@ func exercise() -> void:
 	check(current_scene.page=="home" and not current_scene.game,"return from trial")
 	unload_current_scene()
 	await create_timer(.45).timeout
-	print("DIRECTOR_RUN checks=",checks," failed=",failures)
-	quit(int(failures>0))
 
 func duel(game: Lab, move: bool) -> void:
 	var f := game.battle
@@ -99,6 +105,7 @@ func duel(game: Lab, move: bool) -> void:
 		if game.ended or game.escape: break
 		if not f.bots.is_empty():
 			var aim: Vector3 = f.guns.center(f.bots[0])
+			if f.bots[0] is Lab.Field.Regent: aim = f.bots[0].position+Vector3.UP*3.35
 			var delta := game.actor.to_local(aim) - Chassis.ZENIT.eye
 			f.guns.look = Vector2(atan2(-delta.x,-delta.z),clampf(asin(delta.normalized().y),-.92,.52))
 			f.guns.taps = 1
