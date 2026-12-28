@@ -15,6 +15,7 @@ while (($#)); do
       --customization) scene=customization_capture; out=.local-test/shots-v034; shift ;;
       --enemy) scene=enemy_capture; out=.local-test/enemy; shift ;;
       --driving) scene=driving_capture; out=.local-test/driving; shift ;;
+      --burmalda) scene=burmalda_capture; out=.local-test/burmalda; shift ;;
       --arsenal) scene=arsenal_capture; out=.local-test/shots-v042; shift ;;
       --coop) scene=coop; out=.local-test/shots-v041; shift ;;
       --multiplayer) scene=network; out=.local-test/shots-v040; shift ;;
@@ -23,7 +24,7 @@ while (($#)); do
       --shots) shots=${2:?}; shift 2 ;;
       --quick) resolution=1280x720; shots=01,06,08,11,12,13; shift ;;
       --help|-h)
-        echo "tools/capture_screenshots.sh [--garage|--engineering|--fleet|--customization|--multiplayer|--coop] [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
+        echo "tools/capture_screenshots.sh [--garage|--engineering|--fleet|--burmalda|--arsenal|--customization|--multiplayer|--coop] [--out DIR] [--resolution all|1280x720|1366x768|1920x1080] [--shots 01,06,10,14] [--quick]"
         exit ;;
       *) echo "Неизвестный параметр $1" >&2; exit 2 ;;
     esac
