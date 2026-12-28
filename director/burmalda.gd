@@ -114,6 +114,7 @@ func damage_multiplier() -> float:
 	return 1.
 
 func _rest(seconds: float) -> void:
+	pending = false
 	feint = false
 	overheated = false
 	airborne = false
@@ -129,7 +130,6 @@ func _rest(seconds: float) -> void:
 func change(next: int, signal_open: bool) -> void:
 	if next != stage or signal_open != calling:
 		special.cancel()
-		pending = next==stage and calling and not signal_open
 		if stage!=next: sequence = 0
 		combo = 0
 		if airborne:
@@ -139,6 +139,7 @@ func change(next: int, signal_open: bool) -> void:
 			hint = ""
 		else:
 			_rest(1.1)
+		pending = next==stage and calling and not signal_open
 		# Each transformation starts with its signature movement.
 		if stage != next: volley_due = false
 		stage = next
@@ -225,6 +226,8 @@ func _volley(target: Vector3) -> bool:
 		hint = "Е-40  •  Двойной залп"
 	elif remaining <= 0.:
 		_rest(1.35)
+		# Open with claws at long range, where the plough cannot yet reach.
+		pending = stage==1 and sequence==0 and position.distance_to(target)>45.
 		overheated = true
 		hint = "Перегрев  •  Огонь по корпусу"
 		return false
@@ -434,8 +437,8 @@ func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bo
 		else:
 			combo = 0
 			volley_due = true
-			pending = true
 			_rest(2.6 if stage==3 else 1.95)
+			pending = true
 			overheated = true
 			hint = "Перегрев  •  Огонь по корпусу"
 	return hit
