@@ -32,6 +32,15 @@ flowchart TD
   Rig --> Drive["models/bm09_overdrive.gd · хвост и ускорители"]
   Rig --> Pilot["models/burmalda_pilot.gd · котёнок"]
   Rig --> Hardware["models/bm09.glb · Е-40 и выпуск"]
+  Arena -->|F1–F5| Boss
+  Arena -->|F1–F4| Regent
+  Boss --> Cat["director/bm_special.gd · пять приёмов"]
+  Cat -->|приказ через поле| Press
+  Regent --> Siege["director/regent_special.gd · коридор, огонь, мины, щит"]
+  Siege --> Fire["regent_fire.gdshader · огонь"]
+  Cat --> Pattern["director/pattern.gd · разметка и попадания"]
+  Siege --> Pattern
+  Pattern -->|урон| Field
   Field -->|победа над БМ-09| Escape["director/escape.gd · эвакуация"]
   Escape -->|перенос той же кабины| Rig
   Escape --> Arena
