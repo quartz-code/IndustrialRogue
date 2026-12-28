@@ -129,11 +129,33 @@ func interception() -> void:
 	boss.change(1,false)
 	car.velocity = Vector3.ZERO
 
+func press_interlock(art: Boss.Art) -> void:
+	var press := preload("res://director/press.gd").new()
+	root.add_child(press)
+	press.build(art)
+	for i in 12:
+		press.advance(.6,Vector3.RIGHT*i*5.,true)
+	check(not press.ring.visible,"moving car avoids lock")
+	var stop := Vector3.RIGHT*20.
+	for i in 180: press.advance(DT,stop,false)
+	check(press.remaining==0.,"relay call suppresses new press orders")
+	for i in 149: press.advance(DT,stop,true)
+	var before := press.remaining
+	check(press.ring.visible and before>1.7 and press.anchor==stop,"full warning before damage")
+	press.advance(0.,Vector3.ZERO,true)
+	check(press.remaining==before and press.anchor==stop,"frozen press does not chase")
+	check(not press.advance(2.,Vector3.ZERO,true) and not press.ring.visible,"dodge outside the fixed disc")
+	press.advance(1.,stop,true)
+	press.advance(2.6,stop,true)
+	check(press.advance(2.,stop,true) and not press.advance(.2,stop,true),"one impact even on long frames")
+	press.free()
+
 func exercise() -> void:
 	var art := Boss.Art.new()
 	var yard := Boss.Court.new()
 	root.add_child(yard)
 	yard.build(art)
+	press_interlock(art)
 	root.add_child(boss)
 	boss.deploy(art)
 	root.add_child(car)

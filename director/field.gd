@@ -5,6 +5,7 @@ const Rules = preload("res://director/encounter.gd")
 const Guard = preload("res://director/yard_thistle.gd")
 const Court = preload("res://models/director_yard.gd")
 const ENTRY := Vector3(49,0,-14)
+var press := preload("res://director/press.gd").new()
 var director: Machine
 var escort: Guard
 var rules := Rules.new()
@@ -28,6 +29,8 @@ func _guard(at: Vector3, level_rank: int) -> Guard:
 	return bot
 
 func supplies(_has_plan: bool, _outings: int) -> void:
+	add_child(press)
+	press.build(art)
 	_guard(Vector3(0,0,20),1)
 	max_hp = 180
 	hp = max_hp
@@ -47,6 +50,7 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 				return
 		elif bot == director:
 			completed = true
+			press.hide()
 			_retire()
 			evacuating.emit()
 	super.strike(bot,origin,amount)
@@ -86,6 +90,9 @@ func waves(dt: float, point: Node3D, _intensity:=1., _scale:=1., _players:=1) ->
 	cooled = Vector2(absf(pos.x)-Court.RING,pos.z).length()<=Court.PAD_RADIUS
 	if cooled: systems._thermal_step(-dt*38.)
 	if not introduced: return false
+	# Resolve after the driver's movement and before any weapons this tick.
+	if press.advance(dt,pos,not director.calling):
+		damage(press.DAMAGE,press.ring.position)
 	var clear := pos.distance_to(ENTRY)>13. and director.position.distance_to(ENTRY)>16.
 	rules.step(dt,100.*director.hp/Machine.HULL,2 if escort else 1,bots.size(),clear,relay_strikes,false,not director.airborne)
 	relay_strikes = 0

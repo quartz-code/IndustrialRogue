@@ -49,6 +49,11 @@ func create_field() -> Run:
 	world.add_child(court)
 	court.build(art)
 	battle = Field.new()
+	battle.press.locked.connect(func(_point: Vector3): sound.cue("wave",-7.,"SFX"))
+	battle.press.dropped.connect(func(point: Vector3):
+		exhaust._shockwave(point,battle.press.RADIUS,exhaust.FUCHSIA)
+		exhaust.quake.emit(point,.28)
+		sound.at("crash",point,-4.))
 	battle.reveal.connect(_reveal)
 	battle.evacuating.connect(_evacuate_pilot)
 	return battle
@@ -133,6 +138,7 @@ func _physics_process(dt: float) -> void:
 		exhaust.update_machine(dt,battle.director)
 		titles.display(battle.seconds,float(battle.director.hp)/Field.Machine.HULL,
 			battle.director.stage,battle.instruction())
+		titles.press_time = battle.press.remaining
 
 func _unhandled_input(event: InputEvent) -> void:
 	if ended: return

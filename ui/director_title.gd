@@ -9,6 +9,7 @@ var clock := -3.0
 var ratio := 1.0
 var phase := 1
 var notice := ""
+var press_time := 0.
 var entered := 0.
 const HEADLINES := ["ПЛАНОВАЯ ПРОВЕРКА","СВЕРХУРОЧНАЯ СМЕНА","ТЫГЫДЫК"]
 const TACTICS := ["Двойной залп и таран","Уходите из зоны прыжка","Бейте после трёх рывков"]
@@ -36,6 +37,11 @@ func _paint() -> void:
 	else:
 		_phase_card(g)
 		_bar(g)
+		if press_time>0.:
+			canvas.draw_set_transform(Vector2(canvas.size.x*.5,canvas.size.y*.23),0.,Vector2.ONE)
+			g.polygon([-210,-20,210,-20,193,20,-193,20],g.INK,3)
+			g.stripes(-189,-11,3,22,PINK)
+			g.text(-144,7,"ПРЕСС   /   СМЕНИТЕ ПОЗИЦИЮ   %.1f" % press_time,17,g.MILK,325,g.CENTER,g.heavy)
 
 func _phase_card(g: Ink) -> void:
 	var age := clock-entered
