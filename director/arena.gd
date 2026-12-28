@@ -41,7 +41,12 @@ func create_field() -> Run:
 	battle.reveal.connect(_reveal)
 	return battle
 
+func _impact(point: Vector3) -> void:
+	fx.blast(point)
+	sound.at("detonate",point,-9.)
+
 func _reveal() -> void:
+	battle.director.fired.connect(_impact)
 	intro = 0.
 	hud.fade = 0.
 	if hud.gauges: hud.gauges.hit_time = 0.

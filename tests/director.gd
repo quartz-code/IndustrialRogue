@@ -60,7 +60,9 @@ func exercise() -> void:
 	check(game.intro<0. and game.camera.current and game.hud.visible,"driver in control")
 	check(f.hp>0 and boss.hp==boss.HULL,"no damage during reveal")
 	game.music.seek(game.music.stream.get_length()-.09)
-	await mix_for(420)
+	var deadline := Time.get_ticks_msec()+4000
+	while game.music.stream is AudioStreamMP3 and Time.get_ticks_msec()<deadline:
+		await process_frame
 	check(game.music.playing and game.music.stream==preload("res://assets/audio/pursuit.ogg") and game.music.stream.loop,"intro switches to looping pursuit")
 	game.actor.position = Vector3(0,0,4)
 	game.run.guns.look = Vector2(0,.15)
@@ -69,6 +71,17 @@ func exercise() -> void:
 		game._physics_process(DT)
 	check(boss.hp<boss.HULL,"PT-7 hits moving rig")
 	await capture("03-truck")
+	var before_volley := f.hp
+	game.view.outside = true
+	game.view.center(f.guns)
+	for i in 106: game._physics_process(DT)
+	check(boss.shooting and boss.quartz.visible and boss.phase==boss.Phase.WINDUP and f.hp==before_volley,"telegraph before any volley damage")
+	await capture("07-charge")
+	for i in 22: game._physics_process(DT)
+	check(boss.shooting and boss.phase==boss.Phase.STRIKE and f.hp==before_volley-boss.VOLLEY_DAMAGE,"one paired E-40 hit")
+	await capture("08-quartz")
+	game.view.outside = false
+	f.guns.look = Vector2(0.,.15)
 	f.strike(boss,boss.position, boss.hp-650)
 	for i in 64: game._physics_process(DT)
 	check(boss.stage==2,"second phase")

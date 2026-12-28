@@ -2,7 +2,16 @@ extends "res://models/bots.gd"
 
 const Rig = preload("res://models/burmalda_rig.gd")
 const Court = preload("res://models/director_yard.gd")
+const Quartz = preload("res://models/quartz.gd")
 const HULL := 1080
+const VOLLEY_DAMAGE := 18
+const BEAM_TIME := .24
+signal fired(point: Vector3)
+var quartz := Quartz.new()
+var volley_due := true
+var shooting := false
+var lock := Vector3.ZERO
+var charge_time := 0.
 const RELAY := AABB(Vector3(-1.35, 2.45, -9.25), Vector3(2.7, 2.1, 1.1))
 const BODY := AABB(Vector3(-5.9, .35, -8.05), Vector3(11.8, 8.6, 15.3))
 const GEAR := [0., 26., 0., 42.]
@@ -36,6 +45,8 @@ func deploy(art: Art) -> void:
 	footprint = 7.
 	add_child(rig)
 	rig.build(art)
+	add_child(quartz)
+	quartz.build()
 	relay = art.box(self, RELAY.get_center(), RELAY.size, Color.WHITE)
 	relay.material_override = _glow(Color("ff3181"))
 	relay.hide()
@@ -73,6 +84,7 @@ func push_away(_from: Vector3) -> void:
 		hint = "Атака сорвана"
 
 func tuning() -> Dictionary:
+	if shooting: return {damage = VOLLEY_DAMAGE}
 	return {damage = [0, 20, 24, 14][stage]}
 
 func damage_multiplier() -> float:
@@ -85,6 +97,8 @@ func _rest(seconds: float) -> void:
 	remaining = seconds
 	lane.hide()
 	landing.hide()
+	shooting = false
+	quartz.hide()
 	position.y = 0.
 	hint = ""
 
@@ -98,6 +112,8 @@ func change(next: int, signal_open: bool) -> void:
 			hint = ""
 		else:
 			_rest(1.1)
+		# Phase III always opens with an uninterrupted three-dash sequence.
+		if stage != next: volley_due = next == 2
 		stage = next
 		calling = signal_open
 		relay.visible = calling
@@ -150,6 +166,57 @@ func _detour(dir: Vector3, target: Vector3) -> Vector3:
 			best = score
 			result = candidate
 	return result
+
+# Alternate ranged fire and movement. A missed opportunity never stalls the boss.
+func _lock_volley(target: Vector3) -> bool:
+	if not volley_due or combo > 0: return false
+	var aim := target-position
+	aim.y = 0.
+	if aim.length() < 29. or aim.length() > 80.: return false
+	if not Court.clear_path(position,target): return false
+	var right := aim.normalized().cross(Vector3.UP)
+	for side: float in [-1.,1.]:
+		if not Court.clear_path(position+right*6.12*side,target): return false
+	rotation.y = atan2(-aim.x,-aim.z)
+	lock = position + aim + Vector3.UP*.18
+	volley_due = false
+	overheated = false
+	shooting = true
+	phase = Phase.WINDUP
+	charge_time = [0.,1.65,1.45,1.25][stage]
+	remaining = charge_time
+	hint = "Е-40  •  Уйдите из прицела"
+	quartz.display(rig,lock,0.,false)
+	winding.emit(lock,false)
+	return true
+
+func _volley(target: Vector3) -> bool:
+	var release := phase == Phase.WINDUP and remaining <= 0.
+	if release:
+		phase = Phase.STRIKE
+		remaining = BEAM_TIME
+		hint = "Е-40  •  Двойной залп"
+	elif remaining <= 0.:
+		_rest(1.35)
+		overheated = true
+		hint = "Перегрев  •  Огонь по корпусу"
+		return false
+	var burst := phase == Phase.STRIKE
+	var charge := 1. if burst else 1.-remaining/charge_time
+	var kick := .58*sin(PI*remaining/BEAM_TIME) if burst else 0.
+	rig.aim_guns(lock,smoothstep(0.,.22,charge),kick)
+	quartz.display(rig,lock,charge,burst)
+	if not burst:
+		hint = "Е-40  •  Уйдите из прицела    %.1f с" % remaining
+	# Both beams share one impact. Only the leading edge can deal damage.
+	if not release: return false
+	fired.emit(lock)
+	var offset := target-lock
+	offset.y = 0.
+	if offset.length() > Quartz.RADIUS: return false
+	if not Court.clear_path(position,target) or not Court.clear_path(lock,target): return false
+	hit_point = target + target.direction_to(position)*1.6 + Vector3.UP
+	return true
 
 func _prepare(target: Vector3, velocity: Vector3) -> void:
 	overheated = false
@@ -218,14 +285,15 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 	if flash > 0.:
 		flash = maxf(0.,flash-dt)
 		if flash == 0.: rig.get_node("Chassis").material_overlay = null
-	rig.pose(stage,1. if phase==Phase.STRIKE else 0.,clock)
-	if phase != Phase.STRIKE:
+	rig.pose(stage,1. if phase==Phase.STRIKE and not shooting else 0.,clock)
+	if phase != Phase.STRIKE or shooting:
 		_separate_driver(car)
 		if calling: return false
 	remaining -= dt
+	if shooting: return _volley(target)
 	if phase == Phase.RECOVER:
 		if remaining <= 0.:
-			_prepare(target,velocity)
+			if not _lock_volley(target): _prepare(target,velocity)
 			_separate_driver(car)
 		return false
 	if phase == Phase.WINDUP:
@@ -259,6 +327,7 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 		if stage == 3 and combo < 3: _rest(.2)
 		else:
 			combo = 0
+			volley_due = true
 			_rest(2.6 if stage==3 else 1.95)
 			overheated = true
 			hint = "Перегрев  •  Огонь по корпусу"

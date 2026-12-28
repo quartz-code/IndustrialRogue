@@ -9,6 +9,16 @@ const COVER := Vector3(12, 4.8, 10)
 const ASPHALT := Color("555866")
 const COOL := Color("4cd7d0")
 
+# Targeting uses the cover footprint even if a high-mounted gun could see the roof.
+static func clear_path(a: Vector3, b: Vector3) -> bool:
+	a.y = 0.
+	b.y = 0.
+	for x: float in [-25.,25.]:
+		for z: float in [-25.,25.]:
+			var box := AABB(Vector3(x,0,z)-COVER*.5,COVER)
+			if box.intersects_segment(a,b) != null: return false
+	return true
+
 func build(art: Art) -> void:
 	var horizon := art.model(self, "quarry")
 	horizon.scale = Vector3(1.54, 1, 1.54)

@@ -12,6 +12,10 @@ const PALE := Color("f4e7c5")
 const PINK := Color("ff2382")
 const Hardware = preload("res://models/bm09.glb")
 
+# Bore centre and tip in the local coordinates used by tools/blender/director.py.
+const BORE := Vector3(0,.628,0)
+const MUZZLE := Vector3(0,.628,-1.589)
+const GUN_SCALE := 3.7
 var _art: Art
 var _hull: MeshInstance3D
 var _kitten := preload("res://models/burmalda_pilot.gd").new()
@@ -237,7 +241,7 @@ func _pilot() -> void:
 	emitters.assign([gun,second])
 	for i in 2:
 		emitters[i].position = Vector3(6.12 if i else -6.12,4.03,-4.7)
-		emitters[i].scale = Vector3.ONE*3.7
+		emitters[i].scale = Vector3.ONE*GUN_SCALE
 	# The convex shield frames a magnified view of the pilot.
 	var dome := MeshInstance3D.new()
 	dome.name = "Canopy"
@@ -266,6 +270,18 @@ void fragment() {
 	serial.rotation.y = PI
 	serial.outline_size = 0
 
+func muzzle(index: int) -> Vector3:
+	return emitters[index].to_global(MUZZLE)
+
+# Called once after pose. Turn both cradles about their bore, not the mesh base.
+func aim_guns(point: Vector3, weight: float, recoil: float) -> void:
+	var local := _hull.to_local(point)
+	for gun in emitters:
+		var pivot := gun.transform * BORE
+		var aim := Basis.looking_at(local-pivot)
+		gun.basis = gun.basis.orthonormalized().slerp(aim,weight).scaled(Vector3.ONE*GUN_SCALE)
+		gun.position = pivot - gun.basis * BORE + gun.basis.z.normalized() * recoil
+
 func _span(link: Node3D, a: Vector3, b: Vector3) -> void:
 	var axis := b-a
 	link.position = a
@@ -286,9 +302,9 @@ func pose(stage: int, gait: float, time: float) -> void:
 	_kitten.pose(time,stage,gait)
 	for i in 2:
 		var gun := emitters[i]
-		gun.rotation.x = -.11 - .08*t + sin(time*2.+i)*.024
-		gun.rotation.y = (1. if i else -1.)*(.065+t*.1)
-		gun.position.y = 4.03+.36*t
+		var side := 1. if i else -1.
+		gun.position = Vector3(6.12*side,4.03+.36*t,-4.7)
+		gun.rotation = Vector3(-.11-.08*t+sin(time*2.+i)*.024,side*(.065+t*.1),0.)
 	_blade.position = Vector3(0,-5.27+t*2.55,-7.64+t*2.57)
 	_blade.scale = Vector3(1.-t*.35,1.-t*.82,1.)
 	_blade.rotation.x = .37+.65*t

@@ -32,6 +32,50 @@ func resolve() -> int:
 		if boss.phase == Boss.Phase.RECOVER: break
 	return hits
 
+func lock_guns(at: Vector3, driver: Vector3) -> void:
+	boss._rest(0.)
+	boss.volley_due = true
+	boss.position = at
+	car.position = driver
+	step()
+	check(boss.shooting and boss.quartz.visible and boss.phase==Boss.Phase.WINDUP,"paired shot is announced")
+
+func volleys() -> void:
+	var start := Vector3(0,0,-28)
+	var target := Vector3(0,0,9)
+	lock_guns(start,target)
+	var mark := boss.lock
+	check(not step(1.) and not boss.overheated,"no early impact")
+	for i in 2:
+		var gun := boss.rig.emitters[i]
+		var muzzle := boss.rig.muzzle(i)
+		check((-gun.global_basis.z.normalized()).dot(muzzle.direction_to(mark))>.9999,"barrel faces locked point")
+		check(boss.quartz.flares[i].global_position.is_equal_approx(muzzle),"beam starts at muzzle")
+	car.position.x += Boss.Quartz.RADIUS+.1
+	check(resolve()==0 and boss.lock==mark,"driver can evade both guns after lock")
+	check(boss.overheated and not boss.quartz.visible and not boss.shooting,"clean recovery")
+	step(1.5)
+	check(boss.lane.visible and not boss.shooting,"alternate with ram")
+	lock_guns(start,target)
+	check(step(2.) and boss.tuning().damage==Boss.VOLLEY_DAMAGE,"large step resolves just one paired shot")
+	check(resolve()==0,"no continuous damage in flash")
+	lock_guns(start,target)
+	boss.push_away(target)
+	check(not boss.shooting and not boss.quartz.visible and not step(.5),"pulse cancels the telegraph")
+	lock_guns(start,target)
+	boss.change(2,true)
+	check(not boss.shooting and not step(2.) and not boss.quartz.visible,"call interrupts volley")
+	boss.change(2,false)
+	lock_guns(Vector3.ZERO,Vector3(18,0,33))
+	car.position = Vector3(23,0,33)
+	check(resolve()==0,"turn behind cover inside blast radius")
+	for x: float in [-25.,25.]:
+		for z: float in [-45.,45.]:
+			boss.position = Vector3(x,0,0)
+			boss.volley_due = true
+			check(not boss._lock_volley(Vector3(x,0,z)),"no lock across a bunker")
+	boss.change(1,false)
+
 func exercise() -> void:
 	var art := Boss.Art.new()
 	var yard := Boss.Court.new()
@@ -42,6 +86,7 @@ func exercise() -> void:
 	root.add_child(car)
 	art.collider(car,Vector3(2.64,1.6,4.04)).position.y = .8
 	await physics_frame
+	volleys()
 	var north := Vector3(0,0,-28)
 	var target := Vector3(0,0,4)
 	wind(1,north,target)

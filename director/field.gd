@@ -102,5 +102,5 @@ func instruction() -> String:
 	if rules.call_state == Rules.Call.WARNING:
 		return "РЕЛЕ   %d/2    •    Вызов через %.1f с" % [rules.relay_hits,rules.remaining]
 	if escort: return "Чертополох %d   •   %.0f с   /   %s"%[rules.call_rank,rules.remaining,director.hint]
-	if cooled: return "Охлаждение двигателя"
+	if cooled and director.hint.is_empty(): return "Охлаждение двигателя"
 	return director.hint

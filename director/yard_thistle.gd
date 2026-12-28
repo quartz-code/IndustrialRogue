@@ -14,11 +14,7 @@ func deploy(art: Art, level: int, players: int) -> void:
 			covers.append(AABB(Vector3(x, 0, z) - Ground.COVER * .5, Ground.COVER))
 
 func _clear_lane(direction: Vector3, d: float) -> bool:
-	var end := position + direction*d
-	for box in covers:
-		if box.intersects_segment(position, end) != null:
-			return false
-	return true
+	return Ground.clear_path(position,position+direction*d)
 
 func _update_lanes() -> void:
 	super._update_lanes()
