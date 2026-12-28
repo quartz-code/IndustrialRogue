@@ -40,7 +40,7 @@ func line(i: int) -> Vector3:
 	return -(chassis.basis*guns[i].basis.z).normalized()
 
 func muzzle(i: int) -> Vector3:
-	return pivot(i) + line(i)*absf(TIP.z) + Vector3.UP*TIP.y
+	return pivot(i)+chassis.basis*guns[i].basis*TIP
 
 func focus(distance: float) -> void:
 	for i in guns.size():

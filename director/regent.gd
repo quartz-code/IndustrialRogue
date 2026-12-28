@@ -2,6 +2,8 @@ extends "res://director/yard_thistle.gd"
 ## Twin converging shots followed by a plough charge. Only the proving
 ## ground instantiates this boss. Shared steering handles cover and contact.
 const Rig = preload("res://models/regent.gd")
+const Special = preload("res://director/regent_special.gd")
+var special := Special.new()
 const RANGE := 38.
 const HALF_WIDTH := 1.48
 const SHAPES := [
@@ -35,6 +37,9 @@ func deploy(art: Art, level: int, players: int) -> void:
 	tractor = rig
 	add_child(rig)
 	rig.build(art)
+	add_child(special)
+	special.build(art)
+	special.mount(rig)
 	for part: MeshInstance3D in rig.find_children("*","MeshInstance3D",true,false):
 		if not rig.cores.has(part): plating.append(part)
 	for i in 2:
@@ -67,6 +72,26 @@ func contact_radius(origin: Vector3) -> float:
 func enraged() -> bool:
 	return hp*2 <= hull
 
+func advance(dt: float, target: Vector3, velocity: Vector3, pressure: float,
+		car: Node3D = null, bodies: Array = []) -> bool:
+	var contact := super.advance(dt,target,velocity,pressure,car,bodies)
+	special.step(dt,self,rig,target,phase==Phase.WINDUP,phase==Phase.STRIKE,remaining,tuning())
+	return contact
+
+func recover() -> void:
+	if not shooting and phase==Phase.STRIKE and stun<=0. and special.move==Special.Move.BASIC:
+		special.lay_mines(self)
+	special.reset_attack()
+	for gun in rig.guns: gun.rotation.x = 0.
+	super.recover()
+
+func deflect(point: Vector3, amount: int) -> int:
+	# Bypass the deployed plates from the flank or by hitting the exposed crown.
+	var local := to_local(point)
+	if special.shield>.75 and local.z>2.8 and local.y<=3.15:
+		return maxi(1,roundi(amount*.35))
+	return amount
+
 func _choose_attack(distance: float) -> void:
 	aim_range = distance
 	cannon.wind = 1.03 if enraged() else 1.48
@@ -74,7 +99,23 @@ func _choose_attack(distance: float) -> void:
 	ram.wind = .91 if enraged() else 1.23
 	ram.speed = 31. if enraged() else 25.
 	ram.range = ram.speed
-	shooting = (not plough_next and distance>8.) or distance>ram.range
+	shooting = (not plough_next and (distance>8. or special.runs>0)) or distance>ram.range
+	special.plan(shooting)
+	cannon.duration = .24
+	ram.duration = 1.
+	ram.damage = 24+5*rank
+	match special.move:
+		Special.Move.CORRIDOR:
+			cannon.duration = 1.85
+			cannon.wind = 1.45
+		Special.Move.FORT:
+			cannon.duration = 1.75
+			cannon.wind = 1.62
+		Special.Move.MARCH:
+			ram.wind = 1.43
+			ram.duration = 1.18
+			ram.speed = 37.
+			ram.damage = 32+4*rank
 
 # A called guard only has 18 s. Drive out of the side gate briskly,
 # brake before acquisition, then keep the usual telegraph and pursuit.
@@ -86,8 +127,9 @@ func _chase(dt: float, aim: Vector3, v: Vector3, pressure: float, d: float) -> V
 
 func _update_lanes() -> void:
 	arriving = false
+	special.lock(self,shooting,aim_range)
 	plough_next = shooting
-	if not shooting: return
+	if not shooting or special.move!=Special.Move.BASIC: return
 	rig.focus(aim_range)
 	for i in 2:
 		var start := rig.muzzle(i)
@@ -110,7 +152,7 @@ func _update_lanes() -> void:
 # Damage resolves once, even at the crossing. Test the actual muzzle lines
 # and their clipped endpoints, including a driver who moved behind a wall.
 func _salvo(offset: Vector3) -> bool:
-	if not Ground.clear_path(position,position+offset): return false
+	if special.move!=Special.Move.BASIC or not Ground.clear_path(position,position+offset): return false
 	for i in 2:
 		var muzzle := rig.muzzle(i)
 		var rel := basis.inverse()*offset-muzzle
@@ -138,9 +180,10 @@ func _animate(dt: float, _distance_to_car: float) -> void:
 		warning.position.z = 4.4 + charge*2.
 		warning.scale = Vector3(2.8,1.,1.4)
 		warning.material_override = _glow(ALERT)
-	for guide in sights: guide.visible = shooting and armed
+	var basic := special.move==Special.Move.BASIC
+	for guide in sights: guide.visible = basic and shooting and armed
 	for lane in lanes:
-		lane.visible = shooting and (armed or firing)
+		lane.visible = basic and shooting and (armed or firing)
 		if not lane.visible: continue
 		lane.scale.x = .18*recoil+.03 if firing else HALF_WIDTH*2.
 		lane.scale.y = lane.scale.x if firing else .045
@@ -151,6 +194,13 @@ func _animate(dt: float, _distance_to_car: float) -> void:
 
 func hint() -> String:
 	if stun>0.: return "Оглушён   /   Открывайте огонь"
+	if phase in [Phase.WINDUP,Phase.STRIKE]:
+		match special.move:
+			Special.Move.CORRIDOR: return "Огненный коридор  /  Выйдите за лучи"
+			Special.Move.MARCH: return "Королевский марш  /  Объезжайте огонь"
+			Special.Move.FORT: return "Оборона  /  Обходите щит сбоку"
+	if phase==Phase.RECOVER and not shooting and not special.hazards.is_empty():
+		return "Заграждение  /  Объезжайте отметки"
 	if phase==Phase.WINDUP:
 		return ("Перекрёстный залп" if shooting else "Таран отвалом")+"   /   %.1f с"%remaining
 	if phase==Phase.RECOVER: return "Перезарядка   /   Цельтесь выше отвала"

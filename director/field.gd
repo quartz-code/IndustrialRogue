@@ -31,6 +31,9 @@ func _guard(at: Vector3, level_rank: int, kind: Rules.Kind, copy := false) -> Gu
 		bot = Guard.new()
 	add_child(bot)
 	bot.deploy(art, level_rank, 1)
+	if bot is Regent:
+		bot.special.harm.connect(damage)
+		bot.special.impact.connect(special_impact.emit)
 	bot.position = at
 	bot.winding.connect(warning.emit)
 	bot.fired.connect(boss_fired.emit)
@@ -51,6 +54,7 @@ func supplies(_has_plan: bool, _outings: int) -> void:
 
 func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 	if bot.hp <= 0 or not bots.has(bot): return
+	if bot is Regent and amount>0: amount = bot.deflect(origin,amount)
 	if bot == director:
 		if director.hit_relay(origin): relay_strikes += 1
 		elif amount > 0:
@@ -143,6 +147,8 @@ func instruction() -> String:
 		var rank := "II" if rules.call_rank==2 else "I"
 		var summary := "%s %s   •   %d с"%[reinforcement(),rank,ceili(rules.remaining)]
 		if not director.hint.is_empty(): return summary+"   /   "+director.hint
+		if escort is Regent and escort.special.move!=Regent.Special.Move.BASIC:
+			return summary+"   /   "+escort.hint()
 		if escort.phase==escort.Phase.WINDUP:
 			return summary+"   /   "+("Залп помощника" if escort.shooting else "Таран помощника")
 		return summary+"   /   Корпус %d%%"%ceili(100.*escort.hp/escort.hull)
