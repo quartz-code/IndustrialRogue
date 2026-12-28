@@ -19,6 +19,7 @@ func _ready() -> void:
 	music.bus = "Music"
 	music.volume_db = -11.
 	music.stream = preload("res://assets/audio/director.mp3")
+	music.finished.connect(_pursuit)
 	board()
 	launch()
 	actor.position = Vector3(0,0,42)
@@ -26,6 +27,11 @@ func _ready() -> void:
 	run.guns.look.y = -.075 if view.outside else 0.
 	view.update(0.,actor,camera,run.guns)
 	hud.note("Полигон 09  •  Уничтожьте Чертополох   /   ЛКМ — огонь")
+
+func _pursuit() -> void:
+	if ended: return
+	music.stream = preload("res://assets/audio/pursuit.ogg")
+	music.play()
 
 func create_field() -> Run:
 	var court := Field.Court.new()
@@ -37,6 +43,8 @@ func create_field() -> Run:
 
 func _reveal() -> void:
 	intro = 0.
+	hud.fade = 0.
+	if hud.gauges: hud.gauges.hit_time = 0.
 	shot_camera = Camera3D.new()
 	world.add_child(shot_camera)
 	shot_camera.make_current()
@@ -54,8 +62,8 @@ func _frame_intro() -> void:
 	var pos := Vector3(15,1.3,25).lerp(Vector3(2.4,10.8,16.),move)
 	var focus := Vector3(0,6,0).lerp(Vector3(0,12.1,7.5),move)
 	if intro>=8.:
-		pos = Vector3(10,6,28)
-		focus = Vector3(-7.3,8.,1.)
+		pos = Vector3(12,6,32)
+		focus = Vector3(-8.,8.,1.)
 	shot_camera.global_position = boss.position + pos
 	shot_camera.look_at(boss.position+focus)
 	titles.visible = intro>=8.

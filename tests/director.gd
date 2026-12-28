@@ -22,6 +22,13 @@ func capture(label: String) -> void:
 	var filename := OS.get_cmdline_user_args()[0].path_join(label+".png")
 	check(root.get_texture().get_image().save_png(filename)==OK,filename)
 
+# Simulation ticks above run in bursts. Give the real audio driver time to mix
+# even with --fixed-fps or a slow frame loading the yard.
+func mix_for(ms: int) -> void:
+	var deadline := Time.get_ticks_msec()+ms
+	while Time.get_ticks_msec()<deadline:
+		await process_frame
+
 func exercise() -> void:
 	game = Lab.new()
 	root.add_child(game)
@@ -52,6 +59,9 @@ func exercise() -> void:
 	game._physics_process(DT)
 	check(game.intro<0. and game.camera.current and game.hud.visible,"driver in control")
 	check(f.hp>0 and boss.hp==boss.HULL,"no damage during reveal")
+	game.music.seek(game.music.stream.get_length()-.09)
+	await mix_for(420)
+	check(game.music.playing and game.music.stream==preload("res://assets/audio/pursuit.ogg") and game.music.stream.loop,"intro switches to looping pursuit")
 	game.actor.position = Vector3(0,0,4)
 	game.run.guns.look = Vector2(0,.15)
 	for i in 20:
@@ -93,7 +103,10 @@ func exercise() -> void:
 	game._physics_process(DT)
 	check(game.ended and f.completed and f.bots.is_empty(),"safe finish")
 	check(not FileAccess.file_exists(game.profile.path),"no profile settlement")
+	check(not game.music.playing,"victory stops pursuit")
+	await mix_for(100)
 	game.free()
+	await mix_for(300)
 	await process_frame
 	print("DIRECTOR checks=",checks," failed=",failures)
 	quit(int(failures>0))
