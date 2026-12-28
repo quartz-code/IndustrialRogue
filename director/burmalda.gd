@@ -6,6 +6,8 @@ const Quartz = preload("res://models/quartz.gd")
 const HULL := 1080
 const VOLLEY_DAMAGE := 18
 const BEAM_TIME := .24
+const FEINT_TIME := .46
+var feint := false
 signal fired(point: Vector3)
 var quartz := Quartz.new()
 var volley_due := true
@@ -102,6 +104,7 @@ func damage_multiplier() -> float:
 	return 1.
 
 func _rest(seconds: float) -> void:
+	feint = false
 	overheated = false
 	airborne = false
 	phase = Phase.RECOVER
@@ -236,7 +239,15 @@ func _prepare(target: Vector3, velocity: Vector3) -> void:
 	interrupted = false
 	start = position
 	var jump := stage == 2
-	var aim := target + (velocity.limit_length(15.)*.62 if jump and hot else Vector3.ZERO)
+	var aim := target
+	if jump and hot:
+		aim += velocity.limit_length(15.)*.62
+	elif not jump and start.distance_to(target)>NOSE+1.:
+		# Intercept lateral motion. Never shorten a ram when the driver reverses.
+		var lateral := start.direction_to(target).cross(Vector3.UP).normalized()
+		var lead: float = .69 if stage==1 else [.0,.78,.42][combo]
+		var offset := lateral*clampf(velocity.dot(lateral),-15.,15.)*lead
+		if Court.clear_path(target,target+offset): aim += offset
 	aim.y = 0.
 	var dir := start.direction_to(aim)
 	if dir.is_zero_approx(): dir = -basis.z
@@ -301,6 +312,7 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 	var hit := _simulate(dt,target,velocity,car)
 	var moving := phase==Phase.STRIKE and not shooting
 	var load_up := 1.-remaining/charge_time if phase==Phase.WINDUP else 0.
+	if feint: load_up = .78*sin(PI*clampf(remaining/FEINT_TIME,0.,1.))
 	var flight := clampf(1.-remaining/duration,0.,1.) if airborne else -1.
 	rig.pose(stage,1. if moving else 0.,clock,load_up,flight,overheated)
 	if lane.visible: lane.material_override.set_shader_parameter("charge",load_up)
@@ -333,7 +345,15 @@ func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bo
 	if shooting: return _volley(target)
 	if phase == Phase.RECOVER:
 		if remaining <= 0.:
-			if not _lock_volley(target): _prepare(target,velocity)
+			if stage==3 and combo==1 and not feint:
+				# The shoulders load and release once BEFORE the real lane locks.
+				feint = true
+				remaining = FEINT_TIME
+				hint = "Ложный замах  •  Дождитесь стрелок"
+				winding.emit(position,false)
+			else:
+				feint = false
+				if not _lock_volley(target): _prepare(target,velocity)
 			_separate_driver(car)
 		return false
 	if phase == Phase.WINDUP:

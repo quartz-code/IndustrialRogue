@@ -106,6 +106,29 @@ func choreography() -> void:
 	check(boss.damage_multiplier()==1.,"interrupted sprint loses armour")
 	boss.change(1,false)
 
+func interception() -> void:
+	boss.change(1,false)
+	boss.position = Vector3(0,0,-18)
+	car.position = Vector3(0,0,9)
+	boss._prepare(car.position,Vector3.RIGHT*14.)
+	var locked := boss.goal
+	check(locked.x>6. and Boss.fits(locked),"cut across a predictable drive")
+	car.position.x = -6.
+	step(.4)
+	check(boss.goal==locked,"no tracking after lane lock")
+	boss.change(3,false)
+	boss.combo = 1
+	step(1.11)
+	check(boss.feint and not boss.lane.visible and boss.phase==Boss.Phase.RECOVER,"second dash starts with a harmless feint")
+	car.position.x = 2.
+	car.velocity = Vector3.LEFT*13.
+	check(not step(Boss.FEINT_TIME+.01) and boss.lane.visible and boss.goal.x<0.,"commit to a fresh intercept only after feint")
+	locked = boss.goal
+	car.velocity = Vector3.RIGHT*13.
+	check(not step(.6) and boss.goal==locked,"full second warning survives direction change")
+	boss.change(1,false)
+	car.velocity = Vector3.ZERO
+
 func exercise() -> void:
 	var art := Boss.Art.new()
 	var yard := Boss.Court.new()
@@ -116,6 +139,7 @@ func exercise() -> void:
 	root.add_child(car)
 	art.collider(car,Vector3(2.64,1.6,4.04)).position.y = .8
 	await physics_frame
+	interception()
 	volleys()
 	choreography()
 	var north := Vector3(0,0,-28)
