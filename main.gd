@@ -175,7 +175,6 @@ func return_hand() -> void:
 
 func switch_car(id:int) -> bool:
 	if not can_switch() or not profile.select_car(id): return false
-	if mode==Mode.FLEET: hud.menu("")
 	return_hand()
 	for old in [car,lift]:
 		world.remove_child(old)
@@ -227,10 +226,13 @@ func toggle_hood() -> void:
 		refresh())
 
 func resume(next: Mode) -> void:
+	if mode==Mode.FLEET:
+		hud.menu("")
+	if next==Mode.SHOP: hud.workshop.expanded=false
 	mode = next
 	hud.panel.hide()
 	hud.workshop.visible = mode==Mode.SHOP
-	hud.status.visible = mode==Mode.DRIVE
+	hud.status.hide()
 	hud.hint.visible = mode==Mode.DRIVE
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -272,6 +274,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mode==Mode.SEATED:
 				if key in [KEY_ESCAPE,KEY_E]: cooperative.seat()
 				return
+		if mode==Mode.SHOP and (key==KEY_F or (key==KEY_ESCAPE and hud.workshop.expanded)):
+			hud.workshop.toggle_comparison()
+			return
 		if mode==Mode.SHOP and key in [KEY_Q,KEY_ESCAPE]:
 			if hood_busy and key==KEY_ESCAPE:
 				hood_motion.kill()
@@ -285,7 +290,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				put_back()
 				return
 		if mode==Mode.FLEET: return
-		if mode==Mode.STORE and key==KEY_G:
+		if mode in [Mode.SHOP,Mode.STORE] and key==KEY_G:
 			open_fleet()
 			return
 		if mode==Mode.STORE and key==KEY_TAB:
@@ -352,15 +357,16 @@ func axis(plus: Key, minus: Key) -> float:
 
 func focus() -> void:
 	var ui:=hud.workshop
-	if assembly.busy() or hood_busy or lift.busy():
+	ui.busy=assembly.busy() or hood_busy or lift.busy()
+	if ui.busy:
 		if last_focus!=-3:
 			if profile.mounts.has(last_focus) and profile.can_fit(last_focus,held):
 				objects[last_focus].hide()
 			ui.clear_detail()
 			if lift.busy():
-				ui.prompt("07","Подъём шасси" if lift.raised else "Опускание шасси")
+				ui.prompt("","Подъём машины" if lift.raised else "Опускание машины")
 			else:
-				ui.prompt("Esc","Отменить действие")
+				ui.prompt("Esc","Отмена")
 		last_focus=-3
 		target=-1
 		return
@@ -372,16 +378,20 @@ func focus() -> void:
 	last_focus=target
 	ui.clear_detail()
 	var key:="E"
-	var msg:="Сборка   /   Кабина сбоку   •   Esc пауза"
-	if held>=0:
-		key="Q"
-		msg="Вернуть деталь   /   Найдите крепление"
-		if Parts.spec(profile.catalog(held)).kind in ["motor","cell","cooler"] and not profile.hood_open:
-			msg="Вернуть   /   E у капота — открыть"
+	var msg:=""
+	if target<0:
+		key=""
+		if held>=0: msg=ui.placement
+		elif not ui.reason.is_empty(): msg=ui.reason
+		elif ui.guide and profile.outings==0:
+			key="WASD"
+			msg="Подойдите к двери сбоку"
 	if target==5:
-		msg="В кабину" if profile.missing().is_empty() else "Проверить готовность"
+		ui.guide=false
+		msg="Сесть за руль" if profile.missing().is_empty() else "Проверить машину"
 	elif target==6:
-		msg="Терминал снабжения" if held<0 else "К терминалу   /   Вернуть на склад"
+		key="E"
+		msg="Магазин деталей" if held<0 else "Вернуть деталь и открыть магазин"
 	elif target==7:
 		key="E"
 		msg="Закрыть капот" if profile.hood_open else "Открыть капот"
@@ -390,32 +400,31 @@ func focus() -> void:
 		var old:=profile.at(target)
 		if held>=0 and not profile.compatible(target,held):
 			ui.accent=ui.CORAL
-			msg=site.title+"   /   Несовместимо   •   Вернуть"
+			key=""
+			msg="Не подходит"
 		elif held>=0 and old>=0:
 			ui.accent=Service.ORANGE
-			msg=site.title+"   /   Занято   •   Вернуть"
+			key=""
+			msg="Крепление занято"
 		elif held>=0 or old>=0:
 			ui.describe(profile,held if held>=0 else old,target,held<0)
 			ui.marker=held>=0
 			key="E"
-			msg="Снять   /   "+site.title if held<0 else "Установить     •     Q  Вернуть"
-			if site.side=="roof": msg+="   •   Shift  Обзор крыши"
+			msg=("Снять" if held<0 else "Установить")+"  ·  "+Parts.spec(ui.serial).title
 		else:
-			key="—"
-			msg=site.title+"   /   Пусто"
+			key=""
+			msg=site.title+"  ·  пусто"
 	elif target>=0:
 		var id:=target if target<3 else target-16
 		if held>=0:
-			msg="Вернуть на свой стеллаж"
-		elif not profile.owns(id):
-			key="КР."
-			msg="%s   /   Терминал   •   %d кр."%[Parts.title(id),Parts.PRICE[Parts.spec(id).buy]]
+			key=""
+			msg=ui.placement
 		elif not objects.has(target):
-			key="—"
-			msg=Parts.title(id)+"   /   На машине"
+			var product:=Parts.shelf_product(id)
+			msg="В магазин  ·  "+Parts.NAMES[product]
 		else:
 			ui.describe(profile,objects[target].get_meta("serial"),-1,false)
-			msg="Взять со стеллажа"
+			msg="Взять  ·  "+Parts.spec(id).title
 	ui.prompt(key,msg)
 
 func put_back() -> void:
@@ -426,6 +435,7 @@ func interact(index:int) -> void:
 	if mode!=Mode.SHOP or assembly.busy() or hood_busy or index<0: return
 	if lift.busy() and index!=5: return
 	hud.dismiss_result()
+	hud.workshop.guide=false
 	if index==7:
 		toggle_hood()
 	elif index==6:
@@ -448,6 +458,12 @@ func interact(index:int) -> void:
 		elif objects.has(index):
 			var id:int=objects[index].get_meta("serial")
 			if profile.owns(id) and profile.owner_of(id)<0: assembly.begin(self,index,id,true)
+		else:
+			var code:=index if index<3 else index-16
+			if code<0 or code>=Parts.INSTANCES.size(): return
+			var product:=Parts.shelf_product(code)
+			page=Parts.shop_page(product)
+			terminal(Parts.NAMES[product])
 
 const Run = preload("res://run.gd")
 var run: Run
@@ -506,8 +522,7 @@ func board() -> void:
 	resume(Mode.DRIVE)
 	view.center(gate_view)
 	view.update(0.,actor,camera,gate_view)
-	hud.status.text = "Z  /  07     •     %.1f м/с     •     корпус %d"%[driving_stats.cruise,driving_stats.hull]
-	hud.hint.text = "W S   ход   •   A D   руль   •   Пробел   ручник   •   V   вид"
+	hud.hint.text = "W   Вперёд     ·     A D   Руль     ·     V   Камера"
 
 func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 	var limit:float=driving_stats.cruise
@@ -657,10 +672,12 @@ func terminal(message := "") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if message.is_empty():
 		sound.cue("menu")
-	hud.store(profile,purchase,message,page,change_page)
+	hud.workshop.hide()
+	hud.store(message)
 
-func change_page() -> void:
-	page=(page+1)%Parts.PAGES
+func change_page(index:=-1) -> void:
+	if mode!=Mode.STORE or index>=Parts.SHOP.size(): return
+	page=(page+1)%Parts.SHOP.size() if index<0 else index
 	terminal()
 
 func purchase(id: int) -> void:
@@ -676,7 +693,12 @@ func purchase(id: int) -> void:
 	elif profile.buy(id):
 		refresh()
 		sound.cue("buy")
-		terminal("Куплено    /    "+Parts.NAMES[id])
+		var code:int=Parts.PRODUCTS[id]
+		var destination:="Весь автопарк"
+		if code>=0:
+			var station:=Parts.station(code)
+			destination="%02d  %s, %s"%[station+1,Parts.STATIONS[station],Parts.LOCATION[station]]
+		terminal("Куплено   ·   "+Parts.NAMES[id]+"    →    "+destination)
 	else:
 		terminal("Ошибка записи. Оплата отменена.")
 
@@ -696,12 +718,21 @@ func _notification(what: int) -> void:
 	tree.quit()
 
 func open_fleet() -> void:
-	if mode!=Mode.STORE or not can_switch(): return
+	if mode not in [Mode.SHOP,Mode.STORE] or not can_switch(): return
+	var direct:=mode==Mode.SHOP
+	if direct:
+		if held>=0:
+			hud.note("Сначала верните деталь на стеллаж клавишей Q")
+			return
+		hud.dismiss_result()
+		hud.workshop.hide()
+		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+		sound.cue("menu")
 	mode=Mode.FLEET
 	hud.menu("")
 	var view:=preload("res://ui/fleet.gd").new()
 	hud.place(view,-640,-360,1280,720)
-	view.open(self)
+	view.open(self,direct)
 
 func buttons() -> int:
 	var taps:=run.guns.taps

@@ -21,6 +21,18 @@ var product := false
 var quantity:=""
 var paired:=false
 var available := true
+var detailed:=false
+var product_id:=-1
+var free_count:=0
+var purchase_button:Button
+const BRIEF := [
+	"Снижает получаемый урон","Укрепляют все машины","Видит врагов дальше",
+	"Больше мощности","Лучше держат дорогу на песке","Быстрее заряжает способности",
+	"Защищает машину сзади","Отводит больше тепла","Ускоряет на полном газу",
+	"Притягивает добычу","Базовый двигатель","Комплект из четырёх колёс",
+	"Базовый аккумулятор","Охлаждает двигатель","Скорострельный пулемёт",
+	"Пушка с пробитием","Дробовик для ближнего боя","Ракеты с уроном по площади",
+	"Включает автоогонь"]
 
 func setup_card(run: Run, index:int) -> void:
 	key_id = index+1
@@ -40,12 +52,12 @@ func setup_card(run: Run, index:int) -> void:
 
 func setup_product(profile:RefCounted, id:int) -> void:
 	product = true
+	product_id=id
 	paired=id>=10
-	key_id = (id-2)%3+1
-	item_id = [9,10,11,7,1,9,3,7,7,2,7,1,9,7,18,19,20,21,22][id-2]
-	name_line = Parts.NAMES[id].to_upper()
+	key_id = Parts.SHOP[Parts.shop_page(id)].find(id)+1
+	item_id = [5,3,4,7,1,9,3,7,1,2,7,1,9,7,18,19,20,21,22][id-2]
+	name_line = Parts.NAMES[id]
 	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
-	tag = "МОДУЛЬ" if id==2 or id>=5 else "ПОСТОЯННО"
 	serial = "%d КР." % Parts.PRICE[id]
 	match id:
 		2:
@@ -69,9 +81,9 @@ func setup_product(profile:RefCounted, id:int) -> void:
 			body="%d л. с. при массе %d кг. Нагрев до %d °C/с."%[motor.power,motor.mass,motor.heat]
 			var config:Dictionary=profile.mounted.duplicate()
 			config.engine=3
-			left=String.num(profile.stats(config).speed,2)
+			left=String.num(profile.stats(config).speed,2).trim_suffix(".0").replace(".",",")
 			config.engine=4
-			right=String.num(profile.stats(config).speed,2)
+			right=String.num(profile.stats(config).speed,2).trim_suffix(".0").replace(".",",")
 			units="м/с при смене МК-I на МК-II"
 		6:
 			body="Четыре колеса. Быстрее входите в поворот на песке."
@@ -131,23 +143,21 @@ func setup_product(profile:RefCounted, id:int) -> void:
 			right="5 °C/с"
 			units="масса и отвод тепла"
 	if id>=16:
-		key_id=1+(id-16)%2
 		var part:=Parts.spec(Parts.PRODUCTS[id])
 		body=part.description+" • %d кг"%part.mass
 		if id==20:
-			tag="СУО"
 			left="2,5 ед/с"
 			right="1 °C/с"
 			units="энергия и нагрев в авторежиме"
 		else:
-			tag="АВТО" if part.auto else "РУЧНОЕ"
-			body+=". "+("Крыша и борта" if id in [16,18] else "Крыша")+". %.2f ед. • %.1f °C/выстрел"%[part.energy,part.thermal]
+			body+=". "+("Крыша и борта" if id in [16,18] else "Крыша")+". "+("%.2f ед. • %.1f °C/выстрел"%[part.energy,part.thermal]).replace(".",",")
 			left=("8 × " if id==18 else "")+str(part.damage)
-			right="%.1f / с"%(1./part.period)
+			right=("%.1f / с"%(1./part.period)).replace(".",",")
 			units="урон и темп   •   %d м"%part.reach
 	if id not in [3,4]:
 		var counts:Dictionary=profile.counts(Parts.PRODUCTS[id])
-		quantity="Всего %d    /    Установлено %d    /    Свободно %d"%[counts.total,counts.installed,counts.free]
+		free_count=counts.free
+		quantity="Всего %d  ·  Занято %d  ·  Свободно %d"%[counts.total,counts.installed,counts.free]
 	available = false
 	if id in [3,4] and profile.owned[id]:
 		synergy = "Уже приобретено"
@@ -160,6 +170,21 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	else:
 		synergy = "Купить за "+serial.to_lower()
 		available = true
+	# Only the clearly labelled action spends credits. The illustration is inert.
+	mouse_filter=MOUSE_FILTER_IGNORE
+	purchase_button=Button.new()
+	add_child(purchase_button)
+	purchase_button.size=Vector2(260,48)
+	purchase_button.position=Vector2(18,366)
+	purchase_button.flat=true
+	purchase_button.focus_mode=FOCUS_NONE
+	purchase_button.disabled=not available
+	purchase_button.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND if available else Control.CURSOR_ARROW
+	for state in ["normal","pressed","hover","focus","disabled"]:
+		purchase_button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+	purchase_button.mouse_entered.connect(queue_redraw)
+	purchase_button.mouse_exited.connect(queue_redraw)
+	purchase_button.pressed.connect(pressed.emit)
 
 func _ready() -> void:
 	flat = true
@@ -180,8 +205,43 @@ func _lift(on:bool) -> void:
 	tween.tween_property(self,"scale",Vector2.ONE*(1.025 if on else 1.0),.12)
 	queue_redraw()
 
+func draw_product(g:Print) -> void:
+	var over:=available and purchase_button.is_hovered()
+	g.box(0,0,296,432,Color("1c2531"))
+	var height:=128 if detailed else 197
+	g.box(0,0,296,height,Color("d6dfdd"))
+	g.paint(item_id,Vector2(148,height*.5),tint,.65 if detailed else .93)
+	if detailed:
+		g.text(16,159,name_line,21,g.MILK,264,g.LEFT,g.heavy)
+		g.text(16,185,quantity if quantity else "Для всех машин",15,g.PALE,264)
+		canvas_text(body,209)
+		g.box(16,282,264,1,Color("394556"))
+		g.text(16,314,left+("    /    " if paired else "    →    ")+right,21,g.MILK,264,g.CENTER,g.heavy)
+		g.text(16,340,units,15,g.PALE,264,g.CENTER)
+	else:
+		g.text(18,238,name_line,22,g.MILK,260,g.LEFT,g.heavy)
+		g.text(18,269,BRIEF[product_id-2],17,g.PALE,260)
+		if free_count>0: g.text(18,311,"На полке  ×%d"%free_count,16,g.CYAN,260)
+	if available:
+		g.box(18,366,260,48,g.PAPER if over else g.GOLD)
+		g.box(29,377,26,26,Color(g.INK,.12))
+		g.text(29,396,str(key_id),16,g.INK,26,g.CENTER,g.heavy)
+		g.text(58,396,synergy,17,g.INK,212,g.CENTER,g.heavy)
+	else:
+		g.text(18,397,serial.to_lower(),18,g.MILK,86,g.LEFT,g.heavy)
+		g.text(107,396,synergy,15,g.PALE,171,g.RIGHT)
+
+func canvas_text(value:String,y:int) -> void:
+	var font:=ThemeDB.fallback_font
+	var px:=16
+	while px>12 and font.get_multiline_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,264,px).y>74: px-=1
+	draw_multiline_string(font,Vector2(16,y+9),value,HORIZONTAL_ALIGNMENT_LEFT,264,px,-1,Print.MILK)
+
 func _draw() -> void:
 	var g := Print.new(self)
+	if product:
+		draw_product(g)
+		return
 	var over := is_hovered() and not disabled
 	var edge := g.GOLD.lightened(.15) if over else tint
 	var paper := g.MILK if over else g.PAPER
@@ -196,32 +256,23 @@ func _draw() -> void:
 	g.text(54,28,tag,16,g.INK,174,g.LEFT,g.heavy)
 	g.text(233,28,serial,15,g.INK,106,g.RIGHT,g.heavy)
 	g.dots(8,50,Color(g.INK,.18))
-	if quantity.is_empty():
-		g.paint(item_id,Vector2(175,129),tint,1.05)
-	else:
-		g.paint(item_id,Vector2(175,100),tint,.82)
-		g.box(8,158,334,27,g.INK)
-		g.text(13,177,quantity,14,g.MILK,324,g.CENTER,g.heavy)
+	g.paint(item_id,Vector2(175,129),tint,1.05)
 	g.polygon([0,202,350,186,350,414,328,436,0,436],g.INK)
 	g.line(2,202,349,186,g.INK,4)
 	g.stripes(12,187,4,8,g.INK)
-	if not product:
-		for j in 5:
-			var x := 270+j*14
-			g.polygon([x,177,x+5,168,x+10,177,x+5,183],g.INK if j<=tier else paper,1.5)
+	for j in 5:
+		var x := 270+j*14
+		g.polygon([x,177,x+5,168,x+10,177,x+5,183],g.INK if j<=tier else paper,1.5)
 	g.text(18,237,name_line,27,tint,314,g.CENTER,g.slant)
 	g.block(18,267,314,body,17,g.MILK)
 	g.line(24,303,325,303,Color(g.PAPER,.3))
 	g.text(15,340,left,24,g.PAPER,123,g.RIGHT,g.heavy)
-	if paired:
-		g.line(181,319,171,343,tint,3)
-	else:
-		g.line(158,332,190,332,tint,3)
-		g.line(181,323,191,332,tint,3)
-		g.line(181,341,191,332,tint,3)
+	g.line(158,332,190,332,tint,3)
+	g.line(181,323,191,332,tint,3)
+	g.line(181,341,191,332,tint,3)
 	g.text(210,340,right,27,tint,122,g.LEFT,g.heavy)
 	g.text(19,366,units,16,g.PALE,312,g.CENTER)
-	if product or not synergy.is_empty():
+	if not synergy.is_empty():
 		var accent := tint if available else g.PALE
 		g.polygon([9,381,341,381,341,408,323,427,9,427],accent if available else g.GUN)
 		var lettering := g.INK if available else g.PAPER
@@ -231,7 +282,7 @@ func _draw() -> void:
 			g.block(13,399,317,synergy,15,lettering)
 	else:
 		g.stripes(103,398,10,9,Color(g.PALE,.55))
-	if tier>=2 and not product:
+	if tier>=2:
 		g.line(6,45,6,177,edge,2)
 		g.line(344,45,344,177,edge,2)
 	g.polygon(outline,Color.TRANSPARENT,5 if over else 3,edge)

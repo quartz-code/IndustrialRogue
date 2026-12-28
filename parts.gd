@@ -5,8 +5,11 @@ const NAMES := ["Турбина","Магнит","Щит","Бронеплиты",
 const PRICE := [0,0,24,36,48,72,60,42,45,65,30,28,24,24,15,20,65,135,85,175,75]
 # Shop indices 0 and 1 are reserved for the two original starter modules.
 const PRODUCTS := [-1,-1,2,-1,-1,4,13,6,8,17,0,1,3,9,5,7,18,19,20,21,22]
-const SHOP := [[2,3,4],[5,6,7],[8,9,10],[11,12,13],[14,15],[16,17],[18,19],[20]]
-const PAGES := 8
+const SECTIONS := ["Модули","Моторы и броня","Радиаторы","Аккумуляторы","Колёса","Пулемёт и пушка","Дробовик и ракеты","Автоогонь","Улучшения парка"]
+const SHOP := [[2,10,11],[12,5,8],[15,9],[14,7],[13,6],[16,17],[18,19],[20],[3,4]]
+const STATIONS := ["Модули","Запчасти","Колёса","Оружие"]
+const LOCATION := ["слева от машины","слева от выезда","справа от выезда","за машиной"]
+
 const LINKS := ["Привод +25%","Находчивость +25%","Утилизация +1"]
 const TYPES := [
 	{kind="aux", title="Турбина", buy=0, mass=45, boost_speed=6, boost_accel=3, boost_heat=5, drain=8},
@@ -49,6 +52,33 @@ const MOUNTS := {
 	14:{key="rl",kind="wheel",pos=Vector3(-1.09,.565,1.1),yaw=PI,required=true,side="wheel",title="Заднее левое колесо"},
 	15:{key="rr",kind="wheel",pos=Vector3(1.09,.565,1.1),yaw=0.,required=true,side="wheel",title="Заднее правое колесо"}}
 const BASE := {roof=18,port=-1,starboard=-1,roof_ai=-1,port_ai=-1,starboard_ai=-1,aux_l=-1,aux_r=-1,engine=3,battery=5,radiator=7,panel=-1,fl=9,fr=10,rl=11,rr=12}
+
+static func shelf_product(code:int) -> int:
+	# Starter parts and their spare copies have distinct purchase IDs.
+	match code:
+		0: return 10
+		1: return 11
+		3: return 12
+		9,10,11,12: return 13
+		5: return 14
+		7: return 15
+	return spec(code).buy
+
+
+static func station(code:int) -> int:
+	if code<3: return 0
+	if code in BENCH: return 1
+	return 2 if spec(code).kind=="wheel" else 3
+
+# Departments follow the physical stands. Permanent upgrades have no shelf.
+static func department(page:int) -> int:
+	var code:int=PRODUCTS[SHOP[page][0]]
+	return station(code) if code>=0 else STATIONS.size()
+
+static func shop_page(product:int) -> int:
+	for i in SHOP.size():
+		if product in SHOP[i]: return i
+	return -1
 
 static func spec(serial:int) -> Dictionary:
 	return TYPES[INSTANCES[serial]]

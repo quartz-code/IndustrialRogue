@@ -133,8 +133,10 @@ func capture() -> void:
 		quit(1)
 		return
 	print("CAPTURE OK ",saved)
-	# Allow the audio mixer to process pending starts before tearing down the scene.
-	await create_timer(.25).timeout
+	# At fixed FPS a game timer can expire before the mixer releases the last voices.
+	await process_frame
 	game.queue_free()
-	await create_timer(.17).timeout
+	await process_frame
+	var end:=Time.get_ticks_msec()+300
+	while Time.get_ticks_msec()<end: await process_frame
 	quit()

@@ -22,6 +22,7 @@ var refused:Dictionary={}
 var pending:Dictionary={}
 var connected_at:Dictionary={}
 var limits:Dictionary={}
+var waiting_ready:Dictionary[int,int]={}
 var sequence:=0
 var stopping:=false
 var closing_peers:Dictionary={}
@@ -140,6 +141,7 @@ func _left(id:int) -> void:
 	connected_at.erase(id)
 	refused.erase(id)
 	limits.erase(id)
+	waiting_ready.erase(id)
 	if local_id!=1 or not members.erase(id): return
 	for other in members:
 		if other!=1 and connected(other): remove_member.rpc_id(other,id)
@@ -252,7 +254,8 @@ func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
 		sortie.return_home(true)
 	if sortie.phase!=sortie.Phase.WORKSHOP: return
 	var m:Dictionary=members[id]
-	if not allowed(id,"event",24) or seq!=m.rev+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
+	var previous:int=waiting_ready.get(id,m.rev)
+	if not allowed(id,"event",24) or seq!=previous+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
 		rejected+=1
 		if id!=1:
 			denied.rpc_id(id,6)
@@ -261,8 +264,15 @@ func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
 			pending[id]=Time.get_ticks_msec()+500
 		else: fail(6)
 		return
+	# The reliable click may overtake the end-of-service pose on channel 1.
+	# Hold its acknowledgement until idle. A newer edit supersedes the click.
+	var ready:bool=want and Spec.available(car) and m.car==car
+	if ready and m.busy and not m.ready:
+		waiting_ready[id]=seq
+		return
+	waiting_ready.erase(id)
 	m.rev=seq
-	m.ready=want and Spec.available(car) and m.car==car and not m.busy
+	m.ready=ready and not m.busy
 	m.car=car
 	publish(id)
 
@@ -288,9 +298,15 @@ func move(pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
 	if local_id==1 and allowed(id,"motion",40): relay(id,pos,look,velocity,busy)
 
 func relay(id:int,pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
-	if not store_pose(id,pos,look,velocity,busy): return
+	# Members stay listed while close() waits for the remaining goodbyes.
+	if stopping or not store_pose(id,pos,look,velocity,busy): return
+	if not busy and waiting_ready.has(id):
+		members[id].rev=waiting_ready[id]
+		waiting_ready.erase(id)
+		members[id].ready=true
+		publish(id)
 	for target in members:
-		if target!=id and target!=1:
+		if target!=id and target!=1 and connected(target):
 			pose.rpc_id(target,id,pos,look,velocity,busy)
 			pose_packets+=1
 

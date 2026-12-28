@@ -103,37 +103,61 @@ static func bay(art,car:Node3D,layout:Dictionary=Parts.MOUNTS,hinge:=Parts.HINGE
 	hood.position=hinge
 	return hood
 
+# The stands share one mesh. Each sign faces the aisle, never the camera.
+static func header(art,world:Node3D,b:MeshBuilder,index:int,point:Vector3,yaw:float,span:float) -> void:
+	b.frame=Basis(Vector3.UP,yaw)
+	b.offset=point
+	b.plate(Vector3.ZERO,Vector3(span,.49,.1),Color("18212d"),.025)
+	b.plate(Vector3(.0,.245,0),Vector3(span,.025,.125),b.PAINT,.005)
+	b.plate(Vector3(-span*.5+.316,0,.06),Vector3(.55,.405,.025),b.PAINT,.008)
+	var code:Label3D=art.sign3(world,point+b.frame*Vector3(-span*.5+.316,0,.08),"%02d"%(index+1),Color("141923"),.0049)
+	code.outline_size=0
+	var name_tag:Label3D=art.sign3(world,point+b.frame*Vector3(.303,0,.062),Parts.STATIONS[index].to_upper(),art.WHITE,.0052)
+	for label in [code,name_tag]:
+		label.rotation.y=yaw
+		label.double_sided=false
+	if index>0:
+		for side in [-1,1]:
+			b.plate(Vector3(.88*side,-.32,-.03),Vector3(.07,.26,.065),b.IRON)
+	b.offset=Vector3.ZERO
+	b.frame=Basis.IDENTITY
+
 static func shelves(art,world:Node3D) -> void:
 	var b := MeshBuilder.new()
+	header(art,world,b,0,Vector3(-4.73,2.85,0),PI/2,3.21)
+	header(art,world,b,1,Vector3(-4.3,2.415,-6.01),0,3.26)
+	header(art,world,b,2,Vector3(5.12,3.115,-3.641),-PI/2,3.18)
+	header(art,world,b,3,Vector3(0,2.41,6.04),PI,3.18)
+	# Raised signpost and illuminated indicator above the ordering terminal.
+	for z in [.58,1.42]:
+		b.plate(Vector3(4.32,2.2,z),Vector3(.08,.65,.08),b.IRON)
+	b.plate(Vector3(4.32,2.59,1),Vector3(.16,.48,1.98),Color("202c3b"))
+	b.plate(Vector3(4.31,2.844,1),Vector3(.21,.05,2.01),CYAN)
+	art.sign3(world,Vector3(4.218,2.59,1),"МАГАЗИН",CYAN,.0051).rotation.y=-PI/2
 	art.solid(world,Vector3(0,.54,5.62),Vector3(5.12,1.08,1.06),art.INK)
 	b.plate(Vector3(0,1.1,5.62),Vector3(5.12,.08,1.1),b.IRON)
 	b.plate(Vector3(0,1.57,6.094),Vector3(5.12,1.21,.07),b.DARK)
-	art.sign3(world,Vector3(0,1.97,6.04),"ВООРУЖЕНИЕ    /    СУО",art.WHITE,.004).rotation.y=PI
 	for code in range(18,23):
 		var x:=Parts.shelf(code).x
-		b.plate(Vector3(x,1.01,5.06),Vector3(.994,.163,.055),b.TRIM)
-		b.plate(Vector3(x,.66,5.08),Vector3(.93,.46,.046),b.RUST)
+		b.plate(Vector3(x,1.01,5.06),Vector3(.994,.188,.055),b.DARK)
+		b.plate(Vector3(x,.66,5.08),Vector3(.93,.46,.046),Color("435367"))
 	art.solid(world,Vector3(-4.3,.49,-5.64),Vector3(5.52,.98,1.06),art.INK)
 	b.plate(Vector3(-4.3,1,-5.62),Vector3(5.53,.1,1.1),b.IRON)
 	b.plate(Vector3(-4.3,1.57,-6.094),Vector3(5.53,1.21,.07),b.DARK)
 	for serial:int in Parts.BENCH:
 		var x := Parts.shelf(serial).x
-		b.plate(Vector3(x,.565,-5.089),Vector3(.73,.715,.055),b.RUST)
+		b.plate(Vector3(x,.565,-5.089),Vector3(.73,.715,.055),Color("435367"))
 		for j in 4:
 			b.plate(Vector3(x,.34+.15*j,-5.046),Vector3(.63,.026,.057),b.EDGE)
 		b.plate(Vector3(x,1.06,-5.56),Vector3(.72,.018,.62),b.RUBBER)
-		b.plate(Vector3(x,1.15,-5.174),Vector3(.75,.214,.025),b.DARK)
-	art.sign3(world,Vector3(-4.3,1.836,-6.032),"СИЛОВОЙ  БЛОК     /     07",art.WHITE,.005)
+		b.plate(Vector3(x,1.016,-5.069),Vector3(.757,.176,.033),b.DARK)
 	b.plate(Vector3(-4.3,2.104,-5.989),Vector3(5.47,.07,.29),b.TRIM)
 	art.solid(world,Vector3(5.99,1.438,-3.641),Vector3(.126,2.87,5.44),art.INK)
 	for y in [.082,1.432,2.781]:
 		art.solid(world,Vector3(5.52,y,-3.641),Vector3(.91,.102,5.44),art.STEEL)
-		b.plate(Vector3(5.045,y,-3.641),Vector3(.046,.169,5.44),b.DARK)
+		b.plate(Vector3(5.045,y,-3.641),Vector3(.046,.18,5.44),b.DARK)
 	for j in 5:
 		b.plate(Vector3(5.27,1.421,-6.274+1.31*j),Vector3(.14,2.8,.075),b.IRON)
-	var header:Label3D=art.sign3(world,Vector3(5.025,2.967,-3.641),"КОЛЁСА   /   БАРХАН  +  ШТАТНЫЕ",art.WHITE,.004)
-	header.rotation.y=-PI/2
-	header.double_sided=false
 	Vehicle.mesh_node(art,world,b.bake(),"workshop")
 
 static func shelf_yaw(id:int) -> float:
@@ -145,7 +169,7 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 	for id in Parts.INSTANCES.size():
 		var pos := Parts.shelf(id)
 		var present:=available.has(id)
-		var text := Parts.title(id)
+		var text:String=Parts.spec(id).title
 		if present:
 			var part := component(art,root,id)
 			part.set_meta("serial",available[id][0])
@@ -160,18 +184,26 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			if id==8:
 				part.scale=Vector3.ONE*.63
 			objects[Parts.storage(id)]=part
-		elif not profile.owns(id):
-			text+="  %d кр."%Parts.PRICE[Parts.spec(id).buy]
-		else:
-			text="В РУКАХ" if id==profile.catalog(held) else "НА МАШИНЕ"
-		var offset := Vector3(0,-.13,-.565) if id>=18 else Vector3(0,-.045,.435)
+		elif id==profile.catalog(held):
+			continue
+		var offset := Vector3(0,-.13,-.567) if id>=18 else Vector3(0,-.17,.536)
+		var scale_px:=.00143
 		if id<3:
-			offset=Vector3(-.6,1.097,0)
-		if Parts.spec(id).kind=="wheel":
-			offset=Vector3(-.51,-.59,0)
-		var sign_node:Label3D = art.sign3(root,pos+offset,text,CYAN if present else art.WHITE,.0034 if id<3 else (.00104 if id in Parts.BENCH else .0011))
+			offset=Vector3(-.51,.996,0)
+			scale_px=.0032
+		elif Parts.spec(id).kind=="wheel":
+			offset=Vector3(-.51,-.638,0)
+			scale_px=.00162
+		elif id>=18:
+			scale_px=.00155
+		var sign_node:Label3D=art.sign3(root,pos+offset,text,CYAN if present else Color("adb9c5"),scale_px)
 		sign_node.double_sided=false
 		sign_node.rotation.y=PI if id>=18 else PI/2 if id<3 else (-PI/2 if Parts.spec(id).kind=="wheel" else 0.)
+		sign_node.visibility_range_end=3.3 if id>=3 else 4.2
+		sign_node.visibility_range_end_margin=.3
+		sign_node.width=roundf((.70 if id in Parts.BENCH else 1.02)/scale_px)
+		sign_node.font_size=mini(57,floori(sign_node.width/maxf(text.length()*.62,1.)))
+
 
 static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 	for index:int in profile.mounts:

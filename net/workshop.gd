@@ -35,7 +35,6 @@ func setup(host,network) -> void:
 	frame.border_width_bottom=3
 	frame.border_color=Spec.COLORS[slot]
 	banner.add_theme_stylebox_override("normal",frame)
-	game.hud.workshop.bay=slot+1
 	sync()
 
 func hangar() -> void:
@@ -60,10 +59,10 @@ func hangar() -> void:
 		lamp.light_color=Color("ffdda5")
 		a.solid(b,Vector3(-4.4,.51,0),Vector3(1.4,1.02,6),a.INK)
 		a.solid(b,Vector3(-5.1,1.65,0),Vector3(.18,3.3,6),a.STEEL)
-		a.sign3(b,Vector3(-4.81,2.85,0),"ОСНАСТКА  /  %02d"%(i+1),a.WHITE,.005).rotation.y=PI/2
+		if i!=slot: a.sign3(b,Vector3(-4.81,2.85,0),"МОДУЛИ  /  %02d"%(i+1),a.WHITE,.005).rotation.y=PI/2
 		a.solid(b,Vector3(4.5,.9,1),Vector3(1.35,1.8,1.3),a.GOLD)
 		a.box(b,Vector3(4.5,1.42,1),Vector3(1.45,.94,1.45),a.INK)
-		a.sign3(b,Vector3(3.71,1.5,1),"СНАБЖЕНИЕ\n[ E ]" if slot==i else "ПОСТ  %02d"%(i+1),a.MINT,.003).rotation.y=-PI/2
+		a.sign3(b,Vector3(3.71,1.5,1),"ДЕТАЛИ\n[ E ]" if slot==i else "ПОСТ  %02d"%(i+1),a.MINT,.003).rotation.y=-PI/2
 		a.sign3(b,Vector3(4.5,1.5,1.78),"ЗН  /  %02d"%(i+1),a.INK,.0036)
 		if i!=slot:
 			Facility.install(a,b,"supplies")

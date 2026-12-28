@@ -1,24 +1,25 @@
 extends Control
 
 const Parts=preload("res://parts.gd")
-const Ink=preload("res://ui/stamps.gd")
+const Ink=preload("res://ui/ink.gd")
 const GREEN:=Color("92f1a3")
 const CORAL:=Color("ff8368")
 const NAMES:={"gun_heat":"Огонь, °С/с","gun_draw":"Огонь, ед/с","speed":"Скорость, м/с","accel":"Разгон, м/с²","grip":"Сцепление, %","shield":"Откат Q, с","wave":"Откат F, с","interval":"Импульс, с","hull":"Корпус","radius":"Сбор, м",
 	"mass":"Масса, кг","power":"Мощность, л.с.","specific":"Удельная, л.с./т","max_heat":"Нагрев, °С/с",
 	"capacity":"Энергия, ед.","regen":"Заряд, ед/с","cooling":"Отвод, °С/с","turbo_draw":"Расход, ед/с","field_draw":"Расход, ед/с"}
-const ICONS:=[2,2,5,7,7,9,9,1,3,1,1,1,18,19,20,21,22]
 var rows:Array[Dictionary]=[]
 var serial:=-1
 var reference:=""
 var message:=""
 var input:=""
 var accent:=Ink.PAPER
-var stats:Dictionary
-var bay:=0
 var hand:=-1
-var missing:=0
-var credits:=0
+var reason:=""
+var placement:=""
+var vehicle:=""
+var expanded:=false
+var guide:=true
+var busy:=false
 var alpha:=1.
 var pulse:=0.
 var marker:=false
@@ -29,12 +30,21 @@ func _ready() -> void:
 
 func update_car(profile,held:int) -> void:
 	hand=profile.catalog(held)
-	missing=profile.missing().size()
-	credits=profile.credits
-	stats=profile.stats(profile.mounted)
+	reason=profile.Chassis.next_task(profile.current)
+	vehicle=profile.current.title
+	placement=""
+	if held>=0:
+		match Parts.spec(hand).kind:
+			"aux": placement="Крепление за кабиной"
+			"motor","cell","cooler": placement="Под капот спереди" if profile.hood_open else "Откройте капот спереди"
+			"wheel": placement="Свободная ступица сбоку"
+			"armor": placement="Задняя панель под гнёздами"
+			"gun": placement="Крыша или борт  ·  Shift для крыши" if hand in [18,20] else "Крыша   ·   Зажмите Shift у борта"
+			"control": placement="Крепление на установленном орудии"
 	clear_detail()
 
 func clear_detail() -> void:
+	expanded=false
 	rows.clear()
 	serial=-1
 	reference=""
@@ -56,10 +66,10 @@ func describe(profile,id:int,index:int,taking:bool) -> void:
 	# Compare the two alternatives in the same car, never count a wheel twice.
 	var compare:bool=previous>=0 and previous!=id and (taking or config[key]<0) and previous not in config.values()
 	if compare:
-		reference="Было   /   "+Parts.title(profile.catalog(previous))
+		reference="Вместо   ·   "+Parts.title(profile.catalog(previous))
 		config[key]=previous
 	elif config[key]>=0 and not taking:
-		reference="Вместо   /   "+Parts.title(profile.catalog(config[key]))
+		reference="Вместо   ·   "+Parts.title(profile.catalog(config[key]))
 	elif serial<3:
 		reference=Parts.LINKS[serial]
 	else:
@@ -109,24 +119,8 @@ func _process(delta:float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	if stats.is_empty(): return
+	if vehicle.is_empty(): return
 	var g:=Ink.new(self)
-	var w:=size.x
-	var ink:=Color(g.INK,.96)
-	g.polygon([22,19,335,19,317,54,22,54],g.GOLD)
-	g.polygon([22,54,317,54,305,89,22,89],ink)
-	g.zenit(31,23,24,g.INK)
-	g.text(68,44,"ПОСТ %02d"%bay if bay else "ЦЕХ  07",20,g.INK,90,g.LEFT,g.slant)
-	g.line(159,25,150,48,g.INK,2)
-	g.text(166,43,"К ВЫЕЗДУ" if not missing else "НЕ ГОТОВ  /  %d"%missing,15,g.INK,140,g.CENTER,g.heavy)
-	g.text(35,78,"%s м/с   •   %d кг   •   ОЗ %d"%[number(stats.speed),stats.mass,stats.hull],16,g.MILK,256,g.LEFT,g.heavy)
-	g.polygon([w-202,19,w-22,19,w-22,60,w-218,60],ink)
-	g.circle(w-182,39,12,g.GOLD,2,g.PAPER)
-	g.circle(w-182,39,5,g.INK)
-	g.text(w-158,46,"%d КР."%credits,20,g.MILK,115,g.RIGHT,g.heavy)
-	if hand>=0:
-		g.polygon([22,93,305,93,294,120,22,120],ink)
-		g.text(34,112,"В РУКАХ   /   "+Parts.title(hand),14,g.CYAN,252,g.LEFT,g.heavy)
 	var p:=size*.5
 	var c:=GREEN if pulse>0 else (g.CYAN if marker else accent)
 	var r:=12. if marker else 6.
@@ -141,28 +135,66 @@ func _draw() -> void:
 		for i in 8:
 			var dir:=Vector2.from_angle(PI*i/4+.22)
 			draw_line(p+dir*(14+19*(1-pulse)),p+dir*(35+8*(1-pulse)),Color(GREEN,pulse),3.)
-	if message.is_empty() or alpha==0.: return
-	var y:=size.y-65+(1-alpha)*12
-	if serial>=0:
-		var top:=y-74-29*rows.size()
-		g.polygon([22,top,400,top,400,y-24,382,y-6,22,y-6],Color(g.INK,.97*alpha))
-		g.polygon([22,top,98,top,78,top+54,22,top+54],Color(g.GOLD,alpha))
-		g.paint(ICONS[Parts.INSTANCES[serial]],Vector2(57,top+28),g.GOLD,.265)
-		g.text(106,top+25,Parts.title(serial).to_upper(),20,Color(g.MILK,alpha),273,g.LEFT,g.slant)
-		g.text(106,top+47,reference,15,Color(g.PALE,alpha),273,g.LEFT,g.heavy)
-		for i in rows.size():
-			var row:=rows[i]
-			var line:=top+79+i*29
-			var tint:=GREEN if row.change>0 else (CORAL if row.change<0 else g.PAPER)
-			g.text(37,line,row.label,17,Color(g.PAPER,alpha),167)
-			g.text(204,line,number(row.before),17,Color(g.PALE,alpha),60,g.RIGHT,g.heavy)
-			g.text(268,line,"→",19,Color(tint,alpha),42,g.CENTER)
-			g.text(311,line,number(row.after),19,Color(tint,alpha),61,g.RIGHT,g.heavy)
-	var width:=clampf(g.heavy.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+105.,378. if serial>=0 else 238.,600.)
-	g.polygon([22,y,width+22,y,width+7,y+42,22,y+42],Color(g.INK,.96*alpha))
-	g.polygon([22,y,84,y,69,y+42,22,y+42],Color(g.GOLD if accent==g.PAPER else accent,alpha))
-	g.text(25,y+28,input,18,Color(g.INK,alpha),49,g.CENTER,g.slant)
-	g.text(90,y+27,message,17,Color(accent,alpha),width-94,g.LEFT,g.heavy)
+	if alpha==0.: return
+	# One action strip. Unavailable actions never get a keycap.
+	var items:=[]
+	if not message.is_empty(): items.append([input,message])
+	if serial>=0 and not rows.is_empty():
+		items.append(["F","Скрыть" if expanded else "Сравнить"])
+	if hand>=0 and input!="Q" and not busy:
+		items.append(["Q","Вернуть"])
+	elif hand<0 and serial<0 and input not in ["Esc","Q"] and not busy:
+		items.append(["G","Гараж"])
+	if items.is_empty(): return
+	var widths:Array[float]=[]
+	var total:=12.
+	for item in items:
+		var width:=g.heavy.get_string_size(item[1],g.LEFT,-1,17).x+30.
+		if item[0]!="": width+=key_width(item[0])+10.
+		widths.append(width)
+		total+=width
+	var x:=roundf((size.x-total)*.5)
+	var y:=size.y-80.+(1.-alpha)*6.
+	if expanded: draw_comparison(g,24.,y-10.)
+	g.box(x,y,total,54,Color(g.INK,.95*alpha))
+	x+=6.
+	for i in items.size():
+		var item:Array=items[i]
+		if i>0: g.box(x,y+14,1,26,Color(g.STEEL,alpha*.55))
+		var tx:=x+15.
+		if item[0]!="":
+			var k:=key_width(item[0])
+			g.box(tx,y+13,k,28,Color(g.GOLD if i==0 else g.GUN.lightened(.14),alpha))
+			g.text(tx,y+33,item[0],15,Color(g.INK if i==0 else g.MILK,alpha),k,g.CENTER,g.heavy)
+			tx+=k+10.
+		g.text(tx,y+33,item[1],17,Color(accent if i==0 else g.PALE,alpha),0,g.LEFT,g.heavy)
+		x+=widths[i]
+
+func key_width(key:String) -> float:
+	return 28. if key.length()==1 else (61. if key=="WASD" else 44.)
+
+func toggle_comparison() -> void:
+	if serial<0 or rows.is_empty(): return
+	expanded=not expanded
+	queue_redraw()
+
+func draw_comparison(g:Ink,x:float,y:float) -> void:
+	var top:=y-91-29*rows.size()
+	g.box(x,top,378,y-top,Color(g.INK,.97))
+	g.box(x,top,4,y-top,g.CYAN)
+	g.text(x+17,top+30,Parts.title(serial),20,g.MILK,346,g.LEFT,g.heavy)
+	g.text(x+17,top+56,reference,15,g.PALE,176)
+	g.text(x+194,top+56,"Было",14,g.PALE,48,g.RIGHT)
+	g.text(x+292,top+56,"Станет",14,g.PALE,64,g.RIGHT)
+	g.box(x+16,top+66,344,1,g.STEEL)
+	for i in rows.size():
+		var row:=rows[i]
+		var line:=top+91+i*29
+		var tint:=GREEN if row.change>0 else (CORAL if row.change<0 else g.PAPER)
+		g.text(x+15,line,row.label,17,g.PAPER,167)
+		g.text(x+182,line,number(row.before),17,g.PALE,60,g.RIGHT,g.heavy)
+		g.text(x+246,line,"→",19,tint,42,g.CENTER)
+		g.text(x+289,line,number(row.after),19,tint,67,g.RIGHT,g.heavy)
 
 func number(value:float) -> String:
-	return String.num(value,2).trim_suffix(".0").replace(".",",") if value>0 else "—"
+	return String.num(value,2).trim_suffix(".0").replace(".",",")

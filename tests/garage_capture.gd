@@ -54,6 +54,9 @@ func capture() -> void:
 	step(20)
 	aim(Vector3(.18,0,-2.73),Vector3(0,1.25,-1.67))
 	await shot("06_preview")
+	game.hud.workshop.toggle_comparison()
+	await shot("15_comparison")
+	game.hud.workshop.toggle_comparison()
 	step(8)
 	step(9)
 	preload("res://tests/action.gd").store(game)
@@ -100,4 +103,4 @@ func capture() -> void:
 	while Time.get_ticks_msec()<end:
 		await process_frame
 	print("CAPTURE OK ",count)
-	quit(0 if count==14 else 1)
+	quit(0 if count==15 else 1)

@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Sheet=preload("res://ui/sheet.gd")
 const Game=preload("res://main.gd")
 const Profile=Game.Profile
 const Act=preload("res://tests/action.gd")
@@ -195,6 +196,169 @@ func transfers() -> void:
 	check(not game.switch_car(2) and p.active==1 and not p.rename_car(1,"Нет") and p.current.title=="Зенит №1","rollback selection")
 	p.blocked=false
 
+func key(code:Key) -> void:
+	var event:=InputEventKey.new()
+	event.physical_keycode=code
+	event.pressed=true
+	root.push_input(event,true)
+
+func press_at(where:Vector2) -> void:
+	for down in [true,false]:
+		var click:=InputEventMouseButton.new()
+		click.button_index=MOUSE_BUTTON_LEFT
+		click.position=where
+		click.pressed=down
+		root.push_input(click,true)
+
+func navigation() -> void:
+	var p:=game.profile
+	var start:int=p.active
+	var price:int=p.credits
+	key(KEY_G)
+	check(game.mode==Game.Mode.FLEET,"G from workshop")
+	var menu=game.hud.panel.get_child(-1)
+	var at:Vector2=menu.global_position
+	check(menu.section==menu.Page.OVERVIEW and not menu.inspected,"compact overview by default")
+	press_at(at+Vector2(765,551))
+	check(menu.rear_view and not menu.dragging,"view control independent of drag")
+	press_at(at+Vector2(765,551))
+	check(not menu.rear_view,"restore front view")
+	press_at(at+Vector2(1020,428))
+	check(menu.section==menu.Page.STATS,"full specs on demand")
+	key(KEY_ESCAPE)
+	check(menu.section==menu.Page.OVERVIEW and game.mode==Game.Mode.FLEET,"close stats only")
+	press_at(at+Vector2(1010,493))
+	check(menu.section==menu.Page.BUILD,"equipment overview")
+	var cam:Camera3D=menu.viewport.get_node("Camera")
+	var original:=cam.transform
+	var click:=InputEventMouseButton.new()
+	click.button_index=MOUSE_BUTTON_LEFT
+	click.position=menu.global_position+Vector2(525,285)
+	click.pressed=true
+	root.push_input(click,true)
+	var drag:=InputEventMouseMotion.new()
+	drag.position=click.position+Vector2(50,10)
+	drag.relative=Vector2(50,10)
+	drag.button_mask=MOUSE_BUTTON_MASK_LEFT
+	root.push_input(drag,true)
+	click.pressed=false
+	root.push_input(click,true)
+	check(not menu.dragging and cam.transform!=original,"preview drag")
+	var initial:Dictionary=p.current.duplicate(true)
+	var part_click:=InputEventMouseButton.new()
+	part_click.button_index=MOUSE_BUTTON_LEFT
+	part_click.position=menu.global_position+Vector2(1110,167)
+	part_click.pressed=true
+	root.push_input(part_click,true)
+	part_click.pressed=false
+	root.push_input(part_click,true)
+	check(menu.socket=="engine" and menu.inspected and not menu.rig.visible,"engine by mouse")
+	for key in ["battery","radiator","fl","fr","rl","rr","roof"]:
+		menu.inspect_part(key)
+		check(menu.socket==key and menu.inspected.visible,"inspect "+key)
+	menu.inspect_part("panel")
+	check(menu.socket=="roof","empty socket cannot replace preview")
+	menu.inspect_part("roof")
+	check(menu.socket.is_empty() and not menu.inspected and menu.rig.visible,"same row returns to car")
+	menu.inspect_part("fl")
+	key(KEY_ESCAPE)
+	check(not menu.inspected and menu.section==menu.Page.BUILD,"escape closes inspection only")
+	key(KEY_ESCAPE)
+	check(menu.section==menu.Page.OVERVIEW,"escape closes build only")
+	check(menu.rig.visible and not menu.inspected and p.current==initial,"inspection leaves car intact")
+	press_at(at+Vector2(1209,135))
+	check(menu.editing,"pencil opens rename")
+	key(KEY_ESCAPE)
+	check(game.mode==Game.Mode.FLEET and not menu.editing,"Esc cancels rename only")
+	key(KEY_ESCAPE)
+	check(game.mode==Game.Mode.SHOP and not game.hud.panel.visible,"direct Esc returns to workshop")
+	game.actor.position=Vector3(-2.54,0,2.)
+	game.camera.look_at(Parts.shelf(0))
+	game.focus()
+	var hint=game.hud.workshop
+	check(game.target==0 and not hint.expanded and not hint.rows.is_empty(),"compact focus with comparison available")
+	key(KEY_F)
+	check(hint.expanded,"show part comparison")
+	key(KEY_ESCAPE)
+	check(not hint.expanded and game.mode==Game.Mode.SHOP,"escape closes comparison, no pause")
+	key(KEY_F)
+	game.camera.look_at(Parts.shelf(1))
+	game.focus()
+	check(not hint.expanded and game.target!=0,"comparison resets on next part")
+	Act.use(game,0)
+	game.camera.look_at(Parts.shelf(0))
+	game.focus()
+	check(hint.message==hint.placement and not hint.message.is_empty(),"where to fit after pickup")
+	key(KEY_G)
+	check(game.mode==Game.Mode.SHOP and game.held==0,"shortcut protects carried part")
+	Act.store(game)
+	Act.use(game,2)
+	check(game.mode==Game.Mode.STORE and game.page==Parts.shop_page(2) and p.credits==price,"empty shelf opens shop without debit")
+	var products:={}
+	for i in Parts.SHOP.size():
+		check(game.page==i,"section sequence %d"%i)
+		var store=game.hud.panel.get_child(-1)
+		var cards:Array=store.get_children().filter(func(child): return child is Sheet)
+		check(cards.size()==Parts.SHOP[i].size(),"all products visible")
+		check(not store.detailed,"concise product cards by default")
+		key(KEY_F)
+		check(store.detailed and cards.all(func(c): return c.detailed),"show full product info")
+		key(KEY_ESCAPE)
+		check(not store.detailed and game.mode==Game.Mode.STORE,"escape collapses details only")
+		for j in cards.size():
+			var id:int=Parts.SHOP[i][j]
+			check(cards[j].key_id==j+1 and cards[j].name_line==Parts.NAMES[id],"product and keyboard agree %d"%id)
+			check(not products.has(id) and Parts.shop_page(id)==i,"unique page %d"%id)
+			var code:int=Parts.PRODUCTS[id]
+			check(Parts.department(i)==(Parts.station(code) if code>=0 else Parts.STATIONS.size()),"section matches physical stand")
+			products[id]=true
+		key(KEY_TAB)
+	check(game.page==0 and products.size()==Parts.PRICE.size()-2,"wrap and full stock")
+	for id in Parts.INSTANCES.size():
+		check(Parts.INSTANCES[Parts.PRODUCTS[Parts.shelf_product(id)]]==Parts.INSTANCES[id],"correct spare for shelf %d"%id)
+	var store=game.hud.panel.get_child(-1)
+	var pos:Vector2=store.global_position
+	press_at(pos+Vector2(108,274))
+	check(game.page==1,"parts via side menu")
+	press_at(pos+Vector2(627,128))
+	check(game.page==2,"coolers subcategory")
+	press_at(pos+Vector2(1111,652))
+	check(game.hud.panel.get_child(-1).detailed,"read product by mouse")
+	key(KEY_ESCAPE)
+	press_at(pos+Vector2(119,404))
+	check(game.page==5,"weapon stand via side menu")
+	key(KEY_G)
+	key(KEY_ESCAPE)
+	check(game.mode==Game.Mode.STORE and game.page==5,"Esc returns to same department")
+	key(KEY_ESCAPE)
+	check(game.mode==Game.Mode.SHOP and p.active==start and p.credits==price,"navigation preserves selection and balance")
+	await process_frame
+
+func purchase_controls() -> void:
+	var p:=game.profile
+	p.credits=1200
+	for i in 4: check(p.buy_car(),"add car for pagination")
+	key(KEY_G)
+	var menu=game.hud.panel.get_child(-1)
+	var pos:Vector2=menu.global_position
+	var active:int=p.active
+	press_at(pos+Vector2(368,45))
+	check(menu.section==menu.Page.CARS,"open car list")
+	press_at(pos+Vector2(1130,562))
+	check(menu.first==5 and menu.selected==active and p.active==active,"page without selection")
+	press_at(pos+Vector2(1030,184))
+	check(menu.selected==6 and p.active==active and menu.section==menu.Page.OVERVIEW,"preview car on next page")
+	key(KEY_ESCAPE)
+	Act.use(game,6)
+	var store=game.hud.panel.get_child(-1)
+	var card=store.cards[0]
+	var before:int=p.credits
+	press_at(card.global_position+Vector2(144,100))
+	check(p.credits==before,"no debit on artwork")
+	press_at(card.purchase_button.global_position+Vector2(105,20))
+	check(p.credits==before-Parts.PRICE[2] and "01" in game.hud.panel.get_child(-1).receipt,"only purchase button charges and names stand")
+	key(KEY_ESCAPE)
+
 func test() -> void:
 	migration()
 	layout()
@@ -202,8 +366,10 @@ func test() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	await physics_frame
+	await navigation()
 	order_test()
 	await transfers()
+	purchase_controls()
 	await create_timer(.3).timeout
 	game.queue_free()
 	await create_timer(.2).timeout

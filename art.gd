@@ -117,21 +117,21 @@ func chassis(root: Node3D) -> void:
 func garage(root: Node3D) -> void:
 	model(root,"workshop")
 	var floor_body := solid(root,Vector3(0,-.2,0),Vector3(18,.4,18),STEEL)
-	surface(floor_body.get_child(0),Color("958775"),"concrete")
+	surface(floor_body.get_child(0),Color("777d80"),"concrete")
 	model(root,"quarry").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	box(root,Vector3(0,-.14,-28),Vector3(50,.25,39),Color("a67c56"))
 	var key := OmniLight3D.new()
 	root.add_child(key)
 	key.position = Vector3(-1,4,3)
 	key.omni_range = 11
-	key.light_color = Color("ffdeb5")
+	key.light_color = Color("fff0d5")
 	key.light_energy = 1.65
 	key.name = "BayLight"
 	key.shadow_enabled = Rendering.level>0
 	var rim := OmniLight3D.new()
 	root.add_child(rim)
 	rim.position = Vector3(3,3,-4)
-	rim.light_color = Color("ffebbd")
+	rim.light_color = Color("cbebff")
 	rim.light_energy = 1.65
 	rim.omni_range = 10
 	box(root,Vector3(0,6,0),Vector3(18,.3,18),INK)
@@ -141,28 +141,30 @@ func garage(root: Node3D) -> void:
 		solid(root,Vector3(6*s,3,-9),Vector3(6,6,.5),INK)
 		box(root,Vector3(3*s,2.5,-8.7),Vector3(.38,5,.55),GOLD)
 		box(root,Vector3(2.78*s,2.5,-8.6),Vector3(.08,5,.55),MINT)
-		box(root,Vector3(2*s,.01,-2),Vector3(.09,.02,13),GOLD)
+		box(root,Vector3(2*s,.012,-2.6),Vector3(.065,.016,11.7),GOLD)
 		for z in range(-8,9,4):
 			box(root,Vector3(8.5*s,3,z),Vector3(.5,6,.65),INK)
 			box(root,Vector3(4*s,5.7,z),Vector3(8,.4,.6),STEEL)
 			box(root,Vector3(4*s,5.48,z),Vector3(5,.08,.28),MINT)
 			box(root,Vector3(5*s,.015,z),Vector3(7,.02,.035),INK)
-		for z in range(-7,-2):
+		for z in [-7,-5.5,-4]:
 			box(root,Vector3(.38*s,.025,z),Vector3(.9,.03,.17),WHITE).rotation.y = -s*.49
 	for s in [-1,1]:
-		for i in 12:
-			box(root,Vector3(2.28*s,.023,-1+i*.5),Vector3(.39,.025,.18),GOLD).rotation.y = s*.5
+		for end in [-1,1]:
+			box(root,Vector3(1.69*s,.02,3.22*end),Vector3(.68,.02,.072),GOLD)
+			for i in 3:
+				box(root,Vector3(2.19*s,.023,end*(2.52+i*.27)),Vector3(.28,.018,.09),GOLD).rotation.y=s*.52
 		for i in 3:
 			box(root,Vector3(6*s,1+i*.44,-8.66),Vector3(5,.16,.12),STEEL)
 	box(root,Vector3(0,5,-8.8),Vector3(6,2,.55),INK)
-	sign3(root,Vector3(0,4.7,-8.4),"↑   ВЫЕЗД   /   07",MINT,.009)
+	sign3(root,Vector3(0,4.68,-8.4),"↑   ВЫЕЗД",WHITE,.009)
 	solid(root,Vector3(-4.4,.51,0),Vector3(1.4,1.02,6),INK)
 	solid(root,Vector3(-5.1,1.65,0),Vector3(.18,3.3,6),STEEL)
-	sign3(root,Vector3(-4.80,2.85,0),"ОСНАСТКА",WHITE,.006).rotation.y = PI/2
 	solid(root,Vector3(4.5,.9,1),Vector3(1.35,1.8,1.3),GOLD)
 	box(root,Vector3(4.5,1.42,1),Vector3(1.45,.94,1.45),INK)
-	sign3(root,Vector3(4.5,1.5,1.74),"Z   /   07",MINT,.0036)
-	sign3(root,Vector3(3.75,1.5,1),"КРЕДИТЫ\n[ E ]",MINT,.0036).rotation.y = -PI/2
+	var terminal:=sign3(root,Vector3(3.69,1.44,1),"[ E ]",Color("63e8db"),.004)
+	terminal.rotation.y=-PI/2
+	terminal.visibility_range_end=3.25
 
 	Depot.garage(self,root)
 	preload("res://models/complex.gd").equipment(self,root,7)
