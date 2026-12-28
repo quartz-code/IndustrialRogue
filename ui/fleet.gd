@@ -35,6 +35,9 @@ var car:Dictionary
 var model:Dictionary
 var stats:Dictionary
 var first:=0
+var all_slots:=false
+var build_rows:Array[Dictionary]=[]
+var row_height:=0
 var editor:Control
 var clipboard:=""
 
@@ -43,30 +46,8 @@ func open(host,from_shop:=false) -> void:
 	game=host
 	p=game.profile
 	selected=p.active
-	viewport=SubViewport.new()
-	viewport.size=RENDER_SIZE
-	viewport.own_world_3d=true
-	viewport.transparent_bg=true
-	viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	add_child(viewport)
+	viewport=Showroom.studio(self,RENDER_SIZE)
 	viewport.add_child(stand_root)
-	var cam:=Camera3D.new()
-	viewport.add_child(cam)
-	cam.fov=36
-	cam.name="Camera"
-	cam.environment=Environment.new()
-	cam.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	cam.environment.ambient_light_color=Color("dfdfea")
-	cam.environment.ambient_light_energy=.75
-	var sun:=DirectionalLight3D.new()
-	viewport.add_child(sun)
-	sun.rotation_degrees=Vector3(-50,-32,0)
-	sun.light_energy=.78
-	var fill:=DirectionalLight3D.new()
-	viewport.add_child(fill)
-	fill.rotation_degrees=Vector3(-28,142,0)
-	fill.light_color=Color("c4e1ff")
-	fill.light_energy=.45
 	shadow=MeshInstance3D.new()
 	var plane:=PlaneMesh.new()
 	plane.size=Vector2(4.5,5.7)
@@ -84,6 +65,7 @@ func browse(id:int,shop:=false) -> void:
 	confirm=false
 	editing=false
 	section=Page.OVERVIEW
+	all_slots=false
 	message=""
 	car=Chassis.create(0) if shop else p.cars[id]
 	model=Chassis.TYPES[car.model]
@@ -143,25 +125,29 @@ func rebuild() -> void:
 		return
 	if purchase:
 		quiet("Мои машины",285,24,165,browse.bind(selected))
-	elif p.cars.size()>1:
-		quiet("Мои машины",285,24,165,select_section.bind(Page.CARS),section==Page.CARS)
-	if not purchase:
+	else:
+		if p.cars.size()>1:
+			quiet("Мои машины",285,24,165,select_section.bind(Page.CARS),section==Page.CARS)
 		quiet("Купить авто",460 if p.cars.size()>1 else 285,24,155,browse.bind(selected,true))
-	if direct: quiet("Магазин",625 if p.cars.size()>1 else 460,24,140,game.terminal)
+	if direct: button("Магазин  →",805,24,172,game.terminal)
 
 	var nested:=section!=Page.OVERVIEW or purchase
-	if nested:
-		quiet("Esc    К машине" if inspected else "Esc    Назад",44,635,187,cancel)
-	elif not direct or selected!=p.active:
-		quiet("Esc    В цех" if direct else "Esc    В магазин",44,635,187,cancel)
+	var back:="В цех" if direct else "В магазин"
+	if nested: back="К машине" if inspected else "Назад"
+	if nested or not direct or selected!=p.active or can_board():
+		quiet("Esc    "+back,44,635,187,cancel)
 	if purchase:
-		button("Купить за %d кр."%model.price,900,633,336,ask,true,50,19)
+		var order_btn:=button("Купить за %d кр."%model.price,900,633,336,ask,true,50,19)
+		if p.credits<model.price:
+			order_btn.disabled=true
+			order_btn.text="Цена    %d кр."%model.price
+	elif can_board():
+		button("За руль      →",900,633,336,take_wheel,true,50,20).tooltip_text="Enter   ·   Сесть за руль"
 	else:
-		var back:="Esc    В цех" if direct and not nested else "В цех"
-		button(back if selected==p.active else "Выбрать машину",900,633,336,choose,true,50,19)
-		if not inspected:
-			quiet("Внешность",689,635,165,customize)
-
+		var action:="Esc    В цех" if direct and not nested else "В цех"
+		button(action if selected==p.active else "Выбрать машину",900,633,336,choose,true,50,19)
+	if not purchase and not inspected:
+		button("Оформление",686,635,178,customize)
 
 	if section==Page.OVERVIEW:
 		if not purchase:
@@ -172,9 +158,9 @@ func rebuild() -> void:
 		for i in pages.size():
 			var page:int=pages[i]
 			var title:String="Комплектация" if purchase and page==Page.BUILD else TITLES[page]
-			var link:=quiet("   "+title,900,402+i*62,336,select_section.bind(page),false,56,19)
+			var link:=quiet("         "+title,900,402+i*62,336,select_section.bind(page),false,56,19)
 			link.alignment=HORIZONTAL_ALIGNMENT_LEFT
-			link.flat=true
+			link.draw.connect(draw_link.bind(link,page))
 			if page==Page.BUILD and not Chassis.missing(car).is_empty(): link.add_theme_color_override("font_color",Ink.GOLD)
 	else:
 		var name_text:String="Комплектация" if purchase and section==Page.BUILD else TITLES[section]
@@ -188,12 +174,8 @@ func rebuild() -> void:
 				hit_area(Rect2(900,164+(i-first)*73,336,66),p.cars[id].title,browse.bind(id))
 			if first>0: button("Предыдущие",900,539,160,turn_page.bind(-1),false,42)
 			if first+PER_PAGE<ids.size(): button("Следующие",1076,539,160,turn_page.bind(1),false,42)
-		elif section==Page.BUILD and not purchase:
-			for i in BUILD_ROWS.size():
-				var key:String=BUILD_ROWS[i][1]
-				var id:int=car.mounted[key]
-				if id<0: continue
-				hit_area(Rect2(900,157+i*28,336,28),"Осмотреть  ·  "+Parts.title(p.catalog(id)),inspect_part.bind(key))
+		elif section==Page.BUILD:
+			prepare_build()
 
 	# This control is outside the drag area handled below.
 	hit_area(Rect2(670,529,176,42),"Сменить ракурс",flip_view)
@@ -330,6 +312,15 @@ func order() -> void:
 		message="Покупка отменена. Проверьте профиль."
 		rebuild()
 
+func can_board() -> bool:
+	return section==Page.OVERVIEW and not (editor or editing or confirm or purchase) \
+		and selected==p.active and not game.session and game.held<0 and p.missing().is_empty()
+
+func take_wheel() -> void:
+	if game.mode!=game.Mode.FLEET or not game.can_switch() or not can_board(): return
+	game.resume(game.Mode.SHOP)
+	game.interact(5)
+
 func choose() -> void:
 	if selected==p.active:
 		game.resume(game.Mode.SHOP)
@@ -362,6 +353,12 @@ func _input(event:InputEvent) -> void:
 		if not event.echo: cancel()
 		return
 	if editor or editing or confirm: return
+	if event is InputEventKey and event.pressed and not event.echo and can_board():
+		var key:int=event.physical_keycode if event.physical_keycode else event.keycode
+		if key in [KEY_ENTER,KEY_KP_ENTER]:
+			get_viewport().set_input_as_handled()
+			take_wheel()
+			return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		var point:Vector2=make_input_local(event).position
 		dragging=event.pressed and PREVIEW.has_point(point) and not Rect2(670,529,176,42).has_point(point)
@@ -413,6 +410,24 @@ func draw_vehicles(g:Ink) -> void:
 		if not ready: state+="  ·  Нужна сборка"
 		g.text(918,y+51,state,15,g.CYAN if ready else ALERT,245)
 
+func draw_link(link:Button,page:Page) -> void:
+	var g:=Ink.new(link)
+	var tone:=g.GOLD if page==Page.BUILD and not Chassis.missing(car).is_empty() else g.PALE
+	match page:
+		Page.STATS:
+			for i in 3: g.box(12+i*7,33-i*5,4,5+i*5,tone)
+		Page.BUILD:
+			for i in 2:
+				var y:=23+10*i
+				g.line(11,y,31,y,tone,2)
+				g.circle(17+i*9,y,3.8,tone)
+		Page.HISTORY:
+			link.draw_arc(Vector2(21,28),9,0,TAU,32,tone,2,true)
+			g.line(21,22,21,28,tone,2)
+			g.line(21,28,26,31,tone,2)
+	g.line(313,22,319,28,tone,2)
+	g.line(319,28,313,34,tone,2)
+
 func draw_overview(g:Ink) -> void:
 	var title:String=model.title if purchase else car.title
 	g.text(900,151,short_text(title,g.heavy,20,282),30,g.MILK,336 if purchase else 282,g.LEFT,g.heavy)
@@ -424,8 +439,11 @@ func draw_overview(g:Ink) -> void:
 	var state:=Chassis.next_task(car)
 	var ready:=state.is_empty()
 	if ready: state="Готова к выезду"
-	g.circle(908,182,5,g.CYAN if ready else g.GOLD)
-	g.text(925,188,state,17,g.CYAN if ready else g.GOLD,311)
+	if ready:
+		g.line(902,182,908,188,g.CYAN,2.5)
+		g.line(908,188,918,176,g.CYAN,2.5)
+	else: g.circle(908,182,5,g.GOLD)
+	g.text(928,188,state,17,g.CYAN if ready else g.GOLD,311)
 	var compare:bool=not purchase and selected!=p.active
 	if compare: g.text(900,229,"Разница с машиной в цехе",15,MUTED,336)
 	var y:=267
@@ -439,8 +457,6 @@ func draw_overview(g:Ink) -> void:
 	for i in (2 if purchase else 3):
 		var top:=402+i*62
 		g.box(900,top,336,1,BORDER)
-		g.line(1213,top+22,1219,top+28,MUTED,2)
-		g.line(1219,top+28,1213,top+34,MUTED,2)
 
 func number(value:float) -> String:
 	return String.num(value,2).trim_suffix(".0").replace(".",",")
@@ -452,19 +468,36 @@ func draw_delta(g:Ink,key:String,x:int,y:int,width:int) -> void:
 	g.text(x,y,"—" if delta==0 else sign_text+number(delta),16,MUTED if delta==0 else tint,width,g.RIGHT,g.heavy)
 
 func draw_preview(g:Ink) -> void:
-	# Soft, unmarked studio backdrop. Retain the contact shadow from the live viewport.
-	var a:=Color("b4c9ce")
-	var b:=Color("ecf1ed")
-	draw_polygon(PackedVector2Array([Vector2(44,112),Vector2(864,112),Vector2(864,586),Vector2(44,586)]),
-		PackedColorArray([b,Color("d5e2e1"),a,Color("c6d4d4")]))
-	draw_set_transform(Vector2(454,462),0,Vector2(1,.26))
-	draw_circle(Vector2.ZERO,333,Color(g.INK,.052))
-	draw_arc(Vector2.ZERO,333,0,TAU,128,Color(g.MILK,.78),3,true)
+	Showroom.background(self,PREVIEW)
+	# Paint the stand behind the live model. Keep the centre clear at every yaw.
+	for x in [96,145,194]:
+		g.polygon([x,112,x+23,112,x-24,224,x-47,224],Color(g.PAPER,.06))
+	g.box(44,407,820,2,Color(g.MILK,.2))
+	for side in [-1,1]:
+		var edge:int=454+side*410
+		var inner:int=454+side*282
+		g.line(edge,514,inner,407,Color(g.INK,.18),2)
+		g.line(edge,510,inner,407,Color(g.MILK,.19),1)
+	draw_set_transform(Vector2(454,457),0,Vector2(1,.285))
+	draw_circle(Vector2(0,26),329,Color("26343f"),true,-1,true)
+	draw_circle(Vector2.ZERO,329,Color("536670"),true,-1,true)
+	draw_arc(Vector2.ZERO,328,0,TAU,160,Color("97abb0"),4,true)
+	draw_arc(Vector2.ZERO,308,0,TAU,160,Color("33454f"),3,true)
+	for start in [.36,2.38,3.5,5.51]:
+		draw_arc(Vector2.ZERO,321,start,start+.41,32,g.GOLD,7,true)
 	draw_set_transform(Vector2.ZERO)
 	draw_texture_rect(viewport.get_texture(),PREVIEW,false)
 	if editing or confirm: return
-	g.box(670,529,176,42,Color(g.INK,.86))
-	g.text(671,556,"Вид спереди" if rear_view else "Вид сзади",16,g.MILK,174,g.CENTER,g.heavy)
+	g.box(670,529,176,42,Color(g.INK,.91))
+	g.text(695,556,"Вид спереди" if rear_view else "Вид сзади",16,g.MILK,142,g.CENTER,g.heavy)
+	draw_arc(Vector2(692,550),9,-PI*.76,PI*.79,28,g.GOLD,2,true)
+	g.polygon([681,547,688,547,687,540],g.GOLD)
+	g.box(61,529,164,42,Color(g.INK,.91))
+	draw_arc(Vector2(82,546),6,PI,TAU,16,g.PALE,1.6,true)
+	draw_arc(Vector2(82,554),6,0,PI,16,g.PALE,1.6,true)
+	for x in [76,88]: g.line(x,546,x,554,g.PALE,1.6)
+	g.line(82,544,82,548,g.GOLD,2)
+	g.text(98,556,"Вращение",16,g.MILK,114,g.CENTER,g.heavy)
 	if inspected: draw_part(g)
 
 func draw_part(g:Ink) -> void:
@@ -534,31 +567,91 @@ func draw_specs(g:Ink) -> void:
 
 	g.text(943,571,"Орудия  %d/3   ·   СУО  %d   ·   %d кг"%[guns,chips,equipment_mass],16,g.CYAN,278,g.LEFT,g.heavy)
 
-func draw_build(g:Ink) -> void:
-	g.box(900,155,336,436,PANEL)
+func toggle_slots() -> void:
+	all_slots=not all_slots
+	if not all_slots and socket in ["fr","rl","rr"] and matching_wheels():
+		clear_inspection()
+	rebuild()
+
+func matching_wheels() -> bool:
+	var kind:=-1
+	for key in ["fl","fr","rl","rr"]:
+		var id:int=car.mounted[key]
+		if id<0: return false
+		var type:int=Parts.INSTANCES[p.catalog(id)]
+		if kind>=0 and type!=kind: return false
+		kind=type
+	return true
+
+func prepare_build() -> void:
+	build_rows.clear()
+	var combined:=not all_slots and matching_wheels()
 	var unarmed:bool=Parts.GUNS.all(func(key): return car.mounted[key]<0)
-	for i in BUILD_ROWS.size():
-		var slot:Array=BUILD_ROWS[i]
+	for slot:Array in BUILD_ROWS:
 		var key:String=slot[1]
 		var id:int=car.mounted[key]
-		var y:=157+i*28
-		var active:=socket==key
-		if active or (section==Page.BUILD and id>=0 and Rect2(900,y,336,28).has_point(get_local_mouse_position())):
-			g.box(900,y,336,28,BORDER if active else TILE)
-			g.box(900,y,4,28,g.GOLD)
-		var required:=key in ["engine","battery","radiator","fl","fr","rl","rr"] or (unarmed and key in Parts.GUNS)
-		var title:String=Parts.spec(p.catalog(id)).title if id>=0 else ("Нет" if required else "—")
-		if key in Parts.GUNS and id>=0:
-			title=title.split(" ")[0]
-			if car.mounted[key+"_ai"]>=0:
-				title+=" · "+("авто" if not purchase and p.automatic.get(id,false) else "СУО")
-		if i>=9 and id>=0: title="Бархан" if p.catalog(id)>=13 else "Штатное"
-		g.text(914,y+20,slot[0],15,MUTED,153)
-		g.text(1074,y+20,title,15,ALERT if required and id<0 else (g.GOLD if active else g.MILK),150,g.RIGHT,g.heavy)
-		g.box(914,y+27,310,1,BORDER)
-	g.text(914,543,"Капот",15,MUTED)
-	g.text(1074,543,"Открыт" if car.hood else "Закрыт",15,ALERT if car.hood else g.MILK,150,g.RIGHT,g.heavy)
-	if not purchase and not inspected:
-		var hint:="Нажмите на деталь для осмотра"
-		if unarmed: hint="Нужно хотя бы одно орудие"
-		g.text(940,574,hint,15,g.GOLD if unarmed else g.CYAN,284,g.CENTER)
+		var required:bool=key in ["engine","battery","radiator","fl","fr","rl","rr"] or (unarmed and key=="roof")
+		if not all_slots and id<0 and not required: continue
+		if combined and key in ["fr","rl","rr"]: continue
+		var label:String=slot[0]
+		var title:="Нет" if required else "—"
+		if unarmed and key=="roof": label="Оружие"
+		if id>=0:
+			title=Parts.spec(p.catalog(id)).title
+			if key in Parts.GUNS:
+				title=title.split(" ")[0]
+				if car.mounted[key+"_ai"]>=0:
+					title+=" · "+("авто" if not purchase and p.automatic.get(id,false) else "СУО")
+			if Parts.spec(p.catalog(id)).kind=="wheel":
+				if combined: label="Колёса  ×4"
+				title="Бархан" if p.catalog(id)>=13 else ("Штатные" if combined else "Штатное")
+		build_rows.append({key=key,label=label,title=title,missing=required and id<0})
+	if all_slots or car.hood:
+		build_rows.append({key="hood",label="Капот",title="Открыт" if car.hood else "Закрыт",missing=car.hood})
+	row_height=mini(52,floori(378./build_rows.size()))
+	for i in build_rows.size():
+		var row:=build_rows[i]
+		if purchase or row.key=="hood": continue
+		var id:int=car.mounted[row.key]
+		var area:=Rect2(900,157+i*row_height,336,row_height)
+		if id>=0:
+			hit_area(area,"Осмотреть  ·  "+Parts.title(p.catalog(id)),inspect_part.bind(row.key))
+		elif row.missing and selected==p.active:
+			var code:=spare_for(row.key)
+			if code>=0:
+				row.title="Найти в цехе  →"
+				hit_area(area,Parts.spec(code).title,game.locate_part.bind(code))
+			else:
+				row.title="В магазин  →"
+				hit_area(area,"Открыть отдел",open_department.bind(row.key))
+	button("Свернуть" if all_slots else "Все крепления",900,547,336,toggle_slots,false,39,16)
+
+func spare_for(key:String) -> int:
+	# A removed part may have moved to another car. Only offer what is still on the rack.
+	for site:Dictionary in model.mounts.values():
+		if site.key!=key: continue
+		var shelves:Dictionary=p.shelves()
+		var old:int=p.catalog(car.removed.get(key,-1))
+		if shelves.has(old) and Chassis.accepts(site,old): return old
+		for code:int in shelves:
+			if Chassis.accepts(site,code): return code
+	return -1
+
+func open_department(key:String) -> void:
+	game.page=Parts.shop_page(Parts.shelf_product(model.kit[key]))
+	game.terminal()
+
+func draw_build(g:Ink) -> void:
+	for i in build_rows.size():
+		var row:=build_rows[i]
+		var y:=157+i*row_height
+		var active:bool=socket==row.key
+		var hover:=Rect2(900,y,336,row_height).has_point(get_local_mouse_position())
+		if active or (hover and not purchase and row.key!="hood"):
+			g.box(900,y,336,row_height,BORDER if active else TILE)
+			g.box(900,y,4,row_height,g.GOLD)
+		var font_size:=17 if row_height>=38 else 15
+		var base:=y+int(row_height*.5)+6
+		g.text(914,base,row.label,font_size,MUTED,148)
+		g.text(1066,base,row.title,font_size,ALERT if row.missing else (g.GOLD if active else g.MILK),156,g.RIGHT,g.heavy)
+		g.box(914,y+row_height-1,308,1,BORDER)

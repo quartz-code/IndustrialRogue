@@ -35,11 +35,16 @@ func open(host,message:String) -> void:
 			var section:int=pages[i]
 			tab(Parts.SECTIONS[section],300+i*244,107,244,game.change_page.bind(section),section==page,46,17)
 	var products:Array=Parts.SHOP[page]
+	var shelf:=Showroom.shelf(self,game.art,products)
 	var x:=int(768-products.size()*158+10)
 	for i in products.size():
 		var id:int=products[i]
 		var card:=Product.new()
 		card.setup_product(p,id)
+		if shelf:
+			card.preview=shelf.get_texture()
+			if card.locate_button:
+				card.locate_button.pressed.connect(game.locate_part.bind(Parts.PRODUCTS[id]))
 		add_child(card)
 		cards.append(card)
 		card.position=Vector2(x+316*i,168 if pages.size()>1 else 135)
@@ -56,6 +61,7 @@ func toggle_details() -> void:
 	detail_button.text="F   Свернуть" if detailed else "F   Подробнее"
 	for card in cards:
 		card.detailed=detailed
+		if card.locate_button: card.locate_button.visible=not detailed
 		card.queue_redraw()
 
 func _unhandled_input(event:InputEvent) -> void:

@@ -14,6 +14,7 @@ const Hud = preload("res://hud.gd")
 enum Mode { SHOP, DRIVE, FIGHT, PAUSE, CARDS, STORE, FLEET, LOBBY, SEATED }
 var mode := Mode.SHOP
 var previous := Mode.SHOP
+var adjusting:=false
 var prefs := Preferences.new()
 var handling := Handling.new()
 var sun := DirectionalLight3D.new()
@@ -104,6 +105,22 @@ func change_setting(key: String, value: Variant) -> void:
 	if not prefs.save():
 		hud.note("Настройки действуют только до выхода")
 
+func pause_menu() -> void:
+	adjusting=false
+	hud.menu("Пауза")
+	hud.menu_button("Продолжить",-190,-126,380,unpause,true).grab_focus()
+	hud.menu_button("Настройки",-190,-60,380,open_settings)
+	var y:=0
+	if previous==Mode.FIGHT:
+		hud.menu_button("Эвакуация",-190,y,380,evacuate)
+		y+=60
+	if leave_session.has_connections():
+		hud.menu_button("Главное меню",-190,y,380,leave_session.emit)
+
+func open_settings() -> void:
+	adjusting=true
+	hud.settings(prefs.values,change_setting,pause_menu)
+
 func unpause() -> void:
 	if mode==Mode.PAUSE:
 		resume(previous)
@@ -132,8 +149,8 @@ func garage() -> void:
 	Service.shelves(art,world)
 	actor = CharacterBody3D.new()
 	world.add_child(actor)
-	actor.position = Vector3(2.44,0,4.35)
-	actor.rotation.y = .568
+	actor.position = Vector3(2.44,0,4.35) if session else Vector3(3.38,0,3.98)
+	actor.rotation.y = .568 if session else .72
 	art.collider(actor,Vector3(.58,1.8,.58)).position.y = .91
 	camera = Camera3D.new()
 	actor.add_child(camera)
@@ -141,6 +158,7 @@ func garage() -> void:
 	camera.fov = prefs.values.fov-16
 	camera.rotation.x = -.113
 	held = -1
+	hud.workshop.destination=-1
 	target = -1
 	refresh()
 	resume(Mode.SHOP)
@@ -226,7 +244,7 @@ func toggle_hood() -> void:
 		refresh())
 
 func resume(next: Mode) -> void:
-	if mode==Mode.FLEET:
+	if mode in [Mode.FLEET,Mode.STORE]:
 		hud.menu("")
 	if next==Mode.SHOP: hud.workshop.expanded=false
 	mode = next
@@ -289,6 +307,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if held>=0:
 				put_back()
 				return
+			if key==KEY_Q and hud.workshop.destination>=0:
+				hud.workshop.destination=-1
+				last_focus=-2
+				focus()
+				return
 		if mode==Mode.FLEET: return
 		if mode in [Mode.SHOP,Mode.STORE] and key==KEY_G:
 			open_fleet()
@@ -309,17 +332,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			pick(key-KEY_1,run.generation)
 			return
 		if key == KEY_ESCAPE:
-			if mode in [Mode.PAUSE,Mode.STORE]:
+			if mode==Mode.PAUSE and adjusting:
+				pause_menu()
+			elif mode in [Mode.PAUSE,Mode.STORE]:
 				resume(previous)
 			elif mode in [Mode.SHOP,Mode.DRIVE,Mode.FIGHT]:
 				previous = mode
 				mode = Mode.PAUSE
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				sound.cue("menu")
-				hud.pause(prefs.values,change_setting,unpause)
-				if previous==Mode.FIGHT: hud.button("Эвакуация",-431,238,238,evacuate)
-				if leave_session.has_connections():
-					hud.button("Главное меню",193,238,238,leave_session.emit)
+				hud.workshop.hide()
+				hud.hint.hide()
+				pause_menu()
 		elif mode == Mode.STORE and key in [KEY_1,KEY_2,KEY_3]:
 			if key-KEY_1<Parts.SHOP[page].size(): purchase(Parts.SHOP[page][key-KEY_1])
 		elif key == KEY_E and mode == Mode.SHOP:
@@ -359,6 +383,7 @@ func focus() -> void:
 	var ui:=hud.workshop
 	ui.busy=assembly.busy() or hood_busy or lift.busy()
 	if ui.busy:
+		ui.hide_marker()
 		if last_focus!=-3:
 			if profile.mounts.has(last_focus) and profile.can_fit(last_focus,held):
 				objects[last_focus].hide()
@@ -371,6 +396,18 @@ func focus() -> void:
 		target=-1
 		return
 	target=assembly.aim(self)
+	if held>=0: ui.destination=-1
+	var guide:bool=profile.outings==0 and held<0 and ui.reason.is_empty()
+	if ui.destination>=0 and target!=Parts.storage(ui.destination):
+		var shelf:=Parts.shelf(ui.destination)
+		var distance_to_part:=camera.global_position.distance_to(shelf)
+		# Lift distant markers above the car, then settle onto the part as we approach.
+		var height:=lerpf(shelf.y+.28,3.55,smoothstep(3.,9.,distance_to_part))
+		ui.point_to(camera,Vector3(shelf.x,height,shelf.z),roundi(distance_to_part))
+	elif guide and target<0:
+		var side:=1. if actor.position.x>=0 else -1.
+		ui.point_to(camera,car.position+Vector3(side*1.12,1.56,-.32))
+	else: ui.hide_marker()
 	if target==last_focus: return
 	for idx:int in profile.mounts:
 		if profile.can_fit(idx,held) and objects.has(idx):
@@ -382,12 +419,13 @@ func focus() -> void:
 	if target<0:
 		key=""
 		if held>=0: msg=ui.placement
+		elif ui.destination>=0:
+			msg="Стеллаж %02d   ·   %s"%[Parts.station(ui.destination)+1,Parts.spec(ui.destination).title]
 		elif not ui.reason.is_empty(): msg=ui.reason
-		elif ui.guide and profile.outings==0:
+		elif guide:
 			key="WASD"
-			msg="Подойдите к двери сбоку"
+			msg="К двери кабины"
 	if target==5:
-		ui.guide=false
 		msg="Сесть за руль" if profile.missing().is_empty() else "Проверить машину"
 	elif target==6:
 		key="E"
@@ -435,7 +473,6 @@ func interact(index:int) -> void:
 	if mode!=Mode.SHOP or assembly.busy() or hood_busy or index<0: return
 	if lift.busy() and index!=5: return
 	hud.dismiss_result()
-	hud.workshop.guide=false
 	if index==7:
 		toggle_hood()
 	elif index==6:
@@ -675,6 +712,17 @@ func pick(index: int, token: int) -> void:
 		else:
 			resume(Mode.FIGHT)
 
+# The shop groups wheels into sets, but each physical wheel has its own shelf.
+func locate_part(code:int) -> void:
+	if mode not in [Mode.STORE,Mode.FLEET] or code<0 or code>=Parts.INSTANCES.size(): return
+	for item:int in profile.shelves():
+		if Parts.INSTANCES[item]!=Parts.INSTANCES[code]: continue
+		hud.workshop.destination=item
+		last_focus=-2
+		resume(Mode.SHOP)
+		focus()
+		return
+
 func terminal(message := "") -> void:
 	previous = Mode.SHOP
 	mode = Mode.STORE
@@ -704,6 +752,7 @@ func purchase(id: int) -> void:
 		sound.cue("buy")
 		var code:int=Parts.PRODUCTS[id]
 		var destination:="Весь автопарк"
+		hud.workshop.destination=code
 		if code>=0:
 			var station:=Parts.station(code)
 			destination="%02d  %s, %s"%[station+1,Parts.STATIONS[station],Parts.LOCATION[station]]

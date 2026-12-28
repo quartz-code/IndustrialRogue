@@ -104,8 +104,7 @@ func hide_battle() -> void:
 
 func place(item: Control, x: float,y: float, w: float,h: float) -> void:
 	panel.add_child(item)
-	item.anchor_left = .5
-	item.anchor_top = .5
+	item.set_anchors_preset(Control.PRESET_CENTER)
 	item.position = panel.size*.5 + Vector2(x,y)
 	item.size = Vector2(w,h)
 	item.pivot_offset = item.size*.5
@@ -150,38 +149,92 @@ func store(message:String) -> void:
 	place(supply,-640,-360,1280,720)
 	supply.open(get_parent(),message)
 
+func menu_button(title:String,x:int,y:int,width:int,action:Callable,active:=false,px:=19) -> Button:
+	var b:Button=button(title,x,y,width,action)
+	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	b.focus_mode=Control.FOCUS_ALL
+	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size",px)
+	for state in ["normal","hover","pressed","focus"]:
+		var frame:=StyleBoxFlat.new()
+		frame.content_margin_left=26
+		frame.content_margin_right=38
+		frame.bg_color=(Ink.GOLD if state=="normal" else Ink.PAPER) if active else (Ink.GUN if state=="normal" else Color("374350"))
+		if state=="focus":
+			frame.draw_center=false
+			frame.set_border_width_all(2)
+			frame.border_color=Ink.MILK
+		frame.skew=Vector2(.12,0)
+		b.add_theme_stylebox_override(state,frame)
+		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",Ink.INK if active else Ink.MILK)
+	b.size.y=54 if active else 46
+	return b
+
 const OPTIONS := [
-	["volume","Громкость",0,1,.05],["sensitivity","Мышь",.3,2,.1],
-	["fullscreen","Полный экран",0,1,1],["quality","Графика",0,2,1],
-	["shake","Движение камеры",0,1,.05],["fov","Обзор в кабине",68,90,1]]
-func pause(settings: Dictionary, changed: Callable, resume_callable: Callable) -> void:
-	menu("ПАУЗА    /    НАСТРОЙКИ")
+	["volume","Громкость"],["sensitivity","Чувствительность мыши"],
+	["fullscreen","Полный экран"],["quality","Графика"],
+	["shake","Тряска камеры"],["fov","Обзор в кабине"]]
+
+func settings(values:Dictionary,changed:Callable,back:Callable) -> void:
+	menu("Настройки")
 	for i in OPTIONS.size():
-		var option: Array = OPTIONS[i]
-		var y := -208+i*67
-		var text := label(panel,option[1],22)
-		text.position = panel.size*.5+Vector2(-320,y+6)
-		var value := label(panel,"",20,Ink.CYAN)
-		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		value.position = panel.size*.5+Vector2(32,y+6)
-		value.size = Vector2(220,32)
-		update_option(option,settings,value)
-		for signum in [-1,1]:
-			button("−" if signum<0 else "+",113+signum*152,y,58,adjust.bind(option,settings,value,changed,signum))
-	button("Esc    Продолжить",-160,238,320,resume_callable)
+		var key:String=OPTIONS[i][0]
+		var y:=-218+i*66
+		var text:=label(panel,OPTIONS[i][1],20)
+		place_label(text,-368,y,318)
+		if key=="fullscreen":
+			var toggle:=CheckButton.new()
+			place(toggle,235,y,133,42)
+			toggle.button_pressed=values[key]
+			toggle.text="Вкл." if toggle.button_pressed else "Выкл."
+			toggle.add_theme_font_size_override("font_size",18)
+			toggle.toggled.connect(func(on:bool):
+				toggle.text="Вкл." if on else "Выкл."
+				changed.call("fullscreen",on))
+		elif key=="quality":
+			var select:=OptionButton.new()
+			place(select,-30,y,398,42)
+			for option in ["Экономная","Средняя","Высокая"]: select.add_item(option)
+			select.select(values[key])
+			select.item_selected.connect(func(index:int): changed.call("quality",index))
+		else:
+			var limits:Vector2=preload("res://preferences.gd").LIMITS[key]
+			var slider:=HSlider.new()
+			place(slider,-30,y,292,42)
+			for state in ["slider","grabber_area","grabber_area_highlight"]:
+				var track:=StyleBoxFlat.new()
+				track.bg_color=Color("475461") if state=="slider" else Ink.CYAN
+				track.content_margin_top=3
+				track.content_margin_bottom=3
+				track.set_corner_radius_all(3)
+				slider.add_theme_stylebox_override(state,track)
+			slider.min_value=limits.x
+			slider.max_value=limits.y
+			slider.step=1. if key=="fov" else .05
+			slider.value=values[key]
+			var value:=label(panel,option_text(key,slider.value),19,Ink.CYAN)
+			place_label(value,269,y,99)
+			value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+			# Preview while dragging and save once on release. Keys apply immediately.
+			slider.drag_started.connect(func(): slider.set_meta("drag",true))
+			slider.drag_ended.connect(func(updated:bool):
+				slider.remove_meta("drag")
+				if updated: changed.call(key,slider.value))
+			slider.value_changed.connect(func(amount:float):
+				value.text=option_text(key,amount)
+				if not slider.has_meta("drag"): changed.call(key,amount))
+	var close:=menu_button("Esc    Назад",-152,218,304,back,true)
+	close.alignment=HORIZONTAL_ALIGNMENT_CENTER
+	close.grab_focus()
 
-func adjust(item: Array, settings: Dictionary, value: Label, changed: Callable, direction: int) -> void:
-	var next := clampf(float(settings[item[0]])+direction*float(item[4]),item[2],item[3])
-	changed.call(item[0],bool(next) if item[0]=="fullscreen" else next)
-	update_option(item,settings,value)
+func place_label(item:Label,x:int,y:int,w:int) -> void:
+	item.set_anchors_preset(Control.PRESET_CENTER)
+	item.position=panel.size*.5+Vector2(x,y)
+	item.size=Vector2(w,42)
+	item.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 
-func update_option(item: Array,settings: Dictionary,value: Label) -> void:
-	var current: Variant = settings[item[0]]
-	match item[0]:
-		"quality": value.text = ["Экономная","Средняя","Высокая"][int(current)]
-		"fullscreen": value.text = "Да" if current else "Нет"
-		"fov": value.text = "%d°"%int(current)
-		_: value.text = "%d %%"%roundi(float(current)*100)
+func option_text(key:String,amount:float) -> String:
+	return "%d°"%int(amount) if key=="fov" else "%d %%"%roundi(amount*100)
 
 func result(win: bool,kills: int,reward: int,level: int) -> void:
 	dismiss_result()

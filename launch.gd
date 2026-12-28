@@ -41,9 +41,7 @@ func show_page(next:String,note:="") -> void:
 	inputs.clear()
 	hud.show()
 	if next=="settings":
-		hud.pause(prefs.values,change_setting,show_page.bind("home"))
-		hud.panel.get_child(0).text="НАСТРОЙКИ"
-		hud.panel.get_child(-1).text="Назад"
+		hud.settings(prefs.values,change_setting,show_page.bind("home"))
 		return
 	hud.menu("")
 	var form:=Form.new()

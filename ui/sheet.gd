@@ -1,5 +1,6 @@
 extends Button
 
+const Showroom=preload("res://ui/showroom.gd")
 const Print = preload("res://ui/stamps.gd")
 const Parts = preload("res://parts.gd")
 const Run = preload("res://run.gd")
@@ -25,6 +26,8 @@ var detailed:=false
 var product_id:=-1
 var free_count:=0
 var purchase_button:Button
+var locate_button:Button
+var preview:Texture2D
 const BRIEF := [
 	"Снижает получаемый урон","Укрепляют все машины","Видит врагов дальше",
 	"Больше мощности","Лучше держат дорогу на песке","Быстрее заряжает способности",
@@ -185,6 +188,19 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	purchase_button.mouse_entered.connect(queue_redraw)
 	purchase_button.mouse_exited.connect(queue_redraw)
 	purchase_button.pressed.connect(pressed.emit)
+	if free_count>0:
+		locate_button=Button.new()
+		add_child(locate_button)
+		locate_button.position=Vector2(18,290)
+		locate_button.size=Vector2(260,42)
+		locate_button.text="На полке ×%d    ·    Найти  →"%free_count
+		locate_button.tooltip_text="Показать в цехе"
+		locate_button.mouse_default_cursor_shape=CURSOR_POINTING_HAND
+		locate_button.focus_mode=FOCUS_NONE
+		locate_button.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		locate_button.flat=true
+		locate_button.add_theme_color_override("font_color",Print.CYAN)
+		locate_button.add_theme_color_override("font_hover_color",Print.MILK)
 
 func _ready() -> void:
 	flat = true
@@ -209,8 +225,14 @@ func draw_product(g:Print) -> void:
 	var over:=available and purchase_button.is_hovered()
 	g.box(0,0,296,432,Color("1c2531"))
 	var height:=128 if detailed else 197
-	g.box(0,0,296,height,Color("d6dfdd"))
-	g.paint(item_id,Vector2(148,height*.5),tint,.65 if detailed else .93)
+	if preview:
+		Showroom.background(self,Rect2(0,0,296,height))
+		var tile:=Vector2(Showroom.CELL)
+		var width:=height*1.5
+		draw_texture_rect_region(preview,Rect2((296.-width)*.5,0,width,height),Rect2((key_id-1)*tile.x,0,tile.x,tile.y))
+	else:
+		g.box(0,0,296,height,Color("d6dfdd"))
+		g.paint(item_id,Vector2(148,height*.5),tint,.65 if detailed else .93)
 	if detailed:
 		g.text(16,159,name_line,21,g.MILK,264,g.LEFT,g.heavy)
 		g.text(16,185,quantity if quantity else "Для всех машин",15,g.PALE,264)
@@ -221,7 +243,6 @@ func draw_product(g:Print) -> void:
 	else:
 		g.text(18,238,name_line,22,g.MILK,260,g.LEFT,g.heavy)
 		g.text(18,269,BRIEF[product_id-2],17,g.PALE,260)
-		if free_count>0: g.text(18,311,"На полке  ×%d"%free_count,16,g.CYAN,260)
 	if available:
 		g.box(18,366,260,48,g.PAPER if over else g.GOLD)
 		g.box(29,377,26,26,Color(g.INK,.12))

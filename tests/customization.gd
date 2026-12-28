@@ -83,6 +83,11 @@ func run() -> void:
 	e.change_mode(true)
 	e.sliders[2].value=50
 	check(e.draft.primary!=e.draft.rims and e.hex.text==e.draft.primary.to_upper(),"HSV to HEX")
+	e.back()
+	await process_frame
+	check(e.confirming and e.sliders.is_empty(),"confirm from advanced color editor")
+	e.back()
+	check(e.advanced and e.sliders.size()==3 and e.hex.text==e.draft.primary.to_upper(),"resume advanced color editor")
 	e.color("##x")
 	check(e.message!="","invalid hex")
 	e.select(5)

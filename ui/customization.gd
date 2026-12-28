@@ -1,8 +1,9 @@
 extends Control
 
+const Showroom=preload("res://ui/showroom.gd")
 const Ink=preload("res://ui/ink.gd")
 const Coat=preload("res://livery.gd")
-const CATEGORIES:=["Основной","Дополнительный","Акцентный","Диски","Рисунок","Бортовой номер","Оформления"]
+const CATEGORIES:=["Основной","Дополнительный","Акцентный","Диски","Рисунок","Бортовой номер","Готовые схемы"]
 const PALETTE:=[
 	"efa22c","dc7624","ffcc19","ff5144","b32539","ee2757",
 	"20232d","424a56","788691","b8c5c6","f4e7c5","f7f8fb",
@@ -28,6 +29,7 @@ var message:=""
 var active_view:=0
 
 func open(fleet) -> void:
+	get_viewport().size_changed.connect(queue_redraw)
 	host=fleet
 	size=Vector2(1280,720)
 	original=Coat.resolved(host.car.style,host.model)
@@ -145,6 +147,7 @@ func apply() -> void:
 	host.close_editor(true)
 
 func btn(title:String,x:int,y:int,w:int,h:int,action:Callable,on:=false,tint:=Color.TRANSPARENT) -> Button:
+	var primary:bool=action==apply
 	var b:=Button.new()
 	tools.add_child(b)
 	b.position=Vector2(x,y)
@@ -155,13 +158,13 @@ func btn(title:String,x:int,y:int,w:int,h:int,action:Callable,on:=false,tint:=Co
 	b.add_theme_font_size_override("font_size",16)
 	for state in ["normal","hover","pressed"]:
 		var frame:=StyleBoxFlat.new()
-		frame.bg_color=Ink.GOLD if on else Ink.GUN
+		frame.bg_color=Ink.GOLD if primary else (Color("32404c") if on or state!="normal" else Color("1c2531"))
 		if tint.a>0: frame.bg_color=tint
-		frame.set_border_width_all(3 if on or state!="normal" else 1)
-		frame.border_color=Ink.MILK if state!="normal" else (Ink.GOLD if on else Color("44505d"))
+		frame.set_border_width_all(3 if tint.a>0 and (on or state!="normal") else 1)
+		frame.border_color=Ink.MILK if state!="normal" else (Ink.GOLD if on else Color("273440"))
 		frame.set_corner_radius_all(3)
 		b.add_theme_stylebox_override(state,frame)
-		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",Ink.INK if on else Ink.MILK)
+		b.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",Ink.INK if primary else (Ink.GOLD if on else Ink.MILK))
 	b.pressed.connect(host.game.sound.cue.bind("menu"))
 	b.pressed.connect(action)
 	return b
@@ -190,7 +193,7 @@ func rebuild() -> void:
 		return
 	for i in 7:
 		if i<4 and Coat.CHANNELS[i] not in host.model.finish.zones: continue
-		var b:=btn(CATEGORIES[i],48,148+i*57,197,47,select.bind(i),category==i)
+		var b:=btn(CATEGORIES[i],48,148+((i+1)%7)*57,197,47,select.bind(i),category==i)
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size",15)
 		b.text="  "+b.text
@@ -199,7 +202,7 @@ func rebuild() -> void:
 			b.add_child(glyph)
 			glyph.mouse_filter=MOUSE_FILTER_IGNORE
 			glyph.position=Vector2(161,12)
-			glyph.draw.connect(draw_symbol.bind(glyph,i,Ink.INK if i==category else Ink.CYAN))
+			glyph.draw.connect(draw_symbol.bind(glyph,i,Ink.GOLD if i==category else Ink.PALE))
 		if i<4:
 			var chip:=ColorRect.new()
 			b.add_child(chip)
@@ -210,8 +213,8 @@ func rebuild() -> void:
 	for i in 5:
 		btn(["Сброс вида","Спереди","Сзади","Сбоку","Три четверти"][i],261+i*131,559,124,39,view.bind(i),active_view==i)
 	btn("Esc   Назад",48,628,194,44,back)
-	btn("Сброс к заводскому",264,628,202,44,preset.bind(host.model.finish.factory))
-	btn("Отменить",824,628,174,44,discard)
+	if category!=6: btn("Заводская схема",264,628,202,44,preset.bind(host.model.finish.factory))
+	btn("Не сохранять",824,628,174,44,discard)
 	btn("Применить",1010,628,219,44,apply,true)
 	match category:
 		6:
@@ -242,7 +245,7 @@ func rebuild() -> void:
 func colors() -> void:
 	var value:String=draft[Coat.CHANNELS[category]]
 	btn("Палитра",936,214,139,37,change_mode.bind(false),not advanced)
-	btn("Точно  /  HSV",1081,214,147,37,change_mode.bind(true),advanced)
+	btn("HSV и HEX",1081,214,147,37,change_mode.bind(true),advanced)
 	if advanced:
 		var c:=Color(value)
 		for i in 3:
@@ -258,6 +261,7 @@ func colors() -> void:
 		for i in PALETTE.size():
 			var code:String=PALETTE[i]
 			btn("",937+i%6*49,266+floori(i/6.)*37,44,32,color.bind(code),code==value,Color(code))
+	if not advanced: return
 	hex=LineEdit.new()
 	tools.add_child(hex)
 	hex.position=Vector2(997,461)
@@ -276,32 +280,29 @@ func change_mode(value:bool) -> void:
 
 func _draw() -> void:
 	var g:=Ink.new(self)
-	g.polygon([23,20,1257,20,1257,670,1227,700,23,700],g.INK,3,g.STEEL)
-	g.polygon([24,21,393,21,357,94,24,94],g.GOLD)
-	g.zenit(50,39,39,g.INK)
-	g.text(111,73,"ВНЕШНОСТЬ",32,g.INK,229,g.LEFT,g.slant)
-	g.text(403,69,host.car.title,27,g.PAPER,440,g.LEFT,g.heavy)
-	g.stripes(887,46,5,21,g.RUST)
-	g.text(986,65,"ОКРАСКА   /   БЕСПЛАТНО",16,g.CYAN,241,g.RIGHT,g.heavy)
-	g.text(49,132,"ЗОНЫ И СХЕМЫ",15,g.PALE,198,g.LEFT,g.heavy)
-	g.text(936,134,CATEGORIES[category].to_upper(),19,g.GOLD,290,g.LEFT,g.heavy)
-	g.box(261,115,648,432,Color("d4c7ac"))
-	g.dots(262,116,Color(g.INK,.20))
-	g.stripes(757,129,9,16,Color("b8a689"))
-	g.text(280,149,"ЗН   /   "+("—" if draft.plate=="" else draft.plate),18,g.INK,155,g.LEFT,g.heavy)
+	var margin:=(get_viewport_rect().size-size)*.5
+	g.box(-margin.x,-margin.y,size.x+2*margin.x,size.y+2*margin.y,Color("121822"))
+	g.zenit(44,29,33,g.GOLD)
+	g.text(93,56,"Оформление",28,g.MILK,250,g.LEFT,g.heavy)
+	g.text(384,55,host.car.title,20,g.PALE,524)
+	g.text(937,55,"Бесплатно",17,g.CYAN,288,g.RIGHT)
+	g.box(44,88,1192,1,Color("273440"))
+	g.text(49,132,"Дизайн",18,g.PALE,198,g.LEFT,g.heavy)
+	g.text(936,134,CATEGORIES[category],19,g.MILK,290,g.LEFT,g.heavy)
+	Showroom.background(self,FRAME)
 	draw_texture_rect(host.viewport.get_texture(),FRAME,false)
-	g.text(49,569,"ЛКМ    /   Вращение",15,g.PALE,198,g.LEFT,g.heavy)
-	g.text(49,593,"Колесо   /   Масштаб",15,g.PALE,198,g.LEFT,g.heavy)
-	g.line(48,611,1229,611,g.STEEL,2)
-	g.text(483,657,message if message!="" else ("Изменения не сохранены" if draft!=original else "Сохранённый вид"),16,g.GOLD if draft!=original or message!="" else g.PALE,321,g.CENTER,g.heavy)
+	g.text(49,569,"ЛКМ    Вращение",15,g.PALE,198)
+	g.text(49,593,"Колесо    Масштаб",15,g.PALE,198)
+	g.box(44,611,1192,1,Color("273440"))
+	if message!="": g.text(483,657,message,16,g.GOLD,321,g.CENTER,g.heavy)
 	if category<4:
 		var key:String=Coat.CHANNELS[category]
 		for i in 2:
 			var x:=937+i*145
 			g.text(x,161,["Исходный","Выбранный"][i],14,g.PALE)
 			g.box(x,169,140,31,Color(original[key] if i==0 else draft[key]))
-		g.text(939,488,"HEX",17,g.PALE)
-		if advanced:
+		if advanced and not confirming:
+			g.text(939,488,"HEX",17,g.PALE)
 			for i in 3:
 				g.text(943,288+63*i,["Тон","Насыщенность","Яркость"][i],16,g.MILK)
 				g.text(1160,288+63*i,str(int(sliders[i].value))+("°" if i==0 else "%"),16,g.CYAN,62,g.RIGHT)
@@ -310,7 +311,7 @@ func _draw() -> void:
 			g.text(953+136*i,338,draft.plate[i] if draft.plate!="" else "–",100,g.PAPER,119,g.CENTER,g.heavy)
 		g.text(935,543,"На бортах и бампере",16,g.PALE,292,g.CENTER)
 	if confirming:
-		g.box(25,22,1230,674,Color(g.INK,.82))
+		g.box(0,0,1280,720,Color(g.INK,.88))
 		g.box(310,274,650,182,g.GUN)
 		g.box(310,274,650,5,g.GOLD)
 		g.text(330,339,"Сохранить изменения внешности?",26,g.MILK,611,g.CENTER,g.heavy)

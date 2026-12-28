@@ -199,6 +199,7 @@ func transfers() -> void:
 func key(code:Key) -> void:
 	var event:=InputEventKey.new()
 	event.physical_keycode=code
+	event.keycode=code
 	event.pressed=true
 	root.push_input(event,true)
 
@@ -359,6 +360,89 @@ func purchase_controls() -> void:
 	check(p.credits==before-Parts.PRICE[2] and "01" in game.hud.panel.get_child(-1).receipt,"only purchase button charges and names stand")
 	key(KEY_ESCAPE)
 
+func first_trip() -> void:
+	game=Game.new()
+	var p:=game.profile
+	p.path=path+".trip"
+	root.add_child(game)
+	game.set_physics_process(false)
+	await physics_frame
+	var hint:=game.hud.workshop
+	game.focus()
+	check(hint.pin!=Vector2.ZERO and hint.input=="WASD","first trip points to cabin")
+	key(KEY_G)
+	var menu=game.hud.panel.get_child(-1)
+	var origin:Vector2=menu.global_position
+	check(menu.can_board(),"ready active solo car can board")
+	menu.select_section(menu.Page.BUILD)
+	check(menu.build_rows.size()==5 and menu.matching_wheels(),"stock car uses five rows")
+	key(KEY_ENTER)
+	check(game.mode==Game.Mode.FLEET,"Enter in assembly stays in garage")
+	press_at(origin+Vector2(1032,565))
+	check(menu.all_slots and menu.build_rows.size()==14,"all sockets on demand")
+	press_at(origin+Vector2(1032,565))
+	check(not menu.all_slots and menu.build_rows.size()==5,"collapse sockets")
+	key(KEY_ESCAPE)
+	menu.edit()
+	menu.title_input.text="Смена"
+	key(KEY_ENTER)
+	check(p.current.title=="Смена" and game.mode==Game.Mode.FLEET,"Enter only saves the new name")
+	press_at(origin+Vector2(875,44))
+	check(game.mode==Game.Mode.STORE,"garage to shop")
+	var store=game.hud.panel.get_child(-1)
+	var turbine=store.cards[1]
+	check(turbine.preview!=null and store.cards[0].preview==turbine.preview,"one render for department")
+	check(turbine.locate_button.visible and not store.cards[0].locate_button,"only free stock has a link")
+	key(KEY_F)
+	check(not turbine.locate_button.visible,"details do not overlap link")
+	key(KEY_F)
+	press_at(turbine.locate_button.get_global_rect().get_center())
+	check(game.mode==Game.Mode.SHOP and hint.destination==0 and p.credits==0,"find a free part with zero credits")
+	key(KEY_Q)
+	check(hint.destination<0 and game.held<0,"hide marker without taking")
+	p.credits=320
+	Act.use(game,6)
+	game.change_page(1)
+	key(KEY_2)
+	check(p.credits==248 and hint.destination==4,"purchase marks the correct motor")
+	key(KEY_ESCAPE)
+	game.focus()
+	check(hint.pin!=Vector2.ZERO and hint.metres>3 and "МК-II" in hint.message,"distance to purchased item")
+	Act.use(game,20)
+	game.focus()
+	check(game.held==4 and hint.pin==Vector2.ZERO and hint.destination<0,"pickup clears marker")
+	Act.store(game)
+	Act.use(game,7)
+	Act.use(game,8)
+	Act.store(game)
+	key(KEY_G)
+	menu=game.hud.panel.get_child(-1)
+	key(KEY_ENTER)
+	check(game.mode==Game.Mode.FLEET and not menu.can_board(),"no boarding with missing motor")
+	menu.select_section(menu.Page.BUILD)
+	press_at(origin+Vector2(1100,183))
+	check(game.mode==Game.Mode.SHOP and hint.destination==3 and p.credits==248,"locate original motor before upgrade")
+	Act.use(game,19)
+	Act.use(game,8)
+	Act.use(game,7)
+	key(KEY_G)
+	menu=game.hud.panel.get_child(-1)
+	menu.browse(1,true)
+	check(not menu.can_board(),"cannot board preview for sale")
+	menu.cancel()
+	var saved:=FileAccess.get_sha256(p.path)
+	press_at(origin+Vector2(1031,656))
+	check(game.mode==Game.Mode.DRIVE and not game.hud.panel.visible,"board by mouse")
+	check(FileAccess.get_sha256(p.path)==saved,"boarding changes no save data")
+	for i in 150:
+		if game.mode!=Game.Mode.DRIVE: break
+		game.drive(1./60,1,0,false)
+	check(game.mode==Game.Mode.FIGHT,"first drive crosses the gate")
+	# Let the final door and engine cues finish before releasing the audio player.
+	await create_timer(.5).timeout
+	game.queue_free()
+	await create_timer(.2).timeout
+
 func test() -> void:
 	migration()
 	layout()
@@ -373,5 +457,6 @@ func test() -> void:
 	await create_timer(.3).timeout
 	game.queue_free()
 	await create_timer(.2).timeout
+	await first_trip()
 	print("FLEET checks=",checks," failed=",failures)
 	quit(1 if failures else 0)

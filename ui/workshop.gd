@@ -18,7 +18,10 @@ var reason:=""
 var placement:=""
 var vehicle:=""
 var expanded:=false
-var guide:=true
+var destination:=-1
+var pin:=Vector2.ZERO
+var direction:=0
+var metres:=0
 var busy:=false
 var alpha:=1.
 var pulse:=0.
@@ -118,9 +121,44 @@ func _process(delta:float) -> void:
 	pulse=maxf(0.,pulse-delta*3.3)
 	queue_redraw()
 
+func hide_marker() -> void:
+	if pin!=Vector2.ZERO:
+		pin=Vector2.ZERO
+		queue_redraw()
+
+func point_to(camera:Camera3D,where:Vector3,distance:=0) -> void:
+	var local:=camera.to_local(where)
+	var next:=Vector2.ZERO
+	var edge:=0
+	if local.z<-.05:
+		next=camera.unproject_position(where).round()
+	if local.z>=-.05 or next.x<35 or next.x>size.x-35:
+		edge=1 if local.x>=0 else -1
+		next=Vector2(size.x-36 if edge>0 else 36.,size.y*.5)
+	next.y=clampf(next.y,78.,size.y-124.)
+	if pin==next and direction==edge and metres==distance: return
+	metres=distance
+	pin=next
+	direction=edge
+	queue_redraw()
+
+func draw_marker(g:Ink) -> void:
+	if pin==Vector2.ZERO: return
+	var color:=g.CYAN if destination>=0 else g.GOLD
+	if metres>3 and destination>=0:
+		var x:=clampf(pin.x-30.,12.,size.x-72.)
+		g.box(x,pin.y-65,60,26,Color(g.INK,.93))
+		g.text(x,pin.y-46,"%d м"%metres,15,g.MILK,60,g.CENTER,g.heavy)
+	draw_set_transform(pin,-direction*PI*.5)
+	g.circle(0,-18,14,Color(g.INK,.9),2,color)
+	g.polygon([-7,-7,7,-7,0,2],color)
+	g.circle(0,-18,5,color)
+	draw_set_transform(Vector2.ZERO)
+
 func _draw() -> void:
 	if vehicle.is_empty(): return
 	var g:=Ink.new(self)
+	draw_marker(g)
 	var p:=size*.5
 	var c:=GREEN if pulse>0 else (g.CYAN if marker else accent)
 	var r:=12. if marker else 6.
@@ -143,6 +181,8 @@ func _draw() -> void:
 		items.append(["F","Скрыть" if expanded else "Сравнить"])
 	if hand>=0 and input!="Q" and not busy:
 		items.append(["Q","Вернуть"])
+	elif destination>=0 and input=="" and not busy:
+		items.append(["Q","Скрыть метку"])
 	elif hand<0 and serial<0 and input not in ["Esc","Q"] and not busy:
 		items.append(["G","Гараж"])
 	if items.is_empty(): return

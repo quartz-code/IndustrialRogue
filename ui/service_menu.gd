@@ -1,6 +1,7 @@
 extends Control
 
 # Shared 1280 x 720 layout for the two workshop screens.
+const Showroom=preload("res://ui/showroom.gd")
 const Ink = preload("res://ui/ink.gd")
 const Parts = preload("res://parts.gd")
 const BORDER := Color("414d5c")
@@ -12,6 +13,9 @@ const PAGE := Color("121822")
 var controls: Control
 var game
 var p
+
+func _ready() -> void:
+	get_viewport().size_changed.connect(queue_redraw)
 
 func reset_controls() -> void:
 	if controls:
@@ -63,7 +67,8 @@ func quiet(label:String,x:int,y:int,w:int,action:Callable,active:=false,h:=44,px
 	return btn
 
 func frame(g:Ink,title:String) -> void:
-	g.box(0,0,1280,720,PAGE)
+	var margin:=(get_viewport_rect().size-size)*.5
+	g.box(-margin.x,-margin.y,size.x+2*margin.x,size.y+2*margin.y,PAGE)
 	g.zenit(43,29,33,g.GOLD)
 	g.text(93,56,title,28,g.MILK,210,g.LEFT,g.heavy)
 	g.box(44,88,1192,1,PANEL)

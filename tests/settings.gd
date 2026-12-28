@@ -14,6 +14,14 @@ func expect(ok: bool, label: String) -> void:
 		failures += 1
 		push_error(label)
 
+func press(code:Key) -> void:
+	for down in [true,false]:
+		var event:=InputEventKey.new()
+		event.keycode=code
+		event.physical_keycode=code
+		event.pressed=down
+		root.push_input(event,true)
+
 func verify() -> void:
 	var game: Game = preload("res://main.tscn").instantiate()
 	var prefix := "user://settings-test-%d"%Time.get_ticks_usec()
@@ -31,6 +39,22 @@ func verify() -> void:
 	saved.path = game.prefs.path
 	saved.restore()
 	expect(saved.values==game.prefs.values and saved.values.fov==90 and saved.values.shake==0,"settings roundtrip and bounds")
+	press(KEY_ESCAPE)
+	expect(game.mode==Game.Mode.PAUSE and not game.adjusting,"pause opens on actions")
+	press(KEY_DOWN)
+	press(KEY_ENTER)
+	expect(game.adjusting,"open settings from pause")
+	var controls:=game.hud.panel.get_children()
+	var sliders:=controls.filter(func(item:Node): return item is HSlider)
+	expect(sliders.size()==4 and controls.any(func(item:Node): return item is CheckButton) and controls.any(func(item:Node): return item is OptionButton),"all six settings available")
+	if sliders.size()==4:
+		sliders[1].value=1.5
+		saved.restore()
+		expect(is_equal_approx(saved.values.sensitivity,1.5) and saved.values.volume==0,"slider saves the right setting")
+	press(KEY_ESCAPE)
+	expect(game.mode==Game.Mode.PAUSE and not game.adjusting,"back to pause")
+	press(KEY_ESCAPE)
+	expect(game.mode==Game.Mode.SHOP and game.hud.workshop.visible,"back to workshop")
 	for bus in ["Engine","Ambient","UI","SFX","Music"]:
 		expect(AudioServer.get_bus_index(bus)>0,bus)
 	var sound := game.sound
