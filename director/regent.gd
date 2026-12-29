@@ -108,7 +108,8 @@ func advance(dt: float, target: Vector3, velocity: Vector3, pressure: float,
 	var before := position
 	var yaw := rotation.y
 	var cruise: float = ram.speed
-	if not shooting and phase==Phase.STRIKE and remaining>0. and dt>0.:
+	var accelerating := not shooting and phase==Phase.STRIKE and remaining>0. and dt>0.
+	if accelerating:
 		# Integrate the eased drive curve over this step so distance, duration
 		# and the collision sweeps remain the same even on the final tick.
 		var a: float = 1.-remaining/ram.duration
@@ -116,7 +117,7 @@ func advance(dt: float, target: Vector3, velocity: Vector3, pressure: float,
 		var blend := .68 if special.move==Special.Move.MARCH else .52
 		ram.speed = cruise*lerpf(1.,(smoothstep(0.,1.,b)-smoothstep(0.,1.,a))/(b-a),blend)
 	var contact := super.advance(dt,target,velocity,pressure,car,bodies)
-	ram.speed = cruise
+	if accelerating: ram.speed = cruise
 	if dt>0.:
 		rig.suspension(dt,(position-before).dot(basis.z)/dt,angle_difference(yaw,rotation.y)/dt)
 	special.step(dt,self,rig,target,phase==Phase.WINDUP,phase==Phase.STRIKE,remaining,tuning())

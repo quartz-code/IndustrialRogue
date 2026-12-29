@@ -6,6 +6,7 @@ const Bot = preload("res://models/bots.gd")
 const HOT := Color("fff3ae")
 const PINK := Color("ff2866")
 const FIRE := Color("ff591e")
+signal cue(id: String, point: Vector3, db: float)
 signal harm(amount: int, from: Vector3)
 signal impact(point: Vector3, size: float)
 var art: Art

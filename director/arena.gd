@@ -4,6 +4,7 @@ const Field = preload("res://director/field.gd")
 const Title = preload("res://ui/director_title.gd")
 const Escape = preload("res://director/escape.gd")
 @export var trial := Field.Trial.THISTLE
+var foley := preload("res://director/foley.gd").new()
 var exhaust := preload("res://director/machine_fx.gd").new()
 var escape: Escape
 var battle: Field
@@ -26,7 +27,11 @@ func _ready() -> void:
 	world.add_child(alarms)
 	alarms.build(art)
 	world.add_child(exhaust)
-	exhaust.cue.connect(func(id: String, p: Vector3, db: float): sound.at(id,p,db))
+	world.add_child(foley)
+	battle.cue.connect(foley.at)
+	exhaust.cue.connect(func(id: String, p: Vector3, db: float):
+		if foley.CLIPS.has(id): foley.at(id,p,db)
+		else: sound.at(id,p,db))
 	exhaust.quake.connect(func(p: Vector3, amount: float):
 		var proximity := 1.-smoothstep(10.,49.,actor.position.distance_to(p))
 		view.impact = maxf(view.impact,amount*proximity))
@@ -59,22 +64,24 @@ func create_field() -> Run:
 	battle.module_hit.connect(func(part: Field.Machine.Modules.Part, point: Vector3):
 		titles.show_part(part.label,part.hp,part.capacity,battle.seconds)
 		exhaust.damage_part(part,point))
-	battle.press.locked.connect(func(_point: Vector3): sound.cue("wave",-7.,"SFX"))
+	battle.press.locked.connect(func(p: Vector3): foley.at("press_lock",p,-13.))
 	battle.press.dropped.connect(func(point: Vector3):
 		exhaust._shockwave(point,battle.press.RADIUS,exhaust.FUCHSIA)
 		exhaust.quake.emit(point,.28)
-		sound.at("crash",point,-4.))
+		# One strike, even with both wing hammers down.
+		if point==battle.press.anchor: foley.at("press",point,-8.))
 	battle.special_impact.connect(func(point: Vector3, radius: float):
 		exhaust._shockwave(point,radius,exhaust.FUCHSIA if battle.introduced else exhaust.ORANGE)
 		exhaust.quake.emit(point,minf(.24,radius*.018))
-		sound.at("detonate",point,-13. if radius<4. else -7.))
+		if is_equal_approx(radius,1.65) or is_equal_approx(radius,Field.Regent.Special.SHELL_RADIUS):
+			sound.at("detonate",point,-15.))
 	battle.reveal.connect(_reveal)
 	battle.evacuating.connect(_evacuate_pilot)
 	return battle
 
 func _impact(point: Vector3) -> void:
 	fx.blast(point)
-	sound.at("detonate",point,-9.)
+	foley.at("quartz",point,-9.)
 
 func _reveal() -> void:
 	battle.director.fired.connect(_impact)
@@ -85,6 +92,7 @@ func _reveal() -> void:
 
 func _start_camera() -> void:
 	intro = 0.
+	foley.stop()
 	titles.part_until = 0.
 	hud.hide()
 	hud.fade = 0.
@@ -159,6 +167,7 @@ func _physics_process(dt: float) -> void:
 		if intro>=(3.8 if titles.regent else 11.): _release()
 		else: _frame_intro(dt)
 		return
+	foley.pause(mode!=Mode.FIGHT)
 	super._physics_process(dt)
 	if ended or escape: return
 	if battle.completed:
@@ -224,6 +233,7 @@ func finish(win: bool) -> void:
 	hud.hint.hide()
 	hud.fade = 0.
 	score.stop()
+	foley.stop()
 	sound.garage()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var result := "Регент повержен" if trial==Field.Trial.DUEL else "Руководство эвакуировано"

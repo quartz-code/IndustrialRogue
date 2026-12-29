@@ -17,6 +17,7 @@ var relay_strikes := 0
 var completed := false
 var introduced := false
 var cooled := false
+signal cue(id: String, point: Vector3, db: float)
 signal special_impact(point: Vector3, size: float)
 signal module_hit(part: Machine.Modules.Part, point: Vector3)
 signal reveal
@@ -34,11 +35,12 @@ func _guard(at: Vector3, level_rank: int, kind: Rules.Kind, copy := false) -> Gu
 	bot.deploy(art, level_rank, 1)
 	if bot is Regent:
 		bot.modules.hit.connect(module_hit.emit)
+		bot.special.cue.connect(cue.emit)
 		bot.special.harm.connect(damage)
 		bot.special.impact.connect(special_impact.emit)
 	bot.position = at
 	bot.winding.connect(warning.emit)
-	bot.fired.connect(boss_fired.emit)
+	if not bot is Regent: bot.fired.connect(boss_fired.emit)
 	spawned += 1
 	bot.set_meta("serial",spawned)
 	bots.append(bot)
@@ -58,7 +60,7 @@ func supplies(_has_plan: bool, _outings: int) -> void:
 func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 	if bot.hp <= 0 or not bots.has(bot): return
 	if bot is Regent and amount>0:
-		var to_hull := bot.deflect(origin,amount)
+		var to_hull: int = bot.deflect(origin,amount)
 		if bot.modules.damage(origin,amount): to_hull = mini(to_hull,maxi(1,roundi(amount*.45)))
 		amount = to_hull
 	if bot == director:
@@ -99,6 +101,7 @@ func _arrive() -> void:
 	add_child(director)
 	director.deploy(art)
 	director.modules.hit.connect(module_hit.emit)
+	director.special.cue.connect(cue.emit)
 	director.special.harm.connect(damage)
 	director.special.impact.connect(special_impact.emit)
 	director.position = Vector3(0,0,-46)

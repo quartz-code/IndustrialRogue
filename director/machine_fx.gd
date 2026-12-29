@@ -123,9 +123,9 @@ func _launch(b: Machine) -> void:
 		_shockwave(b.lock,Machine.Quartz.RADIUS,FUCHSIA)
 	elif b.airborne:
 		_shockwave(b.position,8.,YELLOW)
-		cue.emit("lift_up",b.position,-7.)
+		cue.emit("pounce",b.position,-9.)
 	else:
-		cue.emit("throttle",b.position,-6.)
+		cue.emit("dash" if b.stage==3 else "ram",b.position,-9.)
 		for s: float in [-1.,1.]:
 			_burst(b.to_global(Vector3(s*5.,.47,6.2)),9,11.)
 
@@ -134,7 +134,7 @@ func _stop(b: Machine) -> void:
 		if b.interrupted: return
 		_shockwave(b.position,Machine.SPLASH,ORANGE)
 		quake.emit(b.position,.34)
-		cue.emit("detonate",b.position,-5.)
+		cue.emit("land",b.position,-8.)
 	elif _stage!=2:
 		var edge := b.to_global(Vector3(0,.27,-8.14))
 		_burst(edge,22,15.)
@@ -192,7 +192,7 @@ func update_machine(dt: float, b: Machine) -> void:
 		_pulse_in = .54
 		var point := b.relay.global_position
 		_add(Kind.RING,point,Vector3.UP*10.,Vector3(4.,4.,4.),FUCHSIA,.53)
-		cue.emit("selector",point,-9.)
+		cue.emit("relay",point,-13.)
 	_call = b.calling
 	tick(dt,b,0.)
 
@@ -208,12 +208,18 @@ func regent(dt: float, guard: Regent) -> void:
 	var attacking := guard.phase==guard.Phase.STRIKE
 	if attacking and not _regent_attack:
 		if guard.shooting:
+			if guard.special.move!=Regent.Special.Move.FORT:
+				var corridor := guard.special.move==Regent.Special.Move.CORRIDOR
+				cue.emit("corridor" if corridor else "salvo",guard.position,-14. if corridor else -9.)
 			for i in 2:
+				if guard.special.move==Regent.Special.Move.FORT: break
 				if not guard.rig.guns[i].visible: continue
 				var tip := guard.to_global(guard.rig.muzzle(i))
 				_burst(tip,8,7.)
 				_add(Kind.CLOUD,tip,guard.basis.z*2.,Vector3.ONE*1.35,HOT,.15)
-		else: cue.emit("throttle",guard.position,-8.)
+		else:
+			var march := guard.special.move==Regent.Special.Move.MARCH
+			cue.emit("march" if march else "plough",guard.position,-10.)
 	elif _regent_attack and not attacking and not guard.shooting:
 		var blade := guard.to_global(Vector3(0,.35,4.42))
 		_burst(blade,14,9.)

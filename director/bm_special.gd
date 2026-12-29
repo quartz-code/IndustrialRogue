@@ -102,6 +102,7 @@ func step(dt: float, target: Vector3, body: Node3D, rig: Rig) -> void:
 				if not spent[i]:
 					spent[i] = true
 					rig.discharge(i%2,1.42)
+					cue.emit("claw",rig.muzzle(i%2),-10.)
 					if on_line(target,a,b,CLAW_WIDTH): harm.emit(14,a)
 					impact.emit(a.lerp(b,.68),2.)
 				var foot := Vector3.UP*.36
@@ -116,6 +117,7 @@ func step(dt: float, target: Vector3, body: Node3D, rig: Rig) -> void:
 			done = spent.all(func(x: bool): return x)
 		Move.TAIL:
 			charge(marks[0],elapsed/1.35)
+			if previous<1.17 and elapsed>=1.17: cue.emit("tail",origin,-8.)
 			if previous<1.35 and elapsed>=1.35:
 				impact.emit(origin,TAIL_RADIUS)
 				if target.distance_to(origin)<=TAIL_RADIUS and Ground.clear_path(origin,target):
@@ -151,6 +153,7 @@ func _orbs(dt: float, target: Vector3, rig: Rig) -> void:
 		if not starts[i].is_finite():
 			starts[i] = tip
 			rig.discharge(i%2,.89)
+			cue.emit("orb",tip,-15.)
 		var a := starts[i]
 		var dir := ends[i]
 		var desired := flat(a).direction_to(target)
@@ -193,6 +196,7 @@ func _bounce(body: Node3D, target: Vector3, rig: Rig) -> bool:
 	var duration := maxf(.9,origin.distance_to(aim)/64.)
 	var t := clampf((elapsed-delay)/duration,0.,1.)
 	brace = smoothstep(0.,delay,elapsed)*(1.-smoothstep(0.,.18,t))
+	if t>0. and flight<=0.: cue.emit("wall",origin,-8.)
 	flight = t
 	charge(marks[0],elapsed/(delay+duration))
 	var dir := origin.direction_to(aim)
@@ -201,6 +205,7 @@ func _bounce(body: Node3D, target: Vector3, rig: Rig) -> bool:
 	body.position = origin.lerp(aim,smoothstep(.15,.85,t))+Vector3.UP*44.*t*(1.-t)
 	if t<1.: return false
 	rig.compress()
+	cue.emit("land",aim,-10.)
 	impact.emit(aim,12.)
 	if target.distance_to(aim)<=12. and Ground.clear_path(aim,target): harm.emit(22,aim)
 	leg += 1

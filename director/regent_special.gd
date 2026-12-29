@@ -108,6 +108,7 @@ func lock(body: Node3D, shooting: bool, distance: float) -> void:
 	previous = body.position
 	goals.clear()
 	if move==Move.FORT:
+		if intact.has(true): cue.emit("shield",body.position,-10.)
 		for i in 3:
 			var point := body.to_global(Vector3((i-1)*11.5,0.,distance))
 			goals.append(point)
@@ -157,6 +158,7 @@ func _barrage(body: Node3D, rig: Rig, driver: Vector3, progress: float, firing: 
 		if not shell.visible:
 			launch_points[i] = body.to_global(rig.muzzle(i%2))
 			rig.discharge(i%2)
+			cue.emit("howitzer",launch_points[i],-11.)
 			shell.show()
 		var a := launch_points[i]
 		var b := goals[i]
@@ -183,6 +185,7 @@ func step(dt: float, body: Node3D, rig: Rig, driver: Vector3, armed: bool, firin
 				previous = body.position
 
 func lay_mines(body: Node3D) -> void:
+	var initial := hazards.size()
 	for i in 3:
 		var point := body.to_global(Vector3((i-1)*6.8,0.,4.7))
 		if maxf(absf(point.x),absf(point.z))>58. or not Ground.clear_path(body.position,point): continue
@@ -197,6 +200,7 @@ func lay_mines(body: Node3D) -> void:
 		fuse.material_override = Bot._glow(FIRE)
 		item.mark = disc(point,MINE_RADIUS,false)
 		hazards.append(item)
+	if hazards.size()>initial: cue.emit("mines",body.position,-11.)
 
 func _burn(a: Vector3, b: Vector3) -> void:
 	var item := Hazard.new()
@@ -231,6 +235,7 @@ func _age(dt: float, driver: Vector3) -> void:
 			if not expired and h.age>=1.35 and driver.distance_to(h.a)<=MINE_RADIUS and Ground.clear_path(driver,h.a):
 				harm.emit(16,h.a)
 				impact.emit(h.a,MINE_RADIUS)
+				cue.emit("mine_blast",h.a,-9.)
 				expired = true
 		else:
 			expired = h.age>=3.6

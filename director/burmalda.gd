@@ -436,6 +436,7 @@ func _simulate(dt: float, target: Vector3, velocity: Vector3, car: Node3D) -> bo
 			elif stage==3 and combo==1 and not feint:
 				# The shoulders load and release once BEFORE the real lane locks.
 				feint = true
+				special.cue.emit("feint",position,-9.)
 				remaining = FEINT_TIME
 				hint = "Ложный замах  •  Дождитесь стрелок"
 				winding.emit(position,false)
