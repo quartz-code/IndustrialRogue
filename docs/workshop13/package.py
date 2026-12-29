@@ -5,7 +5,7 @@ import sys
 
 root = Path(__file__).parent
 page = (root / "index.html").read_text(encoding="utf-8")
-for name in ("Kuzma.jpg", "Rails.jpg", "Night.jpg", "Runaway.jpg", "EightSteps.mp3"):
+for name in ("Kuzma.jpg", "Rails.jpg", "Blackout.jpg", "Runaway.jpg", "EightSteps.mp3"):
     mime = "audio/mpeg" if name.endswith(".mp3") else "image/jpeg"
     data = b64encode((root / name).read_bytes()).decode("ascii")
     assert page.count(name) == 1
