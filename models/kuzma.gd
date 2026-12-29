@@ -112,11 +112,11 @@ void fragment() {
 func build(art: Art) -> void:
 	add_child(bridge)
 	armour = part(bridge,Armour.new().chassis(),"Chassis")
-	var sign := art.sign3(bridge,Vector3(0,-2.09,6.21),"13",EDGE,.033)
+	var sign := art.sign3(bridge,Vector3(0,-2.29,6.75),"13",EDGE,.029)
 	sign.outline_size = 8
 	for s: float in SIDES:
 		for i in 3:
-			var lamp := art.box(bridge,Vector3(s*4.85,-.37-i*.2,4.64),Vector3(.73,.097,.14),ICE)
+			var lamp := art.box(bridge,Vector3(s*4.85,-.45-i*.2,5.2),Vector3(.73,.097,.14),ICE)
 			lamp.material_override = Bot._glow(ICE)
 	var b := MeshBatch.new()
 	for i in 13:
@@ -124,8 +124,8 @@ func build(art: Art) -> void:
 		b.rod(Vector3(x,0,0),Vector3(x+.25,0,0),1.16 if i in [0,12] else .95,BLUE if i in [0,12] else DARK,20)
 		b.rod(Vector3(x,0,0),Vector3(x+.05,0,0),.99,METAL,20)
 	spool = part(bridge,b.bake(),"Winch")
-	spool.position = Vector3(-.21,4.51,-1.19)
-	spool.scale = Vector3.ONE*1.58
+	spool.position = Vector3(-.21,5.64,.42)
+	spool.scale = Vector3(1.83,1.8,1.8)
 	cockpit(art)
 	var weapon := Armour.new().siege_gun()
 	var thigh := linkage()
@@ -150,7 +150,7 @@ func build(art: Art) -> void:
 		for i in 4:
 			upper.append(part(self,thigh,"Hydraulic"))
 			shins.append(part(self,blade,"Talon"))
-			var pin := art.drum(self,Vector3.ZERO,.14,3.39,ICE)
+			var pin := art.drum(self,Vector3.ZERO,.17,4.16,ICE)
 			pin.material_override = Bot._glow(ICE)
 			pins.append(pin)
 			feet.append(Vector3.ZERO)
@@ -168,16 +168,16 @@ static func linkage() -> ArrayMesh:
 
 static func claw() -> ArrayMesh:
 	var b := MeshBatch.new()
-	b.rod(Vector3.LEFT*.94,Vector3.RIGHT*.94,.47,DARK,12)
+	b.rod(Vector3.LEFT*.94,Vector3.RIGHT*.94,.65,DARK,12)
 	for s: float in SIDES:
 		b.rod(Vector3(s*.88,0,0),Vector3(s*1.04,0,0),.34,METAL,12)
 		b.rod(Vector3(s*1.04,0,0),Vector3(s*1.08,0,0),.21,PLATE,10)
-	for n in b.verts.size(): b.verts[n].z /= 6.1
+	for n in b.verts.size(): b.verts[n].z /= 5.2
 	var previous: Array[Vector3] = []
 	for i in 17:
 		var t := i/16.
-		var h := sin(t*PI)*.67
-		var r := pow(1.-t,.73)*(.87+.25*sin(PI*t))
+		var h := sin(t*PI)*.53
+		var r := pow(1.-t,.83)*(.88+.21*sin(PI*t))
 		var p := Vector3(0,h,t)
 		var ring: Array[Vector3] = [p+Vector3.RIGHT*r*.78,p+Vector3.UP*r,p+Vector3.LEFT*r*.78,p-Vector3.UP*r]
 		if i>0:
@@ -185,8 +185,18 @@ static func claw() -> ArrayMesh:
 				var k := (j+1)%4
 				var tint := [BLUE,PLATE,METAL,EDGE][j] as Color
 				if i<8 and i%3==1: tint = DARK
+				if i<9 and j>1: tint = PLATE if j==3 else DARK
 				if i>7 and j==3: tint = EDGE
-				b.quad(previous[j],previous[k],ring[k],ring[j],tint)
+				if i>7 and j==2: tint = BLUE
+				if i==8: tint = DARK
+				if i>8 and j<2:
+					var f := .81 if j==0 else .19
+					var a := previous[j].lerp(previous[k],f)
+					var c := ring[j].lerp(ring[k],f)
+					b.quad(previous[j],a,c,ring[j],tint if j==0 else METAL)
+					b.quad(a,previous[k],ring[k],c,METAL if j==0 else tint)
+				else:
+					b.quad(previous[j],previous[k],ring[k],ring[j],tint)
 		previous = ring
 	b.plate(Vector3(0,.52,.109),Vector3(1.44,.63,.24),PLATE,.105,Vector3(-.29,0,0))
 	b.plate(Vector3(0,.89,.147),Vector3(.88,.16,.09),BLUE,.04)
@@ -195,6 +205,15 @@ static func claw() -> ArrayMesh:
 			b.plate(Vector3(s*.51,.45+i*.07,.106+.08*i),Vector3(.48,.55,.084),PLATE if i==1 else BLUE,.038,Vector3(0,0,s*.32))
 		b.rod(Vector3(s*.62,.38,.07),Vector3(s*.41,.35,.47),.073,METAL,6)
 	b.plate(Vector3(0,1.014,.102),Vector3(.53,.052,.09),ICE,.015)
+	for i in 3:
+		var t := .09+.135*i
+		var r := .94-.128*i
+		b.plate(Vector3(0,.25+i*.115,t),Vector3(1.74*r,1.48*r,.16),DARK,.057)
+		for s: float in SIDES:
+			b.plate(Vector3(s*r*.73,.28+i*.115,t),Vector3(.39*r,1.37*r,.139),BLUE if i!=1 else PLATE,.059,Vector3(0,0,-s*.13))
+			b.plate(Vector3(s*r*.94,.21+i*.115,t),Vector3(.033,.53*r,.053),METAL,.011)
+			b.plate(Vector3(s*r*.38,-.41+.207*i,t),Vector3(.86*r,.32,.13),PLATE,.043,Vector3(0,0,s*.3))
+			b.plate(Vector3(s*r*.38,.86+.04*i,t),Vector3(.86*r,.43,.13),BLUE,.049,Vector3(0,0,-s*.3))
 	return b.bake()
 
 func muzzle(i: int) -> Vector3:
@@ -215,12 +234,12 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 		gun.position = Vector3(s*6.82,1.68,1.11)
 		var d := bridge.to_local(aims[i])-gun.position
 		var ready := clampf(maxf(brace,coil*2.),0.,1.)
-		d = Vector3(s*.29,.14,1.).lerp(d.normalized(),ready)
-		gun.rotation = Vector3(-atan2(d.y,Vector2(d.x,d.z).length()),clampf(atan2(d.x,d.z),-.62,.62),0.)
+		d = Vector3(s*.239,.126,1.).lerp(d.normalized(),ready)
+		gun.rotation = Vector3(minf(.74,-atan2(d.y,Vector2(d.x,d.z).length())),clampf(atan2(d.x,d.z),-.29,.29),0.)
 		gun.position -= gun.basis.z*recoil[i]
 		lamps[i].material_override = Bot._glow(RED if charged or recoil[i]>.25 else Color("481d39"))
 		var hinge := bridge.transform*Vector3(4.4*s,-1.4,-3.14)
-		var point := bridge.transform*Vector3(9.*s,-global_position.y-bridge.position.y,-8.)
+		var point := bridge.transform*Vector3(8.*s,-global_position.y-bridge.position.y,-8.)
 		segment(anchors[i],hinge,hinge.lerp(point,.22+.78*brace))
 	var delta_z := 0. if last==Vector3.INF else global_position.z-last.z
 	last = global_position
@@ -233,20 +252,22 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 		var stride := (swing-cycle+.25)*4.2*signf(delta_z)
 		var arch := maxf(0.,-sin(cycle*TAU))*minf(1.,absf(delta_z)/maxf(.001,dt))
 		var hip := Vector3(s*5.46,bridge.position.y-1.6,(1.5-j)*2.34)
-		var x := 10.2 if j in [0,3] else 14.8
-		var floor_point := Vector3(s*x,-global_position.y+arch,(1.5-j)*5.92+stride)
-		var roof := Vector3(s*x,DECK-global_position.y-arch,(1.5-j)*5.92+stride)
+		var x := 12.4 if j in [0,3] else 17.4
+		var floor_point := Vector3(s*x,-global_position.y+arch,(1.5-j)*7.08+stride)
+		var roof := Vector3(s*x,DECK-global_position.y-arch,(1.5-j)*7.08+stride)
 		var foot := floor_point.lerp(roof,lift)
 		foot.x += s*2.1*sin(PI*lift)
 		feet[i] = foot
 		# Two-link IK. Rotate the bend around the hip-to-tip axis as the hooks flip.
 		var axis := (foot-hip).normalized()
-		var bend := axis.cross(Vector3.UP).cross(axis).normalized().rotated(axis,PI*lift*s)
+		# The front elbows fold outboard, leaving the full recoil path clear.
+		var cant := [-1.12,-.31,.31,1.12][j] as float
+		var bend := axis.cross(Vector3.UP).cross(axis).normalized().rotated(axis,(PI*lift+cant*(1.-lift))*s)
 		var reach := hip.distance_to(foot)
 		var along := (reach*reach+6.65*6.65-9.5*9.5)/(2.*reach)
 		var knee := hip+axis*along+bend*sqrt(maxf(.01,6.65*6.65-along*along))
 		segment(upper[i],hip,knee)
-		upper[i].basis = upper[i].basis.scaled_local(Vector3(1.9,1.88,1.))
+		upper[i].basis = upper[i].basis.scaled_local(Vector3(2.15,2.32,1.))
 		segment(shins[i],knee,foot)
-		shins[i].basis = shins[i].basis.scaled_local(Vector3(1.52,1.66,1.))
+		shins[i].basis = shins[i].basis.scaled_local(Vector3(1.89,2.02,1.))
 		pins[i].transform = Transform3D(shins[i].basis.orthonormalized()*Basis(Vector3.BACK,PI*.5),knee)

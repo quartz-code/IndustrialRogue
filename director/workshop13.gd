@@ -13,6 +13,7 @@ var intro := 0.
 var finale := -1.
 var wreck: Rig
 var origin := Vector3.ZERO
+var body_start := 0.
 var ended := false
 var pod: Node3D
 var wire: MeshInstance3D
@@ -36,6 +37,7 @@ func _ready() -> void:
 	k.modules.broken.connect(func(_i: int): hud.note("Пушка сорвана"))
 	k.salvo.connect(_fire)
 	k.crash.connect(_impact)
+	k.footfall.connect(func(p: Vector3): effects._burst(p,8,6.))
 	battle.evacuation.connect(_escape)
 	effects.cue.connect(foley.at)
 	titles.boss = k
@@ -63,7 +65,7 @@ func _intro(dt: float) -> void:
 	var move := smoothstep(.5,2.85,intro)
 	k.rig.pose(dt,intro,0.,.08*(1.-move),0.,[actor.position,actor.position],intro>2.25)
 	hall.lighting(env,sun,.18,k.position)
-	shot.position = k.position+Vector3(-1.1,1.82,14.49).lerp(Vector3(11.2,1.26,27.),move)
+	shot.position = k.position+Vector3(-1.1,1.82,14.49).lerp(Vector3(10.,1.5,30.1),move)
 	shot.look_at(k.position+Vector3(0,1.88,5.25).lerp(Vector3(-3.4,.74,2.),move))
 	titles.intro = intro
 	titles.canvas.queue_redraw()
@@ -128,6 +130,7 @@ func _escape(machine: Rig) -> void:
 	pod = wreck.pod
 	pod.reparent(world)
 	origin = pod.position
+	body_start = wreck.position.y
 	wire = art.box(world,Vector3.ZERO,Vector3.ONE,Rig.METAL)
 	hud.hide()
 	titles.hide()
@@ -141,17 +144,19 @@ func _finale(dt: float) -> void:
 	var t := finale
 	finale += dt
 	effects.tick(dt,actor,0.)
+	hall.strobe.light_energy = move_toward(hall.strobe.light_energy,0.,dt*10.)
 	var rise := smoothstep(.2,2.21,finale)
 	pod.position = origin.lerp(Vector3(origin.x,22.,origin.z),rise)
 	Rig.segment(wire,pod.position,Vector3(origin.x,25.,origin.z))
 	wire.scale.x = .085
 	wire.scale.y = .085
 	var drop := smoothstep(.21,1.2,finale)
-	wreck.position.y = lerpf(origin.y-1.54,2.62,drop)
+	wreck.position.y = lerpf(body_start,3.54,drop)
 	wreck.bridge.rotation.z = .24*drop
 	if t<1.17 and finale>=1.17:
 		effects.rupture(wreck.position,3.8,Rig.ICE)
-		foley.at("mine_blast",wreck.position,-7.)
+		hall.strobe.position = wreck.position
+		hall.strobe.light_energy = 4.
 		titles.escaped = true
 		titles.show()
 		titles.canvas.queue_redraw()

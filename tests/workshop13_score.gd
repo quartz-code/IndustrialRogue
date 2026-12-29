@@ -52,6 +52,7 @@ func exercise() -> void:
 	check(not score.current.playing and not score.outgoing.playing,"stop during transition")
 	score.queue_free()
 	sound.queue_free()
-	await process_frame
+	# Let the mixer retire stopped Ogg playbacks before freeing the audio server.
+	await create_timer(.48).timeout
 	print("WORKSHOP13_SCORE checks=",checks," failed=",failures)
 	quit(int(failures>0))

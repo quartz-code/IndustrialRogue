@@ -35,23 +35,27 @@ func chassis() -> ArrayMesh:
 	for i in 7: plate(Vector3(0,-3.49,2.9-i*.91),Vector3(4.14,.16,.29),INK)
 	# Chisel-shaped apron in front of the turret bearing.
 	plate(Vector3(0,-1.38,4.55),Vector3(6.6,2.11,2.6),RIM,.86)
-	plate(Vector3(0,-2.06,5.13),Vector3(4.24,2.68,1.47),BLUE,.58)
-	plate(Vector3(0,-2.12,5.91),Vector3(3.43,2.09,.34),INK,.16)
-	plate(Vector3(0,-2.12,6.08),Vector3(3.16,1.88,.18),NAVY,.08)
-	plate(Vector3(0,-3.34,4.4),Vector3(3.89,.57,2.07),INK,.21)
-	plate(Vector3(0,-3.33,5.46),Vector3(2.27,.14,.12),JADE)
+	plate(Vector3(0,-2.32,5.68),Vector3(4.24,2.68,1.47),BLUE,.58)
+	plate(Vector3(0,-2.33,6.45),Vector3(3.43,2.09,.34),INK,.16)
+	plate(Vector3(0,-2.33,6.62),Vector3(3.16,1.88,.18),NAVY,.08)
+	plate(Vector3(0,-3.57,5.14),Vector3(3.89,.57,2.07),INK,.21)
+	plate(Vector3(0,-3.56,6.19),Vector3(2.27,.14,.12),JADE)
 	for s: float in SIDES:
-		for t: float in SIDES: rivet(Vector3(s*1.34,-2.1+t*.69,6.17),.085)
+		for t: float in SIDES: rivet(Vector3(s*1.34,-2.33+t*.69,6.71),.085)
 		# Belt of overlapping plates, intake louvers, inset striping and belly skids.
 		var slant := Vector3(0,0,.37*s)
-		plate(Vector3(3.39*s,-1.26,4.12),Vector3(3.01,2.13,2.36),NAVY,.43,slant)
-		plate(Vector3(3.42*s,-1.22,5.24),Vector3(2.26,1.44,.43),INK,.19,slant)
+		plate(Vector3(3.39*s,-1.26,4.12),Vector3(3.71,2.59,2.86),NAVY,.43,slant)
+		plate(Vector3(3.42*s,-1.22,5.24),Vector3(2.26,1.44,.84),INK,.19,slant)
 		for i in 5:
-			plate(Vector3(s*(2.78+.32*i),-1.42+.135*i,5.47),Vector3(.158,.97,.16),BLUE,.055,Vector3(0,0,-.3*s))
+			plate(Vector3(s*(2.78+.32*i),-1.42+.135*i,5.69),Vector3(.158,.97,.16),BLUE,.055,Vector3(0,0,-.3*s))
 		plate(Vector3(4.21*s,-2.15,3.54),Vector3(4.05,.48,2.69),BLUE,.16,slant)
 		for j in 3:
 			plate(Vector3(s*(4.83+.24*j),-.67,4.59),Vector3(.16,.76,.14),LIGHT,.036,Vector3(0,0,-s*.52))
 		# Broad gimbal cheeks, trunnion bearing and flexible power feeds.
+		plate(Vector3(s*5.63,-1.45,2.98),Vector3(3.65,2.59,4.46),RIM,.51,Vector3(.19,0,s*.14))
+		plate(Vector3(s*5.73,-1.89,4.61),Vector3(3.19,1.64,1.89),BLUE,.32,Vector3(0,0,s*.31))
+		for y in 4:
+			plate(Vector3(s*5.65,-2.36+y*.26,5.54),Vector3(1.84,.15,.17),INK,.05,Vector3(0,0,s*.31))
 		plate(Vector3(s*4.85,.54,.31),Vector3(3.7,4.17,7.56),RIM,1.)
 		plate(Vector3(s*4.18,1.77,.8),Vector3(2.46,4.04,5.95),BLUE,.72,Vector3(0,0,s*.19))
 		plate(Vector3(s*4.05,1.22,3.41),Vector3(1.33,2.74,.94),NAVY,.38,Vector3(0,0,s*.21))
@@ -63,10 +67,11 @@ func chassis() -> ArrayMesh:
 		for j in 6:
 			plate(Vector3(s*4.77,3.56+.16*j,-4.25+.5*j),Vector3(1.98,.37,.31),RIM,.09,Vector3(-.3,0,0))
 		# Drum supports and top-mounted cable guides.
-		plate(Vector3(s*2.85,3.73,-1.39),Vector3(.96,4.8,5.07),RIM,.43,Vector3(.38,0,0))
-		plate(Vector3(s*2.86,4.26,.38),Vector3(.91,2.91,2.35),BLUE,.31,Vector3(.38,0,0))
+		plate(Vector3(s*3.13,4.28,-.48),Vector3(1.,5.98,5.07),RIM,.43,Vector3(.38,0,0))
+		plate(Vector3(s*3.14,5.17,1.08),Vector3(1.,4.18,2.46),BLUE,.31,Vector3(.38,0,0))
+		plate(Vector3(s*3.14,7.19,.46),Vector3(.99,.33,1.8),LIGHT,.12)
 		for j in 2:
-			hose(Vector3(s*(2.91+.32*j),4.8,-.4),Vector3(s*(5.+.45*j),6.88,-1.19),Vector3(s*(5.32+.49*j),2.16,-1.91),.22)
+			hose(Vector3(s*(3.11+.32*j),5.45,.26),Vector3(s*(5.+.45*j),7.74,.19),Vector3(s*(5.32+.49*j),2.16,-1.91),.22)
 		for i in 3:
 			var x := s*(4.94+.54*i)
 			rod(Vector3(x,.66,-4.2),Vector3(x,2.5,-6.8),.32,INK)

@@ -34,14 +34,15 @@ var jam := 0.
 var brace := 0.
 var press := 0.
 var origin := Vector3.ZERO
+var landing := Vector3.ZERO
 var strikes := 0
 var rail_hit := false
 var in_zone := false
 var last_step := 0
 var sweep: MeshInstance3D
-var ray := Vector3.ZERO
 signal salvo(from: Vector3, to: Vector3)
 signal crash(at: Vector3, size: float)
+signal footfall(at: Vector3)
 
 func deploy(art: Art, _level: int, _players: int) -> void:
 	hull = HULL
@@ -70,6 +71,12 @@ func deploy(art: Art, _level: int, _players: int) -> void:
 
 func _select(next: int, target: Vector3) -> void:
 	stage = next
+	# Lower the body into a free lane when exiting an overhead ambush.
+	landing = Pattern.flat(position)
+	if next==4 and landing.distance_to(Pattern.flat(target))<17.:
+		var side := 1. if landing.z>target.z else -1.
+		if absf(target.z+side*22.)>39.: side = -side
+		landing.z = clampf(target.z+side*22.,-39.,39.)
 	age = 0.
 	cycle = 0.
 	pulse = 0.
@@ -203,9 +210,9 @@ func _lunge(dt: float,p: Vector3) -> void:
 	cycle += dt
 	if before==0.:
 		origin = Pattern.flat(position)
-		ray = (p-origin).normalized()
+		var ray := (p-origin).normalized()
 		if ray.length_squared()<.3: ray = Vector3.BACK
-		var goal := (p+ray*9.).clampf(-25.,25.)
+		var goal := (p+ray*9.).clampf(-20.,20.)
 		goal.z = clampf(p.z+ray.z*9.,-39.,39.)
 		tracks[0] = goal
 		tracks[1] = p
@@ -242,9 +249,12 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 		return false
 	age += dt
 	var up := stage in [2,3] and jam<=0.
+	if up: position.x = move_toward(position.x,0.,dt*24.)
 	var old := lift
 	lift = move_toward(lift,1. if up else 0.,dt*(2.25 if jam>0. else .89))
 	position.y = lerpf(FLOOR,ROOF,smoothstep(0.,1.,lift))
+	if stage==4 and age<.64:
+		position.z = move_toward(position.z,landing.z,dt*40.)
 	if lift==0. and old>0.:
 		crash.emit(Pattern.flat(position),7.)
 		markers.cue.emit("land",position,-7.)
@@ -268,11 +278,20 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 		_track(dt,p,Pattern.flat(velocity))
 	socket.visible = up and lift==1. and (stage==2 or cycle>2.65)
 	if socket.visible:
-		socket.position = Vector3(11.6*(-1. if strikes%2 else 1.),3.8,position.z)
+		socket.position = Vector3(12.4*(-1. if strikes%2 else 1.),3.8,position.z)
 		markers.span(tether,socket.position,socket.position+Vector3.UP*(Rig.DECK-3.8),.23,.23)
 	else: tether.hide()
+	# Spring over a car underneath the turntable. Contact damage follows
+	# the marked track, the overhead mechanism stays clear of the camera.
+	if lift==0.:
+		var gap := p.distance_to(Pattern.flat(position))
+		position.y += (1.-smoothstep(6.,15.,gap))*4.2
 	rig.pose(dt,clock,lift,press,brace,tracks,winding_up)
 	if int(rig.walk*2.)!=last_step:
 		last_step = int(rig.walk*2.)
-		markers.cue.emit("claw",to_global(rig.feet[last_step%8]),-13.)
+		var hit := to_global(rig.feet[last_step%8])
+		markers.cue.emit("claw",hit,-13.)
+		for i in 8:
+			if (i/4+i%4)%2==last_step%2:
+				footfall.emit(to_global(rig.feet[i]))
 	return false

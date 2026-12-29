@@ -60,6 +60,7 @@ func exercise() -> void:
 	step(48)
 	check(k.lift==0. and k.jam>0.,"fall and stagger")
 	tap(KEY_F3)
+	game.battle.guns.look = Vector2(0.,.39)
 	step(85)
 	pedal(KEY_W,true)
 	step(26)
@@ -78,6 +79,8 @@ func exercise() -> void:
 	step(45)
 	check(k.winding_up and k.tracks[0]==last,"lock frozen")
 	await capture("06-warning")
+	game.view.outside = true
+	f.guns.look = Vector2(0.,-.08)
 	step(47)
 	await capture("07-stab")
 	tap(KEY_F4)
@@ -111,5 +114,42 @@ func exercise() -> void:
 	check(current_scene.page=="home","exit")
 	unload_current_scene()
 	await create_timer(.48).timeout
+	await journeys()
 	print("KUZMA checks=",checks," failed=",failures)
 	quit(int(failures>0))
+
+# Same aim in both drives. Only the second driver dodges after the lock.
+func journeys() -> void:
+	for move in [false,true]:
+		seed(812)
+		change_scene_to_file("res://director/workshop13.tscn")
+		await scene_changed
+		game = current_scene
+		game.set_physics_process(false)
+		await physics_frame
+		var f := game.battle
+		var k := f.boss
+		tap(KEY_SPACE)
+		game.view.outside = false
+		var gas := KEY_NONE
+		var visited := 0
+		for i in 3200:
+			if game.ended or game.finale>=0.: break
+			visited |= 1 << (k.stage-1)
+			if gas==KEY_NONE and move and k.winding_up and k.pulse<.35:
+				gas = KEY_W if game.actor.position.z>21. else KEY_S
+				pedal(gas,true)
+			if gas!=KEY_NONE and not k.winding_up:
+				pedal(gas,false)
+				gas = KEY_NONE
+			shoot(k.position)
+		if gas!=KEY_NONE: pedal(gas,false)
+		print("drive ",move," win ",f.completed," hp ",f.hp," shots ",f.guns.shots," damage ",f.guns.damage," time ",f.seconds)
+		if move:
+			check(visited==15 and f.completed and f.hp>0,"PT-7 completes all phases without injected damage")
+			tap(KEY_ESCAPE)
+			check(game.ended and not game.score.active,"skip winch")
+		else:
+			check(game.ended and f.hp==0 and not f.completed,"stationary driver loses")
+		unload_current_scene()
+		await create_timer(.48).timeout
