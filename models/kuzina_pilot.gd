@@ -63,3 +63,9 @@ func pose(time: float, stage: int, gait: float) -> void:
 		_lower[i].rotation.x = lerpf(_lower[i].rotation.x,-.05,asleep)
 		_paws[i].position.z = -7.85+i*.12
 		_paws[i].position.y += 1.12+.14*i + .17*gait
+
+func answer(t: float) -> void:
+	var lift := smoothstep(0.,.28,t)-smoothstep(.87,1.42,t)
+	_paws[1].position.y += lift*.74
+	_paws[1].rotation.z = lift*.36*sin(t*12.)
+	_head.rotation.x += .17*lift

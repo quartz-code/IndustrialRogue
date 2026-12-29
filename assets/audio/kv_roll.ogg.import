@@ -13,7 +13,7 @@ dest_files=["res://.godot/imported/kv_roll.ogg-090aa77e5eafa2e31df957a671b5ad68.
 [params]
 
 loop=true
-loop_offset=8
+loop_offset=12
 bpm=0
 beat_count=0
 bar_beats=4

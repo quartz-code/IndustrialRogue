@@ -10,7 +10,10 @@ var ratio := 1.0
 var phase := 1
 var notice := ""
 var regent := false
+const KUZINA_INTRO := 12.
 var kuzina := false
+var grounded := false
+var landing := -1.
 var press_time := 0.
 var entered := 0.
 const HEADLINES := ["ПЛАНОВАЯ ПРОВЕРКА","СВЕРХУРОЧНАЯ СМЕНА","ТЫГЫДЫК"]
@@ -32,9 +35,20 @@ func display(t: float, health: float, stage: int, message: String) -> void:
 	notice = message
 	canvas.queue_redraw()
 
+func reply(t: float) -> void:
+	landing = t
+	canvas.queue_redraw()
+
 func _paint() -> void:
 	var g := Ink.new(canvas)
-	if clock < 0.:
+	if landing>=0.:
+		var factor := minf(1.15,canvas.size.x/1280.)
+		canvas.draw_set_transform(Vector2(0,canvas.size.y*.84),-.041,Vector2.ONE*factor)
+		g.polygon([-32,-57,251,-57,232,-24,-32,-24],g.GOLD,3)
+		g.text(26,-33,"ВЫШКА" if landing<2.4 else "КВ-02    /    КУЗИНА",18,g.INK,198,g.LEFT,g.heavy)
+		g.polygon([-32,-24,385,-24,361,22,-32,22],g.INK)
+		g.text(26,9,"Кузина, как слышишь?" if landing<2.4 else "Мяу!",23,g.MILK,325,g.LEFT,g.heavy)
+	elif clock < 0.:
 		_intro(g)
 	else:
 		if not regent or phase==2: _phase_card(g)
@@ -71,13 +85,42 @@ func _phase_card(g: Ink) -> void:
 	if kuzina:
 		headline = ["РУЛЁЖКА","ВЗЛЁТ РАЗРЕШЁН","КАСАНИЕ"][phase-1]
 		tactic = ["Уходите от винтов","Цельтесь в двигатели","Не стойте под шасси"][phase-1]
+		if grounded:
+			headline = "ОТКАЗ ДВИГАТЕЛЕЙ"
+			tactic = "Уходите от тарана"
 	g.text(20,5,headline,30,g.MILK,355,g.LEFT,g.slant)
 	g.polygon([-26,20,358,20,339,52,-26,52],accent,3)
 	g.text(20,43,tactic,18,g.INK,310,g.LEFT,g.heavy)
 
+func _call(g: Ink) -> void:
+	var t := clock+KUZINA_INTRO
+	var slide := smoothstep(0.,.26,t)-smoothstep(7.54,7.96,t)
+	var size := canvas.size
+	var factor := minf(1.15,size.x/1280.)
+	var anchor := Vector2(-430.*(1.-slide)*factor,size.y*.79)
+	canvas.draw_set_transform(anchor,-.043,Vector2.ONE*factor)
+	var corrected := t>=4.76
+	var accent := Color("79ebff") if corrected else _accent(g)
+	g.polygon([-32,-63,288,-63,267,-29,-32,-29],accent,3)
+	g.text(26,-39,"ВЕКТОР    /    БОРТ КВ-02",18,g.INK,237,g.LEFT,g.heavy)
+	g.polygon([-32,-32,352,-32,316,34,-32,34],g.INK)
+	g.text(25,15,"КУЗИНА" if corrected else "КУЗЯ",42,g.MILK,218,g.LEFT,g.slant)
+	if not corrected and t>3.64:
+		g.polygon([22,5,21,-1,154,-10,152,-4],g.RED)
+	for i in 8:
+		var h := 4.+absf(sin(t*11.+2.41*i))*24.
+		g.box(244+i*9,-h*.5,5,h,accent)
+	var subtitle := "Кузя, приём. Доложи готовность."
+	if t>2.83: subtitle = "Мяу!" if t<4.66 else "Кузина. Поправку принял."
+	g.polygon([-32,34,402,34,381,67,-32,67],g.INK)
+	g.text(26,57,subtitle,18,g.MILK,348,g.LEFT,g.heavy)
+
 func _intro(g: Ink) -> void:
+	if kuzina and clock< -4.:
+		_call(g)
+		return
 	var stripe := _accent(g) if kuzina or regent else PINK
-	var reveal := smoothstep(-3., -2.72, clock)
+	var reveal := smoothstep(-3.72,-3.44,clock) if kuzina else smoothstep(-3., -2.72, clock)
 	var exit_slide := smoothstep(-.25, 0., clock)
 	var progress := reveal - exit_slide
 	var size := canvas.size
@@ -95,13 +138,12 @@ func _intro(g: Ink) -> void:
 	g.stripes(352, -108, 5, 29, g.GOLD)
 	g.text(34,-83,"БОСС   /   РАНГ II" if regent else "ЛЕГЕНДАРНЫЙ БОСС",23,g.INK,288,g.LEFT,g.heavy)
 	var nameplate := _nameplate()
-	if kuzina and clock < -2.31: nameplate = "КУЗЯ"
 	g.text(28,27,nameplate,92,g.RUST,535,g.LEFT,g.slant)
 	g.text(25,23,nameplate,92,g.MILK,535,g.LEFT,g.slant)
 	g.polygon([-30,71,564,62,534,68,-30,80], g.INK)
 	g.polygon([562,76,659,66,585,81], stripe)
 	g.stripes(578,-48,3,28,g.INK)
-	var lag := 1. - smoothstep(-2.81, -2.52, clock)
+	var lag := 1. - smoothstep(-2.81, -2.52, clock+.72 if kuzina else clock)
 	canvas.draw_set_transform(anchor + Vector2(-585. * lag * factor,0), -.069, Vector2.ONE * factor)
 	g.polygon([-50,51,497,48,474,95,-50,95], stripe, 4)
 	var role := "СМОТРИТЕЛЬ ПОЛИГОНА" if regent else "ДИРЕКТОР КОНЦЕРНА «ЗЕНИТ»"
@@ -124,6 +166,7 @@ func _bar(g: Ink) -> void:
 	if regent: caption = "I  /  ПЕРЕХВАТ" if phase==1 else "II  /  ФОРСАЖ"
 	if kuzina:
 		caption = ["I  /  РУЛЁЖКА","II  /  В ВОЗДУХЕ","III  /  КАСАНИЕ"][phase-1]
+		if grounded: caption = ["I","II","III"][phase-1]+"  /  НА ЗЕМЛЕ"
 	g.text(-40,-35,caption,16,accent,202,g.LEFT,g.heavy)
 	g.text(169,-34,"%d%%" % ceili(ratio * 100.),19,g.MILK,92,g.RIGHT,g.heavy)
 	g.box(-258,-23,516,12,g.STEEL)

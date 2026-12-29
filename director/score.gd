@@ -72,3 +72,7 @@ func stop() -> void:
 	fade = 0.
 	current.stop()
 	outgoing.stop()
+
+func runway_win() -> void:
+	# A single coda. The loop controller is already stopped at settlement.
+	_change(preload("res://assets/audio/kv_win.ogg"),-12.)

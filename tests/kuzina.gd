@@ -33,12 +33,18 @@ func exercise() -> void:
 	var f := game.battle
 	var cat := f.opponent as Cat
 	check(cat!=null and game.titles.kuzina,"dedicated duel")
-	frames(54)
+	check(game.radio.stream==preload("res://assets/audio/kv_check.ogg"),"dispatch before rollout")
+	frames(70)
+	await capture("01-runway")
+	frames(166)
 	await capture("02-pilot")
-	frames(306)
+	frames(174)
+	await capture("02-roll")
+	frames(210)
 	check(f.seconds==0. and game.shot_camera.current and f.hp==f.max_hp,"safe introduction")
 	await capture("03-title")
-	frames(121)
+	frames(100)
+	check(not game.radio.playing and cat.position.z==17. and cat.rig.pilot.asleep==0.,"ready for combat")
 	check(game.intro<0. and game.camera.current and game.score.current.stream==game.score.VECTOR[0],"automatic handoff")
 	await play(false)
 	check(game.ended and f.hp==0 and not f.completed,"a stationary driver loses")
@@ -46,9 +52,20 @@ func exercise() -> void:
 	await play(true)
 	f = game.battle
 	check(game.ended and f.completed and f.kills==1 and f.director==null,"one win without reinforcements")
-	check(not FileAccess.file_exists(game.profile.path) and not game.score.current.playing,"no settlement")
+	check(not FileAccess.file_exists(game.profile.path) and not game.score.active,"no settlement")
+	check(game.score.current.stream==preload("res://assets/audio/kv_win.ogg") and not game.score.current.stream.loop,"victory coda")
 	if not await retry(): return
 	await checkpoints()
+	check(game.landing!=null and game.landing.camera.current and not game.ended,"camera holds after the last hit")
+	key(game,KEY_SPACE)
+	check(game.ended and not game.radio.playing,"skip final radio")
+	if not await retry(): return
+	cat = game.battle.opponent
+	for engine in [cat.Part.PORT,cat.Part.STARBOARD]:
+		game.battle.strike(cat,cat.rig.hardpoints[engine].global_position,112)
+	game.battle.strike(cat,cat.aim_point(),330)
+	frames(3)
+	check(cat.stage==2 and game.titles.grounded and not game.cleared and not game.radio.playing,"no clearance on two broken motors")
 
 	key(game,KEY_ESCAPE)
 	if not press(game.hud.panel,"Главное меню"): return
@@ -67,7 +84,9 @@ func retry() -> bool:
 	game = current_scene as Lab
 	game.set_physics_process(false)
 	await physics_frame
+	frames(71)
 	key(game,KEY_SPACE)
+	check(not game.radio.playing and game.battle.opponent.position.z==17. and game.battle.opponent.rig.pilot.asleep==0.,"skip restores starting pose")
 	var cat := game.battle.opponent as Cat
 	return check(game.intro<0. and cat.stage==1 and cat.hp==cat.HULL and game.battle.kills==0,"fresh retry and intro skip")
 
@@ -80,6 +99,12 @@ func play(move: bool) -> void:
 	game.view.outside = false
 	for i in 4800:
 		if game.ended: break
+		if game.landing:
+			frames(181)
+			check(game.landing.rig.position.y==0. and game.radio.stream==preload("res://assets/audio/kv_reply.ogg"),"safe landing and reply")
+			await capture("11-answer")
+			frames(61)
+			break
 		var aim := game.actor.to_local(cat.aim_point())-Chassis.ZENIT.eye
 		f.guns.look = Vector2(atan2(-aim.x,-aim.z),clampf(asin(aim.normalized().y),-.92,game.aim_ceiling))
 		f.guns.taps = 1
@@ -128,7 +153,7 @@ func checkpoints() -> void:
 	var pattern := cat.special
 	var rig := cat.rig
 	for i in 3:
-		check(game.score.VECTOR[i].loop and is_equal_approx(game.score.VECTOR[i].loop_offset,8. if i==0 else 0.),"loop offset "+str(i))
+		check(game.score.VECTOR[i].loop and is_equal_approx(game.score.VECTOR[i].loop_offset,game.KUZINA_INTRO if i==0 else 0.),"loop offset "+str(i))
 	check(game.rotor_audio.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD,"propeller loop")
 	check(rig.wheels.size()==6 and rig.blades.size()==8 and rig.guns.size()==3,"6x6, two rotors, three turrets")
 	await detail("04-truck",Vector3(10.,6.5,17.))
@@ -142,15 +167,20 @@ func checkpoints() -> void:
 	check(pattern.move==Move.CUT,"cut next")
 	f.strike(cat,cat.aim_point(),530)
 	check(cat.stage==2 and f.kills==0 and cat.takeoff>0. and pattern.move==Move.NONE,"takeoff cancels ground attack")
-	frames(90)
-	await capture("06-liftoff")
+	# Non-looping audio runs in real time. Pause before screenshot I/O.
+	frames(1)
+	check(game.cleared and game.radio.stream==preload("res://assets/audio/kv_clear.ogg"),"clearance at takeoff")
 	key(game,KEY_ESCAPE)
 	var frozen := cat.takeoff
+	frames(1)
 	await physics_frame
 	await physics_frame
 	frames(60)
 	check(cat.takeoff==frozen and game.score.current.stream_paused and game.rotor_audio.stream_paused,"pause freezes flight and score")
+	check(game.radio.stream_paused,"pause freezes clearance")
 	key(game,KEY_ESCAPE)
+	frames(89)
+	await capture("06-liftoff")
 	frames(60)
 	check(cat.takeoff==0. and cat.altitude>7. and game.score.current.stream==game.score.VECTOR[1],"flight music and height")
 	check(rig.wheels[0].position.y>2. and rig.rpm==1.,"gear retracted")

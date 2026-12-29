@@ -9,6 +9,7 @@ const COVER := Vector3(12, 4.8, 10)
 const ASPHALT := Color("555866")
 const COOL := Color("4cd7d0")
 var runway := false
+var water := ShaderMaterial.new()
 
 # Targeting uses the cover footprint even if a high-mounted gun could see the roof.
 static func clear_path(a: Vector3, b: Vector3) -> bool:
@@ -149,6 +150,15 @@ func _gate(b: Plant, x: float, width: float, height: float) -> void:
 	b.girder(p+Vector3(-width*.5, height+.66, 0), p+Vector3(width*.5, height+.66, 0), 2.5, 12)
 
 func _airstrip(b: Plant, paint: Plant) -> void:
+	var film := MeshInstance3D.new()
+	var surface := PlaneMesh.new()
+	surface.size = Vector2(34.,120.)
+	water.shader = preload("res://assets/shaders/kv_runway.gdshader")
+	film.mesh = surface
+	film.material_override = water
+	film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(film)
+	film.position.y = .052
 	_strip(paint,Vector3.UP*.021,34.,120.,Color("3a424f"))
 	_strip(paint,Vector3.UP*.016,119.,18.,ASPHALT)
 	for i in range(-6,7):

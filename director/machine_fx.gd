@@ -222,12 +222,18 @@ func kuzina(dt: float, cat: Kuzina) -> void:
 			var p := rotor.global_position
 			p.y = .14
 			var wind := Vector3.RIGHT.rotated(Vector3.UP,_rng.randf_range(0.,TAU))
-			_add(Kind.CLOUD,p+wind,wind*3.,Vector3(2.6,.64,2.6),DUST,.45)
 			var i := cat.rig.rotors.find(rotor)
 			if not cat.rig.alive(cat.Part.PORT+i):
 				_add(Kind.CLOUD,rotor.global_position,Vector3.UP*4.,Vector3.ONE*2.7,Color("28232bdd"),.96)
 				_burst(rotor.global_position,4,5.)
 			else:
+				var lifting := cat.takeoff>0. and absf(p.x)<16.
+				var tint := Color("acd9eeb8") if lifting else DUST
+				_add(Kind.CLOUD,p+wind,wind*3.,Vector3(2.6,.64,2.6),tint,.45)
+				if lifting:
+					for j in 6:
+						var spray := wind.rotated(Vector3.UP,j*TAU/6.)
+						_add(Kind.CLOUD,p+spray*2.,spray*9.+Vector3.UP,Vector3(1.7,.67,1.7),tint,.44)
 				var tip := cat.rig.blades[4*i].to_global(Vector3.BACK*5.)
 				_add(Kind.CLOUD,tip,wind,Vector3(1.4,.15,1.4),STEAM,.14)
 	if cat.special.move==cat.Move.LAND and cat.altitude<.95:
@@ -235,4 +241,13 @@ func kuzina(dt: float, cat: Kuzina) -> void:
 		if _tread_in<=0.:
 			_tread_in = .09
 			_burst(cat.rig.wheels[1 if cat.bank>0. else 4].global_position-Vector3.UP,7,9.)
+	tick(dt,cat,0.)
+
+func taxi(dt: float, cat: Kuzina, travel: float) -> void:
+	_tread_in -= dt
+	if travel>.035 and _tread_in<=0.:
+		_tread_in = .06
+		for side: float in [-1.,1.]:
+			var p := cat.position+Vector3(side*3.39,.19,-3.22)
+			_add(Kind.CLOUD,p,Vector3(side*2.,.88,-4.),Vector3(1.52,.62,2.76),Color("b8daed88"),.55)
 	tick(dt,cat,0.)

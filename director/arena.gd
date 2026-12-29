@@ -6,12 +6,18 @@ const Escape = preload("res://director/escape.gd")
 @export var trial := Field.Trial.THISTLE
 var exhaust := preload("res://director/machine_fx.gd").new()
 var escape: Escape
+const Landing = preload("res://director/kuzina_landing.gd")
+var landing: Landing
 var battle: Field
 var titles := Title.new()
 var score := preload("res://director/score.gd").new()
 var alarms := preload("res://director/alarms.gd").new()
 var shot_camera: Camera3D
-const KUZINA_INTRO := 8.
+const KUZINA_INTRO := Title.KUZINA_INTRO
+var radio: AudioStreamPlayer
+var runway_z := 0.
+var runway_water: ShaderMaterial
+var cleared := false
 var intro := -1.
 var ended := false
 var rotor_audio: AudioStreamPlayer3D
@@ -41,7 +47,15 @@ func _ready() -> void:
 	view.update(0.,actor,camera,run.guns)
 	if battle.opponent is Field.Regent or battle.opponent is Field.Kuzina:
 		if battle.opponent is Field.Kuzina:
+			runway_z = battle.opponent.position.z
+			battle.opponent.position.z -= 32.
 			score.runway()
+			radio = AudioStreamPlayer.new()
+			add_child(radio)
+			radio.bus = "SFX"
+			radio.volume_db = -7.
+			radio.stream = preload("res://assets/audio/kv_check.ogg")
+			radio.play()
 			aim_ceiling = .74
 			rotor_audio = AudioStreamPlayer3D.new()
 			world.add_child(rotor_audio)
@@ -68,7 +82,9 @@ func watch_boss(field: Run) -> void:
 func create_field() -> Run:
 	var court := Field.Court.new()
 	world.add_child(court)
-	if trial==Field.Trial.KUZINA: court.runway = true
+	if trial==Field.Trial.KUZINA:
+		court.runway = true
+		runway_water = court.water
 	court.build(art)
 	battle = Field.new()
 	battle.trial = trial
@@ -117,15 +133,44 @@ func _intro_duration() -> float:
 	if titles.kuzina: return KUZINA_INTRO
 	return 3.8 if titles.regent else 11.
 
+# The vehicle rolls onto its real spawn point. Keep combat and the player camera
+# parked until the final chord, including when the player skips the radio call.
+func _taxi(dt: float) -> void:
+	var cat := battle.opponent as Field.Kuzina
+	var start := cat.position.z
+	if intro-dt<5.55 and intro>=5.55: sound.cue("ignition",-12.,"Engine")
+	if intro-dt<8. and intro>=8.: sound.cue("throttle",-14.,"Engine")
+	if intro-dt<10. and intro>=10.: sound.cue("brake",-17.,"Engine")
+	var travel := smoothstep(4.6,10.36,intro)
+	cat.position.z = runway_z-32.*(1.-travel)
+	cat.rig.pilot.asleep = 1.-smoothstep(2.45,3.22,intro)
+	cat.rig.pose(dt,intro,1,0.,0.,0.,cat.position.z-start,0.)
+	var eye: Vector3
+	var look: Vector3
+	if intro<2.5:
+		eye = Vector3(15.8,1.08,42.).lerp(Vector3(9.,2.4,26.),intro/2.5)
+		look = Vector3(0,4.,1.)
+	elif intro<5.55:
+		var close := smoothstep(2.5,5.55,intro)
+		eye = Vector3(1.7,5.92,8.2).lerp(Vector3(.34,5.5,6.42),close)
+		look = Vector3(0,5.56,1.78)
+	elif intro<8.:
+		var sweep := (intro-5.55)/2.45
+		eye = Vector3(-7.3,1.,.4).lerp(Vector3(-5.4,2.4,10.6),sweep)
+		look = Vector3(-3.4,1.73,3.).lerp(Vector3(-1.,2.7,5.4),sweep)
+	else:
+		var pull := smoothstep(8.,11.94,intro)
+		eye = Vector3(4.,1.3,15.).lerp(Vector3(9.,4.64,20.84),pull)
+		look = Vector3(-3.2,3.52,2.).lerp(Vector3(-7.08,3.54,2.34),pull)
+	shot_camera.global_position = cat.position+eye
+	shot_camera.look_at(cat.position+look)
+	exhaust.taxi(dt,cat,cat.position.z-start)
+	titles.show()
+	titles.display(intro-KUZINA_INTRO,1.,1,"")
+
 func _frame_intro(dt := 0.) -> void:
 	if titles.kuzina:
-		var cat := battle.opponent as Field.Kuzina
-		var pull := smoothstep(1.42,5.38,intro)
-		cat.rig.pose(dt,intro,1,0.,0.,0.,0.,0.)
-		shot_camera.global_position = cat.position+Vector3(1.12,5.74,7.36).lerp(Vector3(8.76,4.64,20.84),pull)
-		shot_camera.look_at(cat.position+Vector3(0,5.38,1.78).lerp(Vector3(-7.08,3.54,2.34),pull))
-		titles.visible = intro>=KUZINA_INTRO-3.
-		titles.display(intro-KUZINA_INTRO,1.,1,"")
+		_taxi(dt)
 		return
 	if titles.regent:
 		var guard := battle.opponent as Field.Regent
@@ -153,6 +198,12 @@ func _frame_intro(dt := 0.) -> void:
 	titles.display(intro-11.,1.,1,"")
 
 func _release() -> void:
+	if titles.kuzina:
+		var cat := battle.opponent as Field.Kuzina
+		cat.position.z = runway_z
+		cat.rig.pilot.asleep = 0.
+		cat.rig.pose(0.,0.,1,0.,0.,0.,0.,0.)
+		radio.stop()
 	intro = -1.
 	shot_camera.queue_free()
 	camera.make_current()
@@ -167,6 +218,18 @@ func _release() -> void:
 	titles.display(battle.seconds,1.,1,battle.instruction() if titles.kuzina else note)
 
 func _evacuate_pilot() -> void:
+	if battle.opponent is Field.Kuzina:
+		landing = Landing.new()
+		world.add_child(landing)
+		landing.begin(battle.opponent)
+		hud.hide()
+		rotor_audio.stop()
+		score.stop()
+		score.runway_win()
+		radio.stream = preload("res://assets/audio/kv_reply.ogg")
+		radio.play()
+		titles.reply(0.)
+		return
 	var boss := battle.director
 	escape = Escape.new()
 	world.add_child(escape)
@@ -186,6 +249,12 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 
 func _physics_process(dt: float) -> void:
 	if ended: return
+	if landing:
+		fx.tick(dt,actor,0.)
+		exhaust.tick(dt,actor,0.)
+		if landing.tick(dt): finish(true)
+		else: titles.reply(landing.elapsed)
+		return
 	if escape:
 		fx.tick(dt,actor,0.)
 		exhaust.tick(dt,actor,0.)
@@ -199,7 +268,7 @@ func _physics_process(dt: float) -> void:
 		else: _frame_intro(dt)
 		return
 	super._physics_process(dt)
-	if ended or escape: return
+	if ended or escape or landing: return
 	if battle.completed:
 		finish(true)
 		return
@@ -210,6 +279,15 @@ func _physics_process(dt: float) -> void:
 		var cat := battle.opponent as Field.Kuzina
 		titles.visible = mode==Mode.FIGHT
 		score.advance(dt,cat.stage,not titles.visible)
+		radio.stream_paused = not titles.visible
+		if cat.grounded:
+			if radio.playing: radio.stop()
+		elif cat.takeoff>0. and not cleared and titles.visible:
+			cleared = true
+			radio.stream = preload("res://assets/audio/kv_clear.ogg")
+			radio.play()
+		titles.grounded = cat.grounded
+		runway_water.set_shader_parameter("clearance",1.-cat.takeoff/2.45 if cat.takeoff>0. else -1.)
 		rotor_audio.stream_paused = not titles.visible
 		rotor_audio.global_position = cat.rig.global_position+Vector3.UP*5.
 		rotor_audio.pitch_scale = .57+.48*cat.rig.rpm
@@ -242,12 +320,12 @@ func _physics_process(dt: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if ended: return
-	if escape or intro>=0.:
+	if escape or landing or intro>=0.:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_SPACE]:
-			if escape:
+			if escape or landing:
 				finish(true)
 				return
-			if titles.kuzina: score.current.seek(8.)
+			if titles.kuzina: score.current.seek(KUZINA_INTRO)
 			if battle.director:
 				battle.director.position.z = -28.
 				score.current.seek(11.)
@@ -277,6 +355,7 @@ func finish(win: bool) -> void:
 	hud.hint.hide()
 	hud.fade = 0.
 	score.stop()
+	if radio: radio.stop()
 	if rotor_audio: rotor_audio.stop()
 	sound.garage()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

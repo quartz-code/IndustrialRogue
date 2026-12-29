@@ -65,6 +65,7 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 		if hit<=0: return
 		if hit>=bot.hp:
 			bot._release_driver()
+			evacuating.emit()
 			completed = true
 			opponent = null
 		super.strike(bot,origin,hit)
