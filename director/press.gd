@@ -15,8 +15,8 @@ var anchor := Vector3.INF
 var elapsed := 0.
 var remaining := 0.
 var recovery := 0.
-var bridge := Node3D.new()
-var trolley := Node3D.new()
+var bridge: Node3D
+var trolley: Node3D
 var hammer: MeshInstance3D
 var piston: MeshInstance3D
 var ring: MeshInstance3D
@@ -30,6 +30,8 @@ func _steel(parent: Node3D, steel: Steel, art: Art) -> MeshInstance3D:
 	return mesh
 
 func build(art: Art) -> void:
+	bridge = Node3D.new()
+	trolley = Node3D.new()
 	add_child(bridge)
 	bridge.add_child(trolley)
 	var rails := Steel.new()

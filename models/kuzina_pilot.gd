@@ -1,6 +1,6 @@
 extends "res://models/burmalda_pilot.gd"
 ## Same articulated feline anatomy, with Kuzina's uneven bib, white mittens
-## and low amber gaze. The platform controls the eyes during the restart.
+## and low amber gaze. Low gaze and white paws on the controls.
 const WHITE := Color("e8dfd3")
 var asleep := 0.
 
@@ -61,5 +61,5 @@ func pose(time: float, stage: int, gait: float) -> void:
 		_ears[i].rotation.z -= side*(.18+.09*i+.25*asleep)
 		_upper[i].rotation.x = lerpf(_upper[i].rotation.x*(.58 if stage==1 else .91),-.06,asleep)
 		_lower[i].rotation.x = lerpf(_lower[i].rotation.x,-.05,asleep)
-		_paws[i].position.z = -7.24+i*.12
-		_paws[i].position.y += .14*i + .17*gait
+		_paws[i].position.z = -7.85+i*.12
+		_paws[i].position.y += 1.12+.14*i + .17*gait

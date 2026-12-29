@@ -48,7 +48,7 @@ func _deploy(bot: Guard, at: Vector3, level_rank: int) -> Guard:
 
 func supplies(_has_plan: bool, _outings: int) -> void:
 	add_child(press)
-	press.build(art)
+	if trial!=Trial.KUZINA: press.build(art)
 	if trial==Trial.KUZINA:
 		opponent = _deploy(Kuzina.new(),Vector3(0,0,17),3)
 	elif trial==Trial.THISTLE:
@@ -61,17 +61,14 @@ func supplies(_has_plan: bool, _outings: int) -> void:
 func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 	if bot.hp <= 0 or not bots.has(bot): return
 	if bot is Kuzina:
-		var hit := amount if amount>=0 else power
-		if bot.restart>0.:
-			bot.drain(origin,hit)
-			return
+		var hit: int = bot.receive(origin,amount if amount>=0 else power)
+		if hit<=0: return
 		if hit>=bot.hp:
-			if bot.stage==1:
-				bot.shutdown()
-				return
+			bot._release_driver()
 			completed = true
 			opponent = null
-		super.strike(bot,origin,amount)
+		super.strike(bot,origin,hit)
+		if not completed: bot.update_stage()
 		return
 	if bot is Regent and amount>0: amount = bot.deflect(origin,amount)
 	if bot == director:

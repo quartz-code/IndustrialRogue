@@ -1,7 +1,6 @@
 extends CanvasLayer
 
 const Ink = preload("res://ui/ink.gd")
-const LILAC := Color("bd93ff")
 const PINK := Color("ff508f")
 const TITLES := ["ПРОВЕРКА", "ОХОТА", "ТЫГЫДЫК"]
 
@@ -12,7 +11,6 @@ var phase := 1
 var notice := ""
 var regent := false
 var kuzina := false
-var restarting := false
 var press_time := 0.
 var entered := 0.
 const HEADLINES := ["ПЛАНОВАЯ ПРОВЕРКА","СВЕРХУРОЧНАЯ СМЕНА","ТЫГЫДЫК"]
@@ -39,7 +37,7 @@ func _paint() -> void:
 	if clock < 0.:
 		_intro(g)
 	else:
-		if not restarting and (not regent or phase==2): _phase_card(g)
+		if not regent or phase==2: _phase_card(g)
 		_bar(g)
 		if press_time>0.:
 			canvas.draw_set_transform(Vector2(canvas.size.x*.5,canvas.size.y*.23),0.,Vector2.ONE)
@@ -53,8 +51,7 @@ func _nameplate() -> String:
 
 func _accent(g: Ink) -> Color:
 	if kuzina:
-		if restarting: return g.GOLD
-		return LILAC if phase==1 else Color("ff6a85")
+		return [Color("ff942c"),Color("7ee3ff"),Color("ff5353")][phase-1]
 	return g.RUST if regent else [g.GOLD,PINK,g.RED][phase-1]
 
 func _phase_card(g: Ink) -> void:
@@ -72,8 +69,8 @@ func _phase_card(g: Ink) -> void:
 	var headline: String = "ФОРСАЖ" if regent else HEADLINES[phase-1]
 	var tactic: String = "Берегитесь отвала" if regent else TACTICS[phase-1]
 	if kuzina:
-		headline = "БЕЛЫЕ ЛАПКИ" if phase==1 else "ВОСКРЕСШАЯ"
-		tactic = "Выезжайте из следов" if phase==1 else "Следы взрываются с конца"
+		headline = ["РУЛЁЖКА","ВЗЛЁТ РАЗРЕШЁН","КАСАНИЕ"][phase-1]
+		tactic = ["Уходите от винтов","Цельтесь в двигатели","Не стойте под шасси"][phase-1]
 	g.text(20,5,headline,30,g.MILK,355,g.LEFT,g.slant)
 	g.polygon([-26,20,358,20,339,52,-26,52],accent,3)
 	g.text(20,43,tactic,18,g.INK,310,g.LEFT,g.heavy)
@@ -98,6 +95,7 @@ func _intro(g: Ink) -> void:
 	g.stripes(352, -108, 5, 29, g.GOLD)
 	g.text(34,-83,"БОСС   /   РАНГ II" if regent else "ЛЕГЕНДАРНЫЙ БОСС",23,g.INK,288,g.LEFT,g.heavy)
 	var nameplate := _nameplate()
+	if kuzina and clock < -2.31: nameplate = "КУЗЯ"
 	g.text(28,27,nameplate,92,g.RUST,535,g.LEFT,g.slant)
 	g.text(25,23,nameplate,92,g.MILK,535,g.LEFT,g.slant)
 	g.polygon([-30,71,564,62,534,68,-30,80], g.INK)
@@ -108,6 +106,10 @@ func _intro(g: Ink) -> void:
 	g.polygon([-50,51,497,48,474,95,-50,95], stripe, 4)
 	var role := "СМОТРИТЕЛЬ ПОЛИГОНА" if regent else "ДИРЕКТОР КОНЦЕРНА «ЗЕНИТ»"
 	g.text(35,81,"«ВОСКРЕСШАЯ»" if kuzina else role,24,g.INK,433,g.LEFT,g.heavy)
+
+	if kuzina:
+		g.polygon([-50,99,448,96,427,129,-50,134],g.INK)
+		g.text(34,123,"ВЕКТОР    /    ПИЛОТ-ИСПЫТАТЕЛЬ",18,g.MILK,380,g.LEFT,g.heavy)
 
 func _bar(g: Ink) -> void:
 	var s := canvas.size
@@ -121,8 +123,7 @@ func _bar(g: Ink) -> void:
 	var caption: String = ["I","II","III"][phase-1]+"  /  "+TITLES[phase-1]
 	if regent: caption = "I  /  ПЕРЕХВАТ" if phase==1 else "II  /  ФОРСАЖ"
 	if kuzina:
-		caption = "I  /  РЕВЕРС" if phase==1 else "II  /  ВОСКРЕСШАЯ"
-		if restarting: caption = "ПЕРЕЗАПУСК"
+		caption = ["I  /  РУЛЁЖКА","II  /  В ВОЗДУХЕ","III  /  КАСАНИЕ"][phase-1]
 	g.text(-40,-35,caption,16,accent,202,g.LEFT,g.heavy)
 	g.text(169,-34,"%d%%" % ceili(ratio * 100.),19,g.MILK,92,g.RIGHT,g.heavy)
 	g.box(-258,-23,516,12,g.STEEL)
@@ -131,7 +132,7 @@ func _bar(g: Ink) -> void:
 	for cutoff: float in ([] if regent or kuzina else [.10,.20,.30+.35/3.,.30+.7/3.,.65+.35/3.,.65+.7/3.]):
 		g.box(-259.+516.*cutoff,-23,2,12,g.INK)
 	var thresholds := [.50] if regent else [.30,.65]
-	if kuzina: thresholds = []
+	if kuzina: thresholds = [.30,.70]
 	for cutoff: float in thresholds:
 		var x := -258. + 516. * cutoff
 		g.box(x-3,-25,6,16,g.INK)

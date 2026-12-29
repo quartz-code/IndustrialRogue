@@ -76,7 +76,7 @@ func _draw() -> void:
 	if app.page=="trial":
 		g.text(94,488,"Одиночная тренировка без наград.",19,g.MILK,484)
 		g.text(94,514,"Бурмалда может вызвать побеждённого босса.",18,g.PALE,484)
-		g.text(94,542,"Приёмы   /   Кузина F1–F3   •   Регент F1–F4   •   БМ-09 F1–F5",17,g.GOLD,484,g.LEFT,g.heavy)
+		g.text(94,542,"Приёмы   /   Кузина F1–F5   •   Регент F1–F4   •   БМ-09 F1–F5",17,g.GOLD,484,g.LEFT,g.heavy)
 	for i in fields.size(): g.text(94,258+i*57,fields[i],19,g.MILK,218)
 	if app.message!="": g.text(92,611,app.message,20,g.CYAN,477,g.LEFT,g.heavy)
 	g.zenit(90,647,33,g.GOLD)

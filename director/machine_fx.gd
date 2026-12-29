@@ -216,13 +216,23 @@ func kuzina(dt: float, cat: Kuzina) -> void:
 		cue.emit("lift_up",cat.position,-6.)
 		quake.emit(cat.position,.17)
 	_emit_in -= dt
-	if _emit_in<=0. and cat.restart<=0.:
+	if _emit_in<=0. and cat.rig.rpm>.3:
 		_emit_in = .095
 		for rotor in cat.rig.rotors:
 			var p := rotor.global_position
 			p.y = .14
 			var wind := Vector3.RIGHT.rotated(Vector3.UP,_rng.randf_range(0.,TAU))
 			_add(Kind.CLOUD,p+wind,wind*3.,Vector3(2.6,.64,2.6),DUST,.45)
-			if cat.stage==2:
-				_add(Kind.RING,p,Vector3.UP*2.,Vector3(1.63,.8,1.63),FUCHSIA,.48)
+			var i := cat.rig.rotors.find(rotor)
+			if not cat.rig.alive(cat.Part.PORT+i):
+				_add(Kind.CLOUD,rotor.global_position,Vector3.UP*4.,Vector3.ONE*2.7,Color("28232bdd"),.96)
+				_burst(rotor.global_position,4,5.)
+			else:
+				var tip := cat.rig.blades[4*i].to_global(Vector3.BACK*5.)
+				_add(Kind.CLOUD,tip,wind,Vector3(1.4,.15,1.4),STEAM,.14)
+	if cat.special.move==cat.Move.LAND and cat.altitude<.95:
+		_tread_in -= dt
+		if _tread_in<=0.:
+			_tread_in = .09
+			_burst(cat.rig.wheels[1 if cat.bank>0. else 4].global_position-Vector3.UP,7,9.)
 	tick(dt,cat,0.)

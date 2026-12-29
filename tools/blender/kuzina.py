@@ -1,89 +1,171 @@
-"""KV-02: air cushion platform, two impellers and the flywheel behind the pilot.
-blender -b --factory-startup --python-exit-code 1 -P tools/blender/kuzina.py -- .local-test/kv
-"""
+"""KV-02 Kasatka. Run in Blender 4.3 with -- <scratch directory> <Models-FK>."""
 import sys
-from math import cos, sin, tau
+from hashlib import sha256
+from math import cos, sin, tau, pi
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-from vehicle import PALETTE, OUT, box, cylinder, export, start, tube
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Matrix
 
-PALETTE.update(night="29243f", iris="634aa8", plum="4a3470", silk="fff2d6",
-               brass="d19042", sun="ffbf45", flare="bf8aff")
+sys.path.insert(0, str(Path(__file__).parent))
+from vehicle import PALETTE, OUT, box, cylinder, export, start, tube, material
+
+PALETTE.update(night="30333f", edge="464d5a", silk="fff2da", sun="ffbd45",
+               flame="ff791a", dark="11151d", blue="80d7ee", nickel="838b98")
+SIDES = (-1, 1)
+AXLES = (-3.22, 0, 3.22)
 
 
 def platform():
-    # The nacelles carry through the full width of the seat on two spars.
-    for z in (-.81, .81):
-        box((0, 1.44, z), (9.5, .61, .67), "ink", .13)
-        box((0, 1.57, z), (8.5, .43, .73), "brass", .09)
-    box((0, 1.29, .1), (4.72, 1.57, 4.12), "night", .52)
-    box((0, 1.55, .1), (4.93, 1.03, 4.28), "iris", .31)
-    box((0, 1.99, .28), (4.92, .4, 3.86), "ink", .16)
-    box((0, 2.15, -.31), (4.47, .24, 3.66), "brass", .09)
-    box((0, 2.29, -1.53), (3.83, .21, 1.23), "night", .08)
-    box((0, 2.45, .8), (3.42, 2.67, 1.07), "plum", .38)
-    for s in (-1, 1):
-        # Split ivory bow, intake louvers and braces.
-        box((1.28*s, 1.57, -1.905), (1.69, .97, .68), "silk", .17, -.22*s, (0, 0, 1))
-        box((1.46*s, 1.57, -2.226), (1.12, .39, .14), "ink", .06, -.22*s, (0, 0, 1))
-        for i in range(4):
-            box((s*(1.12+.223*i), 1.65-i*.05, -2.311), (.116, .25, .079),
-                "sun", .022, -.36*s, (0, 0, 1), segments=1)
-        for z in (-1, 1):
-            cylinder((s*1.72, 1.54, z*.74), (s*3.79, 2.36, z*.74), .175, "alloy", 10)
-            cylinder((s*1.96, 1.636, z*.74), (s*2.88, 2., z*.74), .252, "ink", 10)
-        tube([(s*1.63, 2.05, 1.), (s*2.34, 3.04, 1.), (s*2.6, 4.41, 1.)], .21, "brass")
-        x = 4.65*s
-        # Vertical lift fan and segmented engine armour.
-        for y, h, r, r2, c in ((.49,.33,1.19,1.53,"ink"),(.82,.11,1.53,1.56,"brass"),
-                               (.93,.26,1.61,1.73,"plum"),(1.19,.88,1.83,1.98,"night"),
-                               (2.07,.2,1.99,1.99,"brass"),(2.27,.13,1.92,1.92,"ink")):
-            cylinder((x, y, 0), (x, y+h, 0), r, c, 32, r2)
-        for i in range(16):
-            a = tau*i/16
-            def tile(r, y, size, tint):
-                box((x+r*cos(a), y, -r*sin(a)), size, tint, .037, a, (0, 1, 0), segments=1)
-            tile(1.91, 1.72, (.24,.65,.685), "silk" if i%4 else "iris")
-            tile(1.785, 2.47, (.38,.184,.619), "sun" if i%4==0 else "iron")
-            tile(1.567, 1.12, (.25,.32,.38), "iron")
-        for i in range(3):
-            # Swept stabilisers behind the ducts.
-            x_fin = s*(3.92+.59*i)
-            box((x_fin, 2.6-.19*i, 1.59), (.525,3.98-.51*i,.69), "night", .11, .43)
-            box((x_fin, 3.07-.19*i, 1.48), (.417,2.25-.51*i,.65), "iris", .08, .43)
-            box((x_fin, 4.22-.425*i, 2.21-.1*i), (.54,.29,.71), "sun", .068, .43)
-    # Centre boss carries the hourglass.
-    for z, r, c in ((-2.27,.946,"ink"),(-2.39,.784,"brass"),(-2.52,.679,"night")):
-        cylinder((0,1.43,z+.25), (0,1.43,z), r, c, 8, bevel=.036)
+    box((0, 1.8, 0), (5.66, 2.45, 9.55), "dark", .56, segments=1)
+    box((0, 2.82, .25), (6.2, 2.8, 9.31), "night", .7, segments=1)
+    box((0, 3.75, 1.57), (6.78, 1.48, 6.35), "edge", .48, segments=1)
+    box((0, 4.49, 1.94), (4.9, 1.25, 4.67), "night", .53, segments=1)
+    # Faceted apron around the lift for the central turret.
+    box((0, 2.8, -4.23), (4.4, 1.6, 2.01), "silk", .48, segments=1)
+    box((0, 2.43, -4.61), (2.43, 1.25, 1.47), "dark", .34, segments=1)
+    box((0, 3.43, -4.46), (2.86, .51, 1.53), "ivory", .19, -.22, segments=1)
+    box((0, 2.96, -5.26), (1.55, .4, .23), "night", .095)
+    for i in range(-4, 5):
+        box((i*.148, 2.95, -5.387), (.07, .24, .056), "iron", .012)
+    for s in SIDES:
+        for j in range(3):
+            x = s*(.33+j*.51)
+            box((x, .55, 1.8), (.44, .21, 4.2), "edge", .06)
+        box((s*3.35, 3.52, .33), (1.87, 1.19, 8.33), "night", .37, segments=1)
+        for z in AXLES:
+            cylinder((s*2.15, 1.46, z), (s*3.35, 1.46, z), .39, "iron", 10)
+            box((s*3.53, 3.19, z), (1.71, .31, 2.42), "silk", .09, segments=1)
+            for k in SIDES:
+                box((s*3.53, 2.86, z+k*1.345), (1.69, .31, .95), "silk", .09,
+                    k*.93, segments=1)
+            box((s*4.29, 3.65, z+.15), (.16, .43, 2.24), "edge", .07)
+            for t in range(3):
+                box((s*4.39, 3.64, z-.15+t*.31), (.06, .36, .18), "flame", .018, -.47)
+        # Cheek lamps, carousel and outriggers.
+        tilt = (0, 0, 1)
+        for z, size, col in [(-4.26,(1.86,1.53,1.61),"silk"),(-5.058,(1.22,.55,.18),"dark"),
+                             (-5.165,(.87,.19,.09),"sun")]:
+            box((s*1.89, 2.94, z), size, col, .077, s*.24, tilt, segments=1)
+        box((s*3.44, 2.66, -4.23), (1.92, 1.58, 1.4), "edge", .26, segments=1)
+        box((s*3.35, 3.08, -4.86), (1.4, .23, 1.59), "dark", .08)
+        box((s*1.52, 4.28, 1.39), (1.92, 1.84, 3.85), "ink", .37)
+        x = s*2.73
+        for z, length, r, col in [(-1.83,3.8,.89,"night"),(-1.97,.41,.92,"iron"),
+                                  (-2.05,.26,.88,"flame"),(-2.093,.16,.76,"dark")]:
+            cylinder((x,4.59,z),(x,4.59,z+length),r,col,16,bevel=.04)
+        for j in range(12):
+            a = tau*j/12
+            box((x+.46*cos(a),4.59+.46*sin(a),-2.125),(.55,.088,.12),"edge",.02,a+.33,tilt,segments=1)
+        cylinder((x,4.59,-2.16),(x,4.59,-2.29),.23,"nickel",12,.09)
+        for j in range(8):
+            box((s*2.12,4.62,2.+j*.3),(1.86,.19,.22),"iron",.04,.31)
+        tube([(s*2.,3.55,-3.22),(s*2.28,4.38,-2.55),(s*1.83,6.12,-.33),
+              (s*1.21,6.91,.37),(s*.09,7.23,.57)],.14,"edge")
+        for j in range(5):
+            box((s*1.48,2.2+j*.24,4.91),(1.9,.13,.23),"iron",.021,.17)
+        box((s*3.49,3.52,4.47),(1.03,.22,.11),"park",.035)
+
+
+def rack():
+    box((0,0,0),(1.86,1.15,1.66),"night",.24,segments=1)
+    box((0,0,-.8),(1.68,1.04,.27),"dark",.18,segments=1)
+    for x in (-.49,0,.49):
+        for y in (-.234,.234):
+            cylinder((x,y,-.92),(x,y,-1.05),.199,"iron",10)
+            cylinder((x,y,-1.05),(x,y,-1.19),.161,"flame",10,.07)
 
 
 def rotor():
-    for i in range(12):
-        a = i*tau/12
-        box((.94*cos(a), 0, -.94*sin(a)), (1.17,.105,.281), "alloy", .038, a+.33, (0,1,0), segments=1)
-    cylinder((0,-.12,0),(0,.31,0),.61,"plum",16,.41)
-    cylinder((0,.31,0),(0,.38,0),.38,"sun",16,.31)
+    # One blade, four hinged instances fold lengthwise down the vehicle.
+    box((0,0,.57),(.25,.23,1.19),"nickel",.05)
+    box((0,0,2.91),(.58,.14,4.53),"night",.054)
+    box((0,0,4.92),(.6,.15,.57),"flame",.034)
+    box((0,0,1.04),(.65,.21,.69),"edge",.059)
+    for z in (.9,1.16):
+        cylinder((0,-.13,z),(0,.14,z),.087,"alloy",8)
+
+
+def hub():
+    for y,h,r,t,c in [(-1.,.51,.49,.79,"ink"),(-.49,.89,.86,.75,"night"),(.4,.13,.78,.78,"flame"),
+                      (.53,.35,.47,.42,"iron"),(.88,.64,.26,.26,"nickel"),(1.48,.21,.53,.42,"ink"),
+                      (1.69,.13,.38,.28,"flame")]:
+        cylinder((0,y,0),(0,y+h,0),r,c,12,t,bevel=.033)
+    for i in range(8):
+        a=tau*i/8
+        box((.76*cos(a),-.08,-.76*sin(a)),(.22,.69,.49),"edge",.069,a,(0,1,0))
 
 
 def wheel():
-    # Leave gaps between the twelve enamel sectors for the illuminated ticks.
-    for i in range(48):
-        a = tau*i/48
-        def tile(r, z, size, tint):
-            box((r*cos(a), r*sin(a), z), size, tint, .026, a, (0,0,1), segments=1)
-        tile(3.43, 0, (.64,.47,.42), "night")
-        tile(3.73, -.19, (.14,.474,.19), "brass")
-        tile(3.16, -.2, (.135,.405,.22), "sun")
-        if i%4:
-            tile(3.46, -.24, (.33,.428,.12), "silk" if i%4!=2 else "iris")
-        else:
-            tile(3.49, -.09, (1.08,.342,.42), "ink")
-            tile(3.99, -.14, (.32,.3,.44), "sun")
+    for x, w, r, c in [(-.704,1.41,1.36,"dark"),(.662,.12,1.15,"rubber"),(.74,.08,.91,"iron"),
+                        (.82,.05,.79,"ink"),(.86,.06,.47,"edge"),(.91,.065,.31,"flame")]:
+        cylinder((x,0,0),(x+w,0,0),r,c,28,bevel=.041)
+    for i in range(28):
+        a = tau*i/28
+        for s in SIDES:
+            box((s*.371,1.389*cos(a),1.389*sin(a)),(.69,.192,.276),"tread",.044,a+s*.04,segments=1)
+        if i%2==0:
+            cylinder((.83,.62*cos(a),.62*sin(a)),(.91,.62*cos(a),.62*sin(a)),.067,"alloy",6)
 
 
-OUT.mkdir(parents=True, exist_ok=True)
-for component in (platform, rotor, wheel):
+def cannon(name, digest):
+    # Keep elevation and traverse separate, bake the paint atlas into the game palette.
+    path = Path(sys.argv[sys.argv.index("--")+2])/name/(name+".glb")
+    if sha256(path.read_bytes()).hexdigest() != digest:
+        raise ValueError(f"Expected Models-FK@f0e9aea {name}")
+    for moving in (False, True):
+        start()
+        bpy.ops.import_scene.gltf(filepath=str(path))
+        image = bpy.data.images["paint"]
+        pixels = np.empty(len(image.pixels), dtype="float32")
+        image.pixels.foreach_get(pixels)
+        rgb = pixels.reshape(image.size[1],image.size[0],4)[:,:,:3]**(1/2.2)
+        pivot = bpy.data.objects["Elevation"]
+        pivot.rotation_euler = (0,0,0)
+        pivot.rotation_quaternion = (1,0,0,0)
+        bpy.context.view_layer.update()
+        frame = Matrix.Rotation(-pi/2,4,"Z")
+        if moving:
+            frame = frame @ pivot.matrix_world.inverted()
+        objs = list(bpy.context.scene.objects)
+        selected = [(o,frame @ o.matrix_world) for o in objs if o.type=="MESH" and
+                    (o.parent==pivot)==moving and not o.name.startswith("Serial")]
+        for o, transform in selected:
+            mesh = bmesh.new()
+            mesh.from_mesh(o.data)
+            mesh.transform(transform)
+            mesh.normal_update()
+            bmesh.ops.remove_doubles(mesh,verts=list(mesh.verts),dist=.00006)
+            bmesh.ops.dissolve_limit(mesh,angle_limit=.32,verts=list(mesh.verts),edges=list(mesh.edges))
+            uv = mesh.loops.layers.uv.active
+            keys = {}
+            for f in mesh.faces:
+                u,v = f.loops[0][uv].uv
+                r,g,b = rgb[round((v%1)*(image.size[1]-1)),round((u%1)*(image.size[0]-1))]
+                color = ("blue" if o.name=="OpticalGlass" else "sun" if r>.55 and r>b*1.35 else
+                         "nickel" if r>.47 else "iron" if r>.34 else "edge" if r>.24 else
+                         "night" if r>.14 else "dark")
+                f.material_index = keys.setdefault(color,len(keys))
+            o.data.materials.clear()
+            for key in keys:
+                o.data.materials.append(material(key))
+            mesh.normal_update()
+            mesh.to_mesh(o.data)
+            mesh.free()
+            o.parent = None
+            o.matrix_world = Matrix.Identity(4)
+        for obj in objs:
+            if all(obj != item[0] for item in selected):
+                bpy.data.objects.remove(obj,do_unlink=True)
+        export("kv_"+name.lower()+("_barrel" if moving else ""))
+
+
+OUT.mkdir(parents=True,exist_ok=True)
+for component in (platform, wheel, rotor, hub, rack):
     start()
     component()
-    export("kv_" + component.__name__)
+    export("kv_"+component.__name__)
+cannon("ZM223","b7ede630bede2e6beacebe1f18bf94b00a9dcf7cc677df9a96265cb3d7104255")
+cannon("RM127","bb30e17440c86c009a01e03d036b92b27c99dae0edf5de2c31b5c9a980879fe1")
