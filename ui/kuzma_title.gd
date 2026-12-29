@@ -14,6 +14,36 @@ func _ready() -> void:
 	canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	canvas.draw.connect(_paint)
 
+# Keep the edge prompt out of the dashboard, the weapon strip and the reticle.
+# A point behind the driver cannot be projected directly (the sides reverse).
+func lock_direction(camera: Camera3D) -> Vector2:
+	if not camera or not boss.socket.visible: return Vector2.ZERO
+	var p := boss.socket.global_position
+	# At close range the painted face can cross the edge before the pivot.
+	p.z += signf(camera.global_position.z-p.z)*Kuzma.LOCK.size.z*.5
+	var rel := camera.to_local(p)
+	if rel.z>=-.01:
+		return Vector2.LEFT if rel.x<0. else Vector2.RIGHT
+	var area := camera.get_viewport().get_visible_rect()
+	var point := (camera.unproject_position(p)-area.position)/area.size
+	if Rect2(.073,.20,.854,.62).has_point(point): return Vector2.ZERO
+	var offset := point-Vector2(.5,.5)
+	if absf(offset.x)>.427: return Vector2(signf(offset.x),0.)
+	return Vector2(0.,signf(offset.y))
+
+func _lock(g: Ink, size: Vector2, fit: float) -> void:
+	var direction := lock_direction(canvas.get_viewport().get_camera_3d())
+	if direction==Vector2.ZERO: return
+	var edge := size*.5 + direction*(size*.5-Vector2(198.,190.)*fit)
+	canvas.draw_set_transform(edge,0.,Vector2.ONE*fit)
+	g.polygon([-58,-17,58,-17,49,17,-58,17],g.INK,2,g.CYAN)
+	g.line(-45,-8,-29,8,g.CYAN,4)
+	g.line(-45,8,-29,-8,g.CYAN,4)
+	g.text(-19,6,"ЗАМОК",16,g.MILK,65,g.CENTER,g.heavy)
+	var tip := edge+direction*fit*(64. if direction.x else 23.)
+	canvas.draw_set_transform(tip,direction.angle(),Vector2.ONE*fit)
+	g.polygon([0,-11,15,0,0,11],g.CYAN,2)
+
 func _paint() -> void:
 	var g := Ink.new(canvas)
 	var size := canvas.size
@@ -33,6 +63,7 @@ func _paint() -> void:
 			g.line(x,-40,x-51,57,g.CYAN,11)
 		return
 	if not is_instance_valid(boss): return
+	_lock(g,size,fit)
 	canvas.draw_set_transform(Vector2(size.x*.5,size.y-19.*fit),0.,Vector2.ONE*fit)
 	g.polygon([-301,-88,301,-88,273,0,-273,0],g.INK)
 	var accent := g.RED if boss.winding_up else g.CYAN

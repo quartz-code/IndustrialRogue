@@ -53,10 +53,27 @@ func exercise() -> void:
 	step(84)
 	check(k.lift==1. and k.socket.visible,"rail lock exposed")
 	await capture("04-rail")
+	var pose := game.camera.global_transform
+	game.camera.look_at(k.socket.global_position)
+	check(game.titles.lock_direction(game.camera)==Vector2.ZERO,"no prompt over a centred lock")
+	game.camera.rotate_y(PI*.59)
+	check(game.titles.lock_direction(game.camera)==Vector2.RIGHT,"offscreen lock on the right")
+	game.titles.canvas.queue_redraw()
+	await capture("04a-turn")
+	game.camera.rotate_y(-PI*1.18)
+	check(game.titles.lock_direction(game.camera)==Vector2.LEFT,"offscreen lock on the left")
+	# With the pivot still visible near the right edge, the front X is cut off.
+	var area := game.camera.get_viewport().get_visible_rect()
+	game.camera.global_basis = Basis.IDENTITY
+	var near_edge := game.camera.project_position(area.position+area.size*Vector2(.905,.5),10.)
+	game.camera.global_position += k.socket.global_position-near_edge
+	check(game.titles.lock_direction(game.camera)==Vector2.RIGHT,"warn when the near face is clipped")
+	game.camera.global_transform = pose
 	for i in 16:
 		shoot(k.socket.position)
 		if k.jam>0.: break
 	check(k.jam>0. and k.rail_hit and f.guns.shots>0,"PT-7 breaks the lock")
+	check(game.titles.lock_direction(game.camera)==Vector2.ZERO,"destroyed lock stays hidden")
 	step(48)
 	check(k.lift==0. and k.jam>0.,"fall and stagger")
 	tap(KEY_F3)
