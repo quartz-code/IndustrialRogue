@@ -2,11 +2,13 @@ extends "res://main.gd"
 ## Isolated test encounter. The story path and profile settlement remain untouched.
 const Field = preload("res://director/field.gd")
 const Title = preload("res://ui/director_title.gd")
+const CrownFall = preload("res://director/crown_fall.gd")
 const Escape = preload("res://director/escape.gd")
 @export var trial := Field.Trial.THISTLE
 var foley := preload("res://director/foley.gd").new()
 var exhaust := preload("res://director/machine_fx.gd").new()
 var escape: Escape
+var fall: CrownFall
 var battle: Field
 var titles := Title.new()
 var score := preload("res://director/score.gd").new()
@@ -77,6 +79,7 @@ func create_field() -> Run:
 			sound.at("detonate",point,-15.))
 	battle.reveal.connect(_reveal)
 	battle.evacuating.connect(_evacuate_pilot)
+	battle.regent_felled.connect(_topple)
 	return battle
 
 func _impact(point: Vector3) -> void:
@@ -143,6 +146,30 @@ func _release() -> void:
 	view.update(0.,actor,camera,battle.guns)
 	titles.display(battle.seconds,1.,1,"Перекрёстный залп и таран" if titles.regent else "БМ-09   /   Девять жизней")
 
+func _topple(guard: Field.Regent) -> void:
+	if guard.copy:
+		# Never take the camera or stop the director's attacks for an assist.
+		exhaust.rupture(guard.position+Vector3.UP*2.,2.4,exhaust.ORANGE)
+		for part in guard.modules.parts:
+			exhaust.shed(part,guard.basis*Vector3(signf(guard.to_local(part.mount.global_position).x),.25,.36))
+		return
+	fall = CrownFall.new()
+	world.add_child(fall)
+	fall.begin(guard,exhaust,float(prefs.values.shake))
+	actor.hide()
+	titles.hide()
+	hud.hide()
+
+func _after_fall() -> void:
+	if battle.completed:
+		finish(true)
+		return
+	fall.hide()
+	fall.queue_free()
+	fall = null
+	actor.show()
+	battle._arrive()
+
 func _evacuate_pilot() -> void:
 	var boss := battle.director
 	escape = Escape.new()
@@ -156,6 +183,11 @@ func _evacuate_pilot() -> void:
 
 func _physics_process(dt: float) -> void:
 	if ended: return
+	if fall:
+		fx.tick(dt,actor,0.)
+		exhaust.tick(dt,actor,0.)
+		if fall.tick(dt): _after_fall()
+		return
 	if escape:
 		fx.tick(dt,actor,0.)
 		exhaust.tick(dt,actor,0.)
@@ -170,7 +202,7 @@ func _physics_process(dt: float) -> void:
 		return
 	foley.pause(mode!=Mode.FIGHT)
 	super._physics_process(dt)
-	if ended or escape: return
+	if ended or escape or fall: return
 	if battle.completed:
 		finish(true)
 		return
@@ -200,8 +232,11 @@ func _physics_process(dt: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if ended: return
-	if escape or intro>=0.:
+	if fall or escape or intro>=0.:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_SPACE]:
+			if fall:
+				_after_fall()
+				return
 			if escape:
 				finish(true)
 				return

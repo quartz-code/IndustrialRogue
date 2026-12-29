@@ -22,6 +22,7 @@ signal special_impact(point: Vector3, size: float)
 signal module_hit(part: Machine.Modules.Part, point: Vector3)
 signal reveal
 signal evacuating
+signal regent_felled(guard: Regent)
 
 func _guard(at: Vector3, level_rank: int, kind: Rules.Kind, copy := false) -> Guard:
 	var bot: Guard
@@ -71,6 +72,7 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 			amount = roundi(amount*director.damage_multiplier())
 	if (amount if amount>=0 else power) >= bot.hp:
 		if bot is Guard:
+			if bot is Regent: regent_felled.emit(bot)
 			var kind := Rules.Kind.REGENT if bot is Regent else Rules.Kind.THISTLE
 			if not rules.record_victory(bot.get_meta("serial"),bot.rank,bot==escort,kind):
 				bot.hp = 0
