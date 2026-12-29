@@ -160,6 +160,8 @@ func _track(dt: float, p: Vector3, v: Vector3) -> void:
 	var count := 1 if blade else 2
 	if before==0.:
 		heard = p
+		# The directional warning takes priority over an incidental rail contact.
+		if hunting: clank_in = .22
 		markers.cue.emit("claw" if hunting else "feint",position+Vector3.RIGHT*9.*(-1 if strikes%2 else 1),-8.)
 	if noise and before<delay: heard = p
 	if before<delay:
@@ -232,7 +234,9 @@ func _lunge(dt: float,p: Vector3) -> void:
 		position = here+HEIGHT
 		press = .2
 	else:
-		if before<2.1: crash.emit(Pattern.flat(position),4.7)
+		if before<2.1:
+			crash.emit(Pattern.flat(position),4.7)
+			markers.cue.emit("land",Pattern.flat(position),-10.)
 		notice = "Остывание  /  Бейте по корпусу"
 		press = 0.
 		if cycle>3.18: cycle = 0.
@@ -305,7 +309,7 @@ func _contacts(dt: float) -> void:
 		elif not (gait.planted & (1<<i)): continue
 		var point := rig.to_global(rig.feet[i])
 		footfall.emit(point,gait.travel,gait.sliding)
-		if not gait.sliding and clank_in==0.:
+		if not gait.sliding and gait.planted!=255 and clank_in==0.:
 			markers.cue.emit("claw",point,-13.)
 			clank_in = .16
 	if gait.sliding: scrape_in = .064
