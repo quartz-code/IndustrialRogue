@@ -22,7 +22,7 @@ launch() {
         exit 1
     fi
 }
-suite=(startup check_encounter director workshop13_score kuzma director_motion director_run regent reserve attacks modules finishers thistle enemy_combat scrapyard tyre_contact smoke field overhaul settings assembly lift engineering fleet arsenal driving customization fleet_runs restart)
+suite=(startup check_encounter director workshop13_score kuzma foundry director_motion director_run regent reserve attacks modules finishers thistle enemy_combat scrapyard tyre_contact smoke field overhaul settings assembly lift engineering fleet arsenal driving customization fleet_runs restart)
 skip=false
 if [[ ${1:-} == --skip-import ]]; then skip=true; shift; fi
 if (($#)); then
