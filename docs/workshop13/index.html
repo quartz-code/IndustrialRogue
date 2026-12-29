@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Восемь шагов • Цех № 13 • IndustrialRogue</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#11161f;--cream:#f4e7c5;--dim:#b3bace;--signal:#ffb632;--panel:#1b222e}
+body{margin:0;color:var(--cream);background:repeating-linear-gradient(124deg,transparent 0 42px,#ffffff03 43px 44px),#0b0f16;font:16px Arial,sans-serif;display:grid;min-height:100svh;place-items:center}
+body.night{--signal:#57e7d4;--panel:#101f2c}
+main{width:min(94vw,1480px);margin:4vh auto}
+header,footer,.transport,.clock{display:flex;align-items:center;gap:14px}
+header,footer{justify-content:space-between}
+header{border-top:5px solid var(--signal);padding:17px 0}
+.logo{font-size:clamp(17px,2vw,29px);font-weight:1000;font-style:italic;letter-spacing:-.05em;color:white}
+.logo span{color:var(--signal)}
+.stripes{height:13px;width:62px;background:repeating-linear-gradient(-60deg,var(--signal) 0 6px,transparent 6px 10px)}
+small,.clock,.index,time{font:700 13px monospace;letter-spacing:.06em}
+header small,footer{color:var(--dim)}
+.deck{display:grid;grid-template-columns: minmax(0,2.1fr) minmax(308px,1fr);background:var(--panel)}
+figure{margin:0;align-self:center;position:relative}
+img{display:block;width:100%;height:auto;aspect-ratio:16/9}
+[hidden]{display:none}
+figcaption{position:absolute;bottom:0;left:0;padding:9px 32px 9px 15px;clip-path:polygon(0 0,95% 0,100% 100%,0 100%);background:var(--ink);font:700 12px monospace;letter-spacing:.09em;color:var(--signal)}
+section{padding:clamp(16px,1.9vw,30px);display:flex;flex-direction:column;justify-content:center;gap:7px}
+section>small{color:var(--signal)}
+h1{font-size:clamp(26px,3vw,48px);font-weight:1000;font-style:italic;line-height:1;text-transform:uppercase;letter-spacing:-.055em;margin:4px 0 10px}
+button,input{cursor:pointer}
+button{color:inherit;border:none;font:inherit;background:none;padding:0}
+:focus-visible{outline:3px solid white;outline-offset:3px}
+.track{display:grid;grid-template-columns:26px 1fr auto;align-items:center;text-align:left;gap:6px;padding:clamp(10px,1.15vw,19px) 12px;border-left:3px solid #485263;background:#ffffff07}
+.track:hover{background:#ffffff17}
+.index,time{color:var(--dim);font-size:12px}
+.track strong{font-size:clamp(15px,1.35vw,22px);letter-spacing:-.02em}
+.track[aria-current]{background:var(--signal);border-left-color:var(--signal);color:var(--ink);clip-path:polygon(0 0,100% 0,100% 74%,calc(100% - 13px) 100%,0 100%)}
+.track[aria-current] *{color:var(--ink)}
+.transport{background:#242d3b;padding:15px 20px;gap:20px}
+#play{background:var(--signal);color:var(--ink);width:54px;height:48px;display:grid;place-items:center;clip-path:polygon(0 0,100% 0,100% 76%,79% 100%,0 100%)}
+#play:focus-visible{background:white}
+#play svg{width:24px;fill:currentColor}
+input{flex:1;min-width:0;width:100%;accent-color:var(--signal);height:30px}
+.clock{font-size:15px;color:var(--signal);gap:8px;letter-spacing:0}
+.clock span{color:#c3cada}
+footer{padding-top:16px;font-size:14px;line-height:1.35}
+footer small{white-space:nowrap;font-size:11px}
+@media(max-width:850px){
+ main{width:min(96vw,690px);margin:10px auto}
+ .deck{grid-template-columns:1fr}
+ section{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:13px}
+ section>small,h1{grid-column:span 2}
+ .track{grid-template-columns:1fr auto;gap:3px;padding:9px}
+ .track strong{grid-column:span 2;font-size:14px}
+ time{grid-row:1;grid-column:2}
+ header small{font-size:10px}
+ .stripes,footer small{display:none}
+ .transport{padding:9px 12px;gap:10px}
+ .clock{gap:4px;font-size:12px}
+ #play{width:44px;height:38px}
+ h1{margin:1px 0 6px}
+ figcaption{font-size:10px}
+ footer{padding:11px 6px}
+}
+</style>
+<main>
+<header><div class="logo">INDUSTRIAL<span>ROGUE</span></div><i class="stripes"></i><small>ЦЕХ № 13 &nbsp; / &nbsp; КОНЦЕПТ</small></header>
+<div class="deck">
+<figure>
+<img id="day" src="01-brace.png" alt="Чёрная кошка в шагающей боевой машине с двумя пушками и опорами-клинками">
+<img id="night" src="02-blackout.png" alt="Машина висит на потолочной балке. Красный луч пересекает путь автомобиля." hidden>
+<figcaption id="caption">01 / ДВОЙНОЙ ЗАЛП</figcaption>
+</figure>
+<section aria-label="Части сюиты">
+<small>МУЗЫКА БОССА &nbsp; / &nbsp; 128 BPM</small>
+<h1>Восемь шагов</h1>
+<button class="track" aria-current="true"><span class="index">I</span><strong>Восемь шагов</strong><time>0:00</time></button>
+<button class="track"><span class="index">II</span><strong>Верхний путь</strong><time>0:30</time></button>
+<button class="track"><span class="index">III</span><strong>Ночная охота</strong><time>1:00</time></button>
+<button class="track"><span class="index">IV</span><strong>Срыв тормозов</strong><time>1:30</time></button>
+</section>
+</div>
+<audio id="song" preload="auto" src="EightSteps.mp3"></audio>
+<div class="transport">
+<button id="play" aria-label="Играть"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="icon" d="M5 2L22 12L5 22Z"/></svg></button>
+<input type="range" min="0" max="120" value="0" step="0.1" aria-label="Позиция в записи">
+<div class="clock"><output>0:00</output><span>/ 2:00</span></div>
+</div>
+<footer><span id="detail" aria-live="polite"></span><small>ЗЕНИТ &nbsp; /// &nbsp; ОПЫТНЫЙ ОБРАЗЕЦ</small></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), song=$('#song'), slider=$('input'), buttons=[...document.querySelectorAll('.track')];
+const cues=[
+ 'Два задних упора вонзаются в бетон. Обе пушки готовы к залпу.',
+ 'Когти цепляются за рельс. Выстрел по замку на колонне сорвёт машину с балки.',
+ 'Свет гаснет. Кошка слышит двигатель. Сбрось газ и смени полосу, когда прицел замрёт.',
+ 'Лебёдка тащит машину через цех. Заведи трос за колонну, чтобы открыть привод.'
+];
+let current=-1;
+function render(){
+ const t=Math.min(120,song.currentTime), i=Math.min(3,Math.floor(t/30));
+ const stamp=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+ slider.value=t; slider.setAttribute('aria-valuetext',stamp); $('output').textContent=stamp;
+ if(current===i)return;
+ current=i;
+ buttons.forEach((b,j)=>j===i?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'));
+ const night=i>=2;
+ document.body.classList.toggle('night',night);
+ $('#night').hidden=!night; $('#day').hidden=night;
+ $('#caption').textContent=night?'02 / НОЧНАЯ ОХОТА':'01 / ДВОЙНОЙ ЗАЛП';
+ $('#detail').textContent=cues[i];
+}
+function state(){
+ $('#play').setAttribute('aria-label',song.paused?'Играть':'Пауза');
+ $('#icon').setAttribute('d',song.paused?'M5 2L22 12L5 22Z':'M4 3H10V21H4ZM14 3H20V21H14Z');
+}
+function start(){song.play().catch(e=>{if(e.name!=='AbortError')$('#detail').textContent='Откройте скачанный файл в браузере с поддержкой MP3.'})}
+buttons.forEach((b,i)=>b.onclick=()=>{song.currentTime=i*30;render();start()});
+$('#play').onclick=()=>song.paused?start():song.pause();
+slider.oninput=()=>{song.currentTime=+slider.value;render()};
+song.ontimeupdate=render;song.onplay=state;song.onpause=state;song.onended=state;
+render();
+</script>
+</html>
