@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded;
 uniform float night = 0.;
 uniform vec3 spider;
+uniform vec4 prints[8];
 varying vec3 world;
 
 void vertex(){ world = (MODEL_MATRIX*vec4(VERTEX,1.)).xyz; }
@@ -29,10 +30,13 @@ void fragment(){
 	base += vec3(.19,.62,.75)*lamp(q,vec2(18.,0.),vec2(1.7,5.))*(.84-.69*night);
 	base += vec3(.89,.047,.1)*lamp(q,vec2(35.,0.),vec2(2.,6.))*(.33+.63*night);
 	base *= 1.-.65*seam;
-	vec2 footprint = abs(p-spider.xz);
-	float grounded = 1.-smoothstep(6.6,11.8,spider.y);
 	base *= 1.-.93*lamp(p,spider.xz,vec2(10.,11.)+spider.y*.22);
-	base *= 1.-.84*grounded*lamp(footprint,vec2(12.4,10.62),vec2(1.68,2.35));
-	base *= 1.-.84*grounded*lamp(footprint,vec2(17.4,3.54),vec2(1.68,2.35));
+	// Contact shadows and hot streaks follow the actual eight blade tips.
+	for (int i=0; i<8; i++) {
+		vec4 tip = prints[i];
+		float contact = tip.z*lamp(p,tip.xy,vec2(1.34,1.97));
+		base *= 1.-.89*contact;
+		base += vec3(.23,.66,.92)*contact*tip.w;
+	}
 	ALBEDO = base;
 }

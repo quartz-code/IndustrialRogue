@@ -88,8 +88,14 @@ func exercise() -> void:
 	check(k.sweep.visible and k.lift==0.,"lunge warning")
 	await capture("08-charge")
 	var from := k.position
-	step(79)
-	check(k.position.distance_to(from)>1.,"lunge travels")
+	for i in 90:
+		if k.rig.gait.sliding: break
+		step(1)
+	step(10)
+	check(k.rig.gait.sliding and k.rig.gait.planted==0,"ram glides without running step sequence")
+	check(game.effects._batches[game.effects.Kind.TRACK].visible_instance_count>0,"skates cut the floor")
+	step(44)
+	check(k.position.distance_to(from)>1. and not k.rig.gait.sliding,"lunge travels and brakes")
 	tap(KEY_F1)
 	step(5)
 	f.strike(k,k.rig.guns[0].to_global(Vector3(0,0,3)),80)
@@ -114,6 +120,7 @@ func exercise() -> void:
 	check(current_scene.page=="home","exit")
 	unload_current_scene()
 	await create_timer(.48).timeout
+	suspension()
 	await journeys()
 	print("KUZMA checks=",checks," failed=",failures)
 	quit(int(failures>0))
@@ -153,3 +160,49 @@ func journeys() -> void:
 			check(game.ended and f.hp==0 and not f.completed,"stationary driver loses")
 		unload_current_scene()
 		await create_timer(.48).timeout
+
+# Follow individual shoes across several strides, a stop and the rail transfer.
+func suspension() -> void:
+	var rig := Trial.Rig.new()
+	root.add_child(rig)
+	rig.build(Trial.Rig.Art.new())
+	var aims: Array[Vector3] = [Vector3.BACK*48.,Vector3.BACK*50.]
+	var shortest := INF
+	var longest := 0.
+	var roll := 0.
+	var stable := true
+	var aligned := true
+	for roof in 2:
+		var y := roof*Trial.Rig.DECK
+		var distance := 0.
+		var visited := 0
+		var slide := 0.
+		var previous: Array[Vector3] = []
+		for frame in 198:
+			var speed := 8. if roof else 4.5
+			if frame>0 and frame<141: distance += speed*DT
+			rig.position = Vector3(0,11.8 if roof else 6.35,distance)
+			rig.pose(DT,frame*DT,float(roof),0.,0.,aims,false)
+			roll = maxf(roll,absf(rig.gait.roll))
+			stable = stable and rig.pod.global_basis.y.normalized().dot(Vector3.UP)>.9999
+			visited |= rig.gait.planted
+			for i in 8:
+				var tip := rig.to_global(rig.feet[i])
+				if frame==0: previous.append(tip)
+				if absf(tip.y-y)<.0001 and absf(previous[i].y-y)<.0001:
+					slide = maxf(slide,tip.distance_to(previous[i]))
+				previous[i] = tip
+				var ram := rig.barrels[i]
+				var rod := rig.rods[i].position-ram.position
+				shortest = minf(shortest,rod.length())
+				longest = maxf(longest,rod.length())
+				aligned = aligned and rod.normalized().dot(ram.basis.z)>.9999
+		check(visited==255 and slide<.001,"all eight feet plant without skating")
+		check(previous.all(func(tip: Vector3): return absf(tip.y-y)<.001),"raised feet finish the step at rest")
+		if not roof:
+			rig.pose(DT,4.,.5,0.,0.,aims,false)
+			check(rig.gait.planted==0,"no footfalls in midair")
+	print("strut pin distance ",shortest," to ",longest," roll ",roll)
+	check(stable and roll>.01,"level cockpit over a rolling deck")
+	check(aligned and shortest>5. and longest<8.67 and longest-shortest>.5,"rams telescope without separating")
+	rig.free()

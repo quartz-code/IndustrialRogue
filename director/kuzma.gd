@@ -38,11 +38,12 @@ var landing := Vector3.ZERO
 var strikes := 0
 var rail_hit := false
 var in_zone := false
-var last_step := 0
+var scrape_in := 0.
+var clank_in := 0.
 var sweep: MeshInstance3D
 signal salvo(from: Vector3, to: Vector3)
 signal crash(at: Vector3, size: float)
-signal footfall(at: Vector3)
+signal footfall(at: Vector3, direction: Vector3, sliding: bool)
 
 func deploy(art: Art, _level: int, _players: int) -> void:
 	hull = HULL
@@ -66,6 +67,7 @@ func deploy(art: Art, _level: int, _players: int) -> void:
 	tether = markers.line(Rig.METAL)
 	sweep = markers.line(Color("ff365580"))
 	hook = Rig.part(markers,Rig.claw(),"DropKnife")
+	hook.material_override = rig.steel
 	hook.hide()
 	_select(1,Vector3(0,0,22))
 
@@ -286,12 +288,24 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 	if lift==0.:
 		var gap := p.distance_to(Pattern.flat(position))
 		position.y += (1.-smoothstep(6.,15.,gap))*4.2
-	rig.pose(dt,clock,lift,press,brace,tracks,winding_up)
-	if int(rig.walk*2.)!=last_step:
-		last_step = int(rig.walk*2.)
-		var hit := to_global(rig.feet[last_step%8])
-		markers.cue.emit("claw",hit,-13.)
-		for i in 8:
-			if (i/4+i%4)%2==last_step%2:
-				footfall.emit(to_global(rig.feet[i]))
+	var dash := stage==4 and cycle>=1.38 and cycle<2.1
+	rig.pose(dt,clock,lift,press,brace,tracks,winding_up,dash)
+	_contacts(dt)
 	return false
+
+func _contacts(dt: float) -> void:
+	var gait := rig.gait
+	clank_in = maxf(0.,clank_in-dt)
+	scrape_in = maxf(0.,scrape_in-dt) if gait.sliding else 0.
+	if not gait.planted and (not gait.sliding or scrape_in>0.): return
+	for i in 8:
+		if gait.sliding:
+			# Only the outboard skates leave long cuts during the ram.
+			if i%4 in [0,3]: continue
+		elif not (gait.planted & (1<<i)): continue
+		var point := rig.to_global(rig.feet[i])
+		footfall.emit(point,gait.travel,gait.sliding)
+		if not gait.sliding and clank_in==0.:
+			markers.cue.emit("claw",point,-13.)
+			clank_in = .16
+	if gait.sliding: scrape_in = .064

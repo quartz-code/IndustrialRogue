@@ -10,6 +10,7 @@ const WHITE := Color("cbfaff")
 const EXIT := Color("fd324d")
 var floor_mat := ShaderMaterial.new()
 var panels: Array[MeshInstance3D] = []
+var prints := PackedVector4Array()
 var night := 0.
 var strobe := OmniLight3D.new()
 
@@ -17,6 +18,7 @@ func build(art: Art) -> void:
 	var floor_body := art.solid(self,Vector3.DOWN*.5,Vector3(90,1,118),INK)
 	floor_body.collision_layer = 4
 	floor_body.collision_mask = 0
+	prints.resize(8)
 	floor_mat.shader = preload("res://assets/shaders/workshop13.gdshader")
 	floor_body.get_child(0).material_override = floor_mat
 	var walls := StaticBody3D.new()
@@ -86,10 +88,17 @@ func build(art: Art) -> void:
 	strobe.omni_range = 19.
 	strobe.light_energy = 0.
 
-func lighting(env: Environment, sun: DirectionalLight3D, value: float, point: Vector3) -> void:
-	floor_mat.set_shader_parameter("spider",point)
+func lighting(env: Environment, sun: DirectionalLight3D, value: float, rig: Rig) -> void:
+	floor_mat.set_shader_parameter("spider",rig.global_position)
+	for i in 8:
+		var at := rig.to_global(rig.feet[i])
+		var height := 1.-smoothstep(.01,1.97,at.y)
+		prints[i] = Vector4(at.x,at.z,height,1. if rig.gait.sliding and i%4 in [1,2] else 0.)
+	floor_mat.set_shader_parameter("prints",prints)
+	rig.steel.set_shader_parameter("detail",Art.Rendering.level)
 	if night==value and panels[0].material_override!=null: return
 	night = value
+	rig.steel.set_shader_parameter("night",night)
 	floor_mat.set_shader_parameter("night",night)
 	sun.light_energy = lerpf(1.25,.49,night)
 	sun.light_color = Color("e1f4ff").lerp(Color("8badff"),night)

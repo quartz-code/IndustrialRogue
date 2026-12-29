@@ -118,3 +118,24 @@ func siege_gun() -> ArrayMesh:
 		var a := TAU*i/8.
 		rivet(Vector3(1.55*sin(a),1.55*cos(a),9.74),.082)
 	return bake()
+
+# Both halves have fixed dimensions. The polished rod slides inside the barrel.
+func ram_barrel() -> ArrayMesh:
+	rod(Vector3.ZERO,Vector3.BACK*4.38,.43,INK,12)
+	rod(Vector3.BACK*.42,Vector3.BACK*3.85,.49,NAVY,12)
+	for z: float in [.42,1.08,3.54,4.14]:
+		rod(Vector3.BACK*z,Vector3.BACK*(z+.17),.54,LIGHT if z>4. else BLUE,12)
+	rod(Vector3.BACK*3.88,Vector3.BACK*4.06,.5,JADE,12)
+	for s: float in SIDES:
+		plate(Vector3(.45*s,0,2.25),Vector3(.1,.24,2.27),RIM)
+		rod(Vector3(s*.32,.4,.69),Vector3(s*.32,.4,3.67),.076,LIGHT,6)
+	rod(Vector3.LEFT*.72,Vector3.RIGHT*.72,.58,RIM,12)
+	rod(Vector3.LEFT*.78,Vector3.RIGHT*.78,.31,LIGHT,12)
+	return bake()
+
+func ram_rod() -> ArrayMesh:
+	rod(Vector3.FORWARD*4.29,Vector3.ZERO,.248,EDGE,12)
+	rod(Vector3.FORWARD*.65,Vector3.ZERO,.345,BLUE,10)
+	rod(Vector3.LEFT*.61,Vector3.RIGHT*.61,.48,INK,12)
+	rod(Vector3.LEFT*.66,Vector3.RIGHT*.66,.32,LIGHT,12)
+	return bake()

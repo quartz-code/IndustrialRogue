@@ -37,7 +37,7 @@ func _ready() -> void:
 	k.modules.broken.connect(func(_i: int): hud.note("Пушка сорвана"))
 	k.salvo.connect(_fire)
 	k.crash.connect(_impact)
-	k.footfall.connect(func(p: Vector3): effects._burst(p,8,6.))
+	k.footfall.connect(effects.blade_contact)
 	battle.evacuation.connect(_escape)
 	effects.cue.connect(foley.at)
 	titles.boss = k
@@ -64,7 +64,7 @@ func _intro(dt: float) -> void:
 	var k := battle.boss
 	var move := smoothstep(.5,2.85,intro)
 	k.rig.pose(dt,intro,0.,.08*(1.-move),0.,[actor.position,actor.position],intro>2.25)
-	hall.lighting(env,sun,.18,k.position)
+	hall.lighting(env,sun,.18,k.rig)
 	shot.position = k.position+Vector3(-1.1,1.82,14.49).lerp(Vector3(10.,1.5,30.1),move)
 	shot.look_at(k.position+Vector3(0,1.88,5.25).lerp(Vector3(-3.4,.74,2.),move))
 	titles.intro = intro
@@ -120,7 +120,7 @@ func _physics_process(dt: float) -> void:
 	effects.tick(dt,actor,0.)
 	hall.strobe.light_energy = move_toward(hall.strobe.light_energy,0.,dt*16.)
 	var darkness := 1. if k.stage==3 else (.66 if k.stage==4 else .18)
-	hall.lighting(env,sun,move_toward(hall.night,darkness,dt*1.52),k.position)
+	hall.lighting(env,sun,move_toward(hall.night,darkness,dt*1.52),k.rig)
 	titles.canvas.queue_redraw()
 
 func _escape(machine: Rig) -> void:

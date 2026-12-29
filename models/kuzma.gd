@@ -15,6 +15,7 @@ const RED := Color("ff3451")
 const SIDES := [-1.,1.]
 const DECK := 19.
 const GUN := AABB(Vector3(-1.78,-1.76,-2.99),Vector3(3.56,3.54,12.76))
+var steel := ShaderMaterial.new()
 var pilot := Pilot.new()
 var pod := Node3D.new()
 var bridge := Node3D.new()
@@ -29,8 +30,9 @@ var pins: Array[MeshInstance3D] = []
 var feet: Array[Vector3] = []
 var recoil := [0.,0.]
 var heading := 0.
-var walk := 0.
-var last := Vector3.INF
+var gait := preload("res://models/kuzma_gait.gd").new()
+var barrels: Array[MeshInstance3D] = []
+var rods: Array[MeshInstance3D] = []
 
 static func part(parent: Node3D, mesh: Mesh, label: String) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
@@ -85,7 +87,7 @@ func cockpit(art: Art) -> void:
 			var light := art.box(pod,Vector3(side*2.29*sin(a),2.29*cos(a),.554),Vector3(.24,.079,.065),ICE)
 			light.rotation.z = -side*a
 			light.material_override = Bot._glow(ICE)
-	part(pod,seat.bake(),"Gimbal")
+	part(pod,seat.bake(),"Gimbal").material_override = steel
 	pod.add_child(pilot)
 	pilot.rotation.y = PI
 	pilot.scale = Vector3.ONE*.68
@@ -110,6 +112,9 @@ void fragment() {
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func build(art: Art) -> void:
+	steel.shader = preload("res://assets/shaders/kuzma_steel.gdshader")
+	steel.set_shader_parameter("grit",Art.grit)
+	steel.set_shader_parameter("detail",Art.Rendering.level)
 	add_child(bridge)
 	armour = part(bridge,Armour.new().chassis(),"Chassis")
 	var sign := art.sign3(bridge,Vector3(0,-2.29,6.75),"13",EDGE,.029)
@@ -130,6 +135,8 @@ func build(art: Art) -> void:
 	var weapon := Armour.new().siege_gun()
 	var thigh := linkage()
 	var blade := claw()
+	var barrel := Armour.new().ram_barrel()
+	var rod := Armour.new().ram_rod()
 	for s: float in SIDES:
 		var gun := part(bridge,weapon,"Autocannon")
 		guns.append(gun)
@@ -150,10 +157,18 @@ func build(art: Art) -> void:
 		for i in 4:
 			upper.append(part(self,thigh,"Hydraulic"))
 			shins.append(part(self,blade,"Talon"))
+			barrels.append(part(self,barrel,"RamBarrel"))
+			rods.append(part(self,rod,"RamRod"))
 			var pin := art.drum(self,Vector3.ZERO,.17,4.16,ICE)
 			pin.material_override = Bot._glow(ICE)
 			pins.append(pin)
 			feet.append(Vector3.ZERO)
+
+	for plate in [armour,spool]:
+		plate.material_override = steel
+	for group: Array in [guns,upper,shins,barrels,rods,anchors]:
+		for plate: MeshInstance3D in group:
+			plate.material_override = steel
 
 static func linkage() -> ArrayMesh:
 	var b := MeshBatch.new()
@@ -219,12 +234,17 @@ static func claw() -> ArrayMesh:
 func muzzle(i: int) -> Vector3:
 	return guns[i].to_global(Vector3.BACK*9.88)
 
-func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims: Array[Vector3], charged: bool) -> void:
+func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims: Array[Vector3], charged: bool, dash := false) -> void:
+	gait.tick(dt,global_position,lift,dash)
 	var direction := to_local(aims[0])
 	var yaw := atan2(direction.x,direction.z)
 	heading = rotate_toward(heading,yaw,dt*3.4)
-	bridge.rotation.y = heading
-	bridge.position.y = .12*sin(clock*2.7)-coil*1.14
+	# Tilt the sprung deck under load while the pod stays level on its gimbal.
+	var turn := Basis(Vector3.UP,heading)
+	var kick: float = recoil[0]-recoil[1]
+	bridge.basis = turn*Basis.from_euler(Vector3(gait.pitch-.045*maxf(recoil[0],recoil[1]),0.,gait.roll+.029*kick))
+	bridge.position.y = gait.heave+.088*sin(clock*2.7)-coil*1.14
+	pod.basis = (bridge.basis.transposed()*turn).scaled_local(Vector3.ONE*1.52)
 	pilot.watch(clock,wrapf(yaw-heading,-PI,PI),coil)
 	spool.rotation.x = lift*TAU*1.8
 	for i in 2:
@@ -240,22 +260,14 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 		lamps[i].material_override = Bot._glow(RED if charged or recoil[i]>.25 else Color("481d39"))
 		var hinge := bridge.transform*Vector3(4.4*s,-1.4,-3.14)
 		var point := bridge.transform*Vector3(8.*s,-global_position.y-bridge.position.y,-8.)
+		point.y = -global_position.y
 		segment(anchors[i],hinge,hinge.lerp(point,.22+.78*brace))
-	var delta_z := 0. if last==Vector3.INF else global_position.z-last.z
-	last = global_position
-	walk += absf(delta_z)/4.2
 	for i in 8:
 		var s: float = SIDES[i/4]
 		var j := i%4
-		var cycle := fposmod(walk+.5*((i/4+j)%2),1.)
-		var swing := smoothstep(.5,1.,cycle)
-		var stride := (swing-cycle+.25)*4.2*signf(delta_z)
-		var arch := maxf(0.,-sin(cycle*TAU))*minf(1.,absf(delta_z)/maxf(.001,dt))
 		var hip := Vector3(s*5.46,bridge.position.y-1.6,(1.5-j)*2.34)
 		var x := 12.4 if j in [0,3] else 17.4
-		var floor_point := Vector3(s*x,-global_position.y+arch,(1.5-j)*7.08+stride)
-		var roof := Vector3(s*x,DECK-global_position.y-arch,(1.5-j)*7.08+stride)
-		var foot := floor_point.lerp(roof,lift)
+		var foot := Vector3(s*x,DECK*lift-global_position.y,(1.5-j)*7.08)+gait.legs[i].offset
 		foot.x += s*2.1*sin(PI*lift)
 		feet[i] = foot
 		# Two-link IK. Rotate the bend around the hip-to-tip axis as the hooks flip.
@@ -271,3 +283,11 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 		segment(shins[i],knee,foot)
 		shins[i].basis = shins[i].basis.scaled_local(Vector3(1.89,2.02,1.))
 		pins[i].transform = Transform3D(shins[i].basis.orthonormalized()*Basis(Vector3.BACK,PI*.5),knee)
+		# Offset each clevis along the hinge axis, outside the armoured joint.
+		var axle := axis.cross(bend).normalized()
+		var mount := hip.lerp(knee,.14)+axle*1.25
+		var lug := knee.lerp(foot,.29)+axle*1.69
+		var piston := (lug-mount).normalized()
+		var frame := Basis(axle,piston.cross(axle),piston)
+		barrels[i].transform = Transform3D(frame,mount)
+		rods[i].transform = Transform3D(frame,lug)

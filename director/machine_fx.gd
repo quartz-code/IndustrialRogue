@@ -351,3 +351,24 @@ func clear_wreck() -> void:
 	_active.clear()
 	_remaining.assign(BUDGET)
 	for batch in _batches: batch.visible_instance_count = 0
+
+# Floor cuts spray back against the direction of travel. On the overhead rails
+# the same steel chips fall into the hall. Use the existing bounded batches.
+func blade_contact(point: Vector3, travel: Vector3, sliding: bool) -> void:
+	var normal := Vector3.DOWN if point.y>10. else Vector3.UP
+	var start := point+normal*.09
+	var count := (2 if sliding else 6)+Rendering.level*2
+	var speed := 19. if sliding else 11.
+	var axis := travel if travel.length_squared()>.1 else Vector3.BACK
+	for i in count:
+		var spread := .52 if sliding else 1.94
+		var ray := -axis.rotated(Vector3.UP,_rng.randf_range(-spread,spread))
+		var dir := (ray+normal*_rng.randf_range(.13,.94)).normalized()
+		var tint := Color("78dfff") if i%3==0 else Color("f0ffff")
+		var length := _rng.randf_range(.48,1.93) if sliding else _rng.randf_range(.37,1.12)
+		_add(Kind.STREAK,start+dir*length*.35,dir*speed*_rng.randf_range(.56,1.),
+			Vector3(.069,.069,length),tint,_rng.randf_range(.17,.39),Basis.looking_at(dir))
+	_add(Kind.CLOUD,start,normal*.76,Vector3(1.09,.43,1.09),Color("adf9ffce"),.14)
+	if sliding:
+		_add(Kind.TRACK,start-axis*1.35,Vector3.ZERO,Vector3(.107,.023,3.8),
+			Color("6edaffb2"),.53,Basis.looking_at(axis))
