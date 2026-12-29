@@ -18,6 +18,7 @@ var completed := false
 var introduced := false
 var cooled := false
 signal special_impact(point: Vector3, size: float)
+signal module_hit(part: Machine.Modules.Part, point: Vector3)
 signal reveal
 signal evacuating
 
@@ -43,6 +44,7 @@ func _guard(at: Vector3, level_rank: int, kind: Rules.Kind, copy := false) -> Gu
 	return bot
 
 func supplies(_has_plan: bool, _outings: int) -> void:
+	guns.local_hits = true
 	add_child(press)
 	press.build(art)
 	if trial==Trial.THISTLE:
@@ -57,6 +59,8 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 	if bot is Regent and amount>0: amount = bot.deflect(origin,amount)
 	if bot == director:
 		if director.hit_relay(origin): relay_strikes += 1
+		elif director.modules.damage(origin,amount):
+			amount = maxi(1,roundi(amount*.45))
 		elif amount > 0:
 			amount = roundi(amount*director.damage_multiplier())
 	if (amount if amount>=0 else power) >= bot.hp:
@@ -90,6 +94,7 @@ func _arrive() -> void:
 	director = Machine.new()
 	add_child(director)
 	director.deploy(art)
+	director.modules.hit.connect(module_hit.emit)
 	director.special.harm.connect(damage)
 	director.special.impact.connect(special_impact.emit)
 	director.position = Vector3(0,0,-46)

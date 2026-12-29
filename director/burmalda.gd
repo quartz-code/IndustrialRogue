@@ -3,6 +3,8 @@ extends "res://models/bots.gd"
 const Rig = preload("res://models/burmalda_rig.gd")
 const Court = preload("res://models/director_yard.gd")
 const Quartz = preload("res://models/quartz.gd")
+const Modules = preload("res://director/modules.gd")
+var modules := Modules.new()
 const Special = preload("res://director/bm_special.gd")
 var special := Special.new()
 var pending := false
@@ -57,6 +59,13 @@ func deploy(art: Art) -> void:
 	footprint = 7.
 	add_child(rig)
 	rig.build(art)
+	for i in 2:
+		var gun := rig.emitters[i]
+		modules.add("Е-40  /  "+("Л" if i==0 else "П"),gun,gun.get_aabb(),72)
+	for i in 2:
+		modules.add("УСКОРИТЕЛЬ  /  "+("Л" if i==0 else "П"),rig.drive.pods[i],
+			AABB(Vector3(-1.44,3.8,-2.95),Vector3(2.88,2.88,6.11)),48)
+	modules.broken.connect(_lost_part)
 	add_child(special)
 	special.build(art)
 	add_child(quartz)
@@ -88,7 +97,19 @@ func intersection(a: Vector3, b: Vector3) -> Vector3:
 	if calling:
 		var r: Variant = RELAY.intersects_segment(first, last)
 		if r != null and (p == null or first.distance_squared_to(r) < first.distance_squared_to(p)): p = r
-	return Vector3.INF if p == null else to_global(p)
+	return modules.intersection(a,b,Vector3.INF if p == null else to_global(p))
+
+func _lost_part(index: int) -> void:
+	if index>=2:
+		rig.drive.online[index-2] = false
+		return
+	quartz.disable(index)
+	if modules.gun_count()==0 and shooting:
+		_rest(1.35)
+		hint = "Е-40 отключены  /  Огонь по корпусу"
+
+func _dash_limit() -> float:
+	return 37.-9.*rig.drive.online.count(false)
 
 func hit_relay(p: Vector3) -> bool:
 	return calling and RELAY.grow(.03).has_point(to_local(p))
@@ -107,7 +128,7 @@ func push_away(_from: Vector3) -> void:
 		hint = "Атака сорвана"
 
 func tuning() -> Dictionary:
-	if shooting: return {damage = VOLLEY_DAMAGE}
+	if shooting: return {damage = VOLLEY_DAMAGE*modules.gun_count()/2}
 	return {damage = [0, 20, 24, 14][stage]}
 
 func damage_multiplier() -> float:
@@ -200,14 +221,15 @@ func _detour(dir: Vector3, target: Vector3) -> Vector3:
 
 # Alternate ranged fire and movement. A missed opportunity never stalls the boss.
 func _lock_volley(target: Vector3) -> bool:
-	if not volley_due or combo > 0: return false
+	if modules.gun_count()==0 or not volley_due or combo > 0: return false
 	var aim := target-position
 	aim.y = 0.
 	if aim.length() < 29. or aim.length() > 80.: return false
 	if not Court.clear_path(position,target): return false
 	var right := aim.normalized().cross(Vector3.UP)
-	for side: float in [-1.,1.]:
-		if not Court.clear_path(position+right*6.12*side,target): return false
+	for i in 2:
+		var side := 1. if i else -1.
+		if rig.emitters[i].visible and not Court.clear_path(position+right*6.12*side,target): return false
 	_face(aim)
 	lock = position + aim + Vector3.UP*.18
 	volley_due = false
@@ -225,7 +247,7 @@ func _volley(target: Vector3) -> bool:
 	if release:
 		phase = Phase.STRIKE
 		remaining = BEAM_TIME
-		hint = "Е-40  •  Двойной залп"
+		hint = "Е-40  •  Двойной залп" if modules.gun_count()==2 else "Е-40  •  Одиночный выстрел"
 	elif remaining <= 0.:
 		_rest(1.35)
 		# Open with claws at long range, where the plough cannot yet reach.
@@ -271,10 +293,11 @@ func _prepare(target: Vector3, velocity: Vector3) -> void:
 	if dir.is_zero_approx(): dir = -basis.z
 	# Aim to land one chassis length short. A stationary driver takes the
 	# announced shockwave at the front of the machine, never under its centre.
-	var reach := clampf(start.distance_to(aim) + (-NOSE if jump else 8.), 0., [0.,65.,56.,37.][stage])
+	var reach := clampf(start.distance_to(aim) + (-NOSE if jump else 8.), 0., [0.,65.,56.,_dash_limit()][stage])
 	goal = _route(dir,reach,jump)
 	if goal.distance_to(start) < 4. or target.distance_to(start) < NOSE+1.:
 		goal = _detour(dir,target)
+	if stage==3: goal = start.move_toward(goal,_dash_limit())
 	dir = start.direction_to(goal)
 	_face(dir)
 	var length := goal.distance_to(start)
@@ -327,6 +350,7 @@ func _ram(before: Vector3, target: Vector3, velocity: Vector3, dt: float) -> boo
 
 func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, car: Node3D=null, _bodies: Array=[]) -> bool:
 	clock += dt
+	modules.tick(dt)
 	var hit := _simulate(dt,target,velocity,car)
 	var moving := phase==Phase.STRIKE and not shooting
 	var load_up := 1.-remaining/charge_time if phase==Phase.WINDUP else 0.
@@ -350,6 +374,8 @@ func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, ca
 
 func drill(index: int) -> String:
 	var kind := index+1 as Special.Move
+	if kind in [Special.Move.CLAWS,Special.Move.LIVES] and modules.gun_count()==0:
+		return "Е-40 уничтожены  /  Выберите другой приём"
 	if kind==Special.Move.TAIL and stage<2: return "Хвост раскроется во второй фазе"
 	if kind==Special.Move.FRENZY and stage<3: return "Прыжки от стен доступны в третьей фазе"
 	requested = kind
@@ -370,6 +396,8 @@ func _special(target: Vector3) -> void:
 	else:
 		if kind==Special.Move.CLAWS and not Court.clear_path(position,target): kind = Special.Move.LIVES
 		sequence += 1
+	if modules.gun_count()==0 and kind in [Special.Move.CLAWS,Special.Move.LIVES]:
+		kind = Special.Move.TAIL if stage>=2 and position.distance_to(target)<Special.TAIL_RADIUS else Special.Move.ORDER
 	overheated = false
 	special.begin(kind,position,target)
 	hint = special.hint

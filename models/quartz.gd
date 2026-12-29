@@ -64,12 +64,17 @@ func build() -> void:
 		coils.append(_mesh(self,coil,PINK))
 	hide()
 
+func disable(index: int) -> void:
+	for part in [beams[index],halos[index],coils[index*2],coils[index*2+1],flares[index]]:
+		part.hide()
+
 func display(rig: Rig, point: Vector3, charge: float, firing: bool) -> void:
 	show()
 	mark.global_position = point
 	countdown.visible = not firing
 	countdown.scale = Vector3.ONE*maxf(.04,1.-charge)
 	for i in 2:
+		if not rig.emitters[i].visible: continue
 		var origin := rig.muzzle(i)
 		var offset := point-origin
 		var frame := Basis(Quaternion(Vector3.UP,offset.normalized()))

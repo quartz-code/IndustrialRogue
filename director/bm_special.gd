@@ -87,6 +87,11 @@ func step(dt: float, target: Vector3, body: Node3D, rig: Rig) -> void:
 			done = _bounce(body,target,rig)
 		Move.CLAWS:
 			for i in 3:
+				if not rig.emitters[i%2].visible:
+					marks[i].hide()
+					beams[i*2].hide()
+					beams[i*2+1].hide()
+					continue
 				var age := elapsed-1.26-absf(i-1)*(.46 if i==0 else .92)
 				var a := starts[i]
 				var b := ends[i]
@@ -130,6 +135,10 @@ func _orbs(dt: float, target: Vector3, rig: Rig) -> void:
 		if spent[i]: continue
 		var age := elapsed-1.05-.115*i
 		var orb := marks[i]
+		if not starts[i].is_finite() and not rig.emitters[i%2].visible:
+			orb.hide()
+			spent[i] = true
+			continue
 		var tip := rig.muzzle(i%2)
 		if age<0.:
 			orb.visible = age>-.85

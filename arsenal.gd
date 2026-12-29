@@ -16,6 +16,7 @@ const RECOVERY:=[.095,.235,.17,.19]
 var selected:=0
 var servo_delay:=0.
 var prior_power:=true
+var local_hits := false
 var hit_time:=0.
 var damage:=0
 var shots:=0
@@ -104,9 +105,10 @@ func lock_on(r,body:Node3D,i:int,p:Vector3,reach:float):
 
 func hit(r,bot,amount:int,p:Vector3) -> void:
 	if bot.hp<=0 or not r.bots.has(bot): return
-	damage+=mini(bot.hp,amount)
+	var before: int = bot.hp
 	hit_time=.14
 	r.strike(bot,p,amount)
+	damage+=before-maxi(bot.hp,0) if local_hits else mini(before,amount)
 
 func missiles(dt:float,r,body:Node3D) -> void:
 	for m in rockets.duplicate():
@@ -124,7 +126,7 @@ func missiles(dt:float,r,body:Node3D) -> void:
 		explosion.emit(stop)
 		for bot in r.bots.duplicate():
 			var d:=center(bot).distance_to(stop)
-			if bot is Director and not hits.is_empty() and bot==hits[0][1]: d=0.
+			if (bot is Director or local_hits) and not hits.is_empty() and bot==hits[0][1]: d=0.
 			if d<m.radius and wall(body,stop-m.dir*.04,center(bot)).is_equal_approx(center(bot)):
 				hit(r,bot,maxi(1,roundi(m.power*(1.-d/m.radius))),stop)
 
@@ -228,7 +230,7 @@ func step(dt:float,r,body:Node3D) -> void:
 				var scale:=pow(.82,n)
 				if spec.pellets>1: scale*=1.-.75*sqrt(pair[0])/reach
 				endpoint=pair[2]
-				hit(r,pair[1],maxi(1,roundi(power*scale)),endpoint if pair[1] is Director else muzzle)
+				hit(r,pair[1],maxi(1,roundi(power*scale)),endpoint if local_hits or pair[1] is Director else muzzle)
 				n+=1
 				if n>=spec.pierce: break
 			if n==0 and endpoint==muzzle: endpoint=end

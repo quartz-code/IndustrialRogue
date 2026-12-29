@@ -59,9 +59,10 @@ func _stream(from: Vector3, to: Vector3, width: float, color: Color, life: float
 
 func _speed_lines(b: Machine) -> void:
 	for i in 2:
+		if _ribbons.size()<=i: _ribbons.append(Vector3.INF)
+		if not b.rig.drive.online[i]: continue
 		var p := b.rig.drive.jets[i].to_global(Vector3.BACK*3.52)
-		if _ribbons.size()<=i:
-			_ribbons.append(p)
+		if not _ribbons[i].is_finite(): _ribbons[i] = p
 		_stream(_ribbons[i],p,.75,FUCHSIA,.4)
 		_stream(_ribbons[i]+Vector3.UP*.71,p+Vector3.UP*.71,.18,HOT,.32)
 		_ribbons[i] = p
@@ -92,6 +93,7 @@ func _vents(b: Machine, strong: bool) -> void:
 func _launch(b: Machine) -> void:
 	if b.shooting:
 		for i in 2:
+			if not b.rig.emitters[i].visible: continue
 			var p := b.rig.muzzle(i)
 			_burst(p,14,13.)
 			_add(Kind.CLOUD,p,Vector3.ZERO,Vector3.ONE*3.4,HOT,.19)

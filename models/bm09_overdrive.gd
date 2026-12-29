@@ -9,6 +9,7 @@ const RED := Color("cc3528")
 const HOT := Color("ff3977")
 const PITCH := 1.52
 var links: Array[MeshInstance3D] = []
+var online: Array[bool] = [true,true]
 var pods: Array[Node3D] = []
 var jets: Array[MeshInstance3D] = []
 
@@ -95,7 +96,7 @@ func pose(time: float, unfold: float, rage: float, brace: float, thrust: float, 
 		p += axis*PITCH*extension
 	for i in 2:
 		var arm := pods[i]
-		arm.visible = rage>.01
+		arm.visible = online[i] and rage>.01
 		if not arm.visible: continue
 		var side := 1. if i else -1.
 		arm.scale = Vector3.ONE*maxf(rage,.01)
