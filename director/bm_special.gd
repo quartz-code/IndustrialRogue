@@ -5,6 +5,7 @@ const TAIL_RADIUS := 19.
 const CLAW_WIDTH := 2.45
 var flight := -1.
 var leg := 0
+var takeoff_yaw := 0.
 var move := Move.NONE
 var elapsed := 0.
 var hint := ""
@@ -84,6 +85,7 @@ func step(dt: float, target: Vector3, body: Node3D, rig: Rig) -> void:
 		Move.ORDER:
 			done = elapsed>2.75
 		Move.FRENZY:
+			if previous==0.: takeoff_yaw = body.rotation.y
 			done = _bounce(body,target,rig)
 		Move.CLAWS:
 			for i in 3:
@@ -99,6 +101,7 @@ func step(dt: float, target: Vector3, body: Node3D, rig: Rig) -> void:
 				marks[i].hide()
 				if not spent[i]:
 					spent[i] = true
+					rig.discharge(i%2,1.42)
 					if on_line(target,a,b,CLAW_WIDTH): harm.emit(14,a)
 					impact.emit(a.lerp(b,.68),2.)
 				var foot := Vector3.UP*.36
@@ -145,7 +148,9 @@ func _orbs(dt: float, target: Vector3, rig: Rig) -> void:
 			orb.position = tip+ends[i]*(-age*3.)+Vector3.UP*(i%3)
 			orb.scale = Vector3.ONE*maxf(.05,smoothstep(-.85,0.,age))
 			continue
-		if not starts[i].is_finite(): starts[i] = tip
+		if not starts[i].is_finite():
+			starts[i] = tip
+			rig.discharge(i%2,.89)
 		var a := starts[i]
 		var dir := ends[i]
 		var desired := flat(a).direction_to(target)
@@ -192,7 +197,7 @@ func _bounce(body: Node3D, target: Vector3, rig: Rig) -> bool:
 	charge(marks[0],elapsed/(delay+duration))
 	var dir := origin.direction_to(aim)
 	if not dir.is_zero_approx():
-		body.rotation.y = lerp_angle(body.rotation.y,atan2(-dir.x,-dir.z),smoothstep(0.,delay,elapsed))
+		body.rotation.y = lerp_angle(takeoff_yaw,atan2(-dir.x,-dir.z),smoothstep(0.,delay,elapsed))
 	body.position = origin.lerp(aim,smoothstep(.15,.85,t))+Vector3.UP*44.*t*(1.-t)
 	if t<1.: return false
 	rig.compress()

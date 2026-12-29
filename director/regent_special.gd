@@ -12,6 +12,7 @@ class Hazard:
 	var a: Vector3
 	var b: Vector3
 	var mine := false
+	var origin: Vector3
 	var age := 0.
 	var timer := 0.
 
@@ -35,6 +36,7 @@ var clock := 0.
 var crossed := false
 var previous := Vector3.ZERO
 var aim_range := 0.
+var launch_points: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
 
 func mount(rig: Rig) -> void:
 	fire.shader = preload("res://assets/shaders/regent_fire.gdshader")
@@ -151,10 +153,13 @@ func _barrage(body: Node3D, rig: Rig, driver: Vector3, progress: float, firing: 
 		charge(markers[i],load_up*.58+progress*.42)
 		var t := clampf((progress-.12*i)/.63,0.,1.)
 		if not firing or t<=0.: continue
-		var a := body.to_global(rig.muzzle(i%2))
-		var b := goals[i]
 		var shell := shells[i]
-		shell.visible = true
+		if not shell.visible:
+			launch_points[i] = body.to_global(rig.muzzle(i%2))
+			rig.discharge(i%2)
+			shell.show()
+		var a := launch_points[i]
+		var b := goals[i]
 		shell.position = a.lerp(b,t)+Vector3.UP*61.*t*(1.-t)
 		shell.basis = Basis(Quaternion(Vector3.UP,(b-a+Vector3.UP*61.*(1.-2.*t)).normalized()))
 		if t>=1.:
@@ -184,7 +189,8 @@ func lay_mines(body: Node3D) -> void:
 		var item := Hazard.new()
 		item.a = point
 		item.mine = true
-		item.base = art.group(self,point)
+		item.origin = body.to_global(Vector3((i-1)*1.5,1.9,3.8))
+		item.base = art.group(self,item.origin)
 		art.drum(item.base,Vector3.UP*.22,.79,.42,Art.INK)
 		art.drum(item.base,Vector3.UP*.48,.66,.17,Art.GOLD)
 		var fuse := art.drum(item.base,Vector3.UP*.65,.36,.19,Art.RED)
@@ -218,7 +224,9 @@ func _age(dt: float, driver: Vector3) -> void:
 		var expired := false
 		if h.mine:
 			charge(h.mark,h.age/1.35)
-			h.base.position.y = absf(sin(h.age*TAU))*maxf(0.,1.-h.age)*1.6
+			var t := minf(1.,h.age/.54)
+			h.base.position = h.origin.lerp(h.a,t)+Vector3.UP*(4.8*t*(1.-t)+maxf(0.,.95-h.age)*absf(sin(h.age*TAU*2.)))
+			h.base.rotation.x = TAU*t
 			expired = h.age>=7.
 			if not expired and h.age>=1.35 and driver.distance_to(h.a)<=MINE_RADIUS and Ground.clear_path(driver,h.a):
 				harm.emit(16,h.a)

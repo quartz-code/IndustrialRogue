@@ -11,6 +11,23 @@ var guns: Array[Node3D] = []
 var sockets: Array[Vector3] = []
 var cores: Array[MeshInstance3D] = []
 var mask: Node3D
+var kick := Vector2.ZERO
+var lean := Vector2.ZERO
+var spring := Vector2.ZERO
+var last_speed := 0.
+
+func suspension(dt: float, speed: float, turn: float) -> void:
+	# Transfer load on acceleration, stopping and countersteering.
+	spring.x -= clampf(speed-last_speed,-40.,40.)*.054
+	last_speed = speed
+	var target := Vector2(0.,clampf(-turn*speed*.006,-.14,.14))
+	spring += (target-lean)*dt*154.
+	spring *= exp(-dt*8.6)
+	lean = (lean+spring*dt).clampf(-.16,.16)
+
+func discharge(i: int) -> void:
+	kick[i] = 1.
+	spring += Vector2(-.87,1.03 if i==0 else -1.03)
 
 func build(art: Art) -> void:
 	add_child(chassis)
@@ -41,7 +58,7 @@ func line(i: int) -> Vector3:
 	return -(chassis.basis*guns[i].basis.z).normalized()
 
 func muzzle(i: int) -> Vector3:
-	return pivot(i)+chassis.basis*guns[i].basis*TIP
+	return chassis.transform*(guns[i].transform*TIP)
 
 func focus(distance: float) -> void:
 	for i in guns.size():
@@ -49,13 +66,17 @@ func focus(distance: float) -> void:
 		guns[i].rotation.y = clampf(atan2(-p.x,distance-p.z),-.35,.35)
 
 func pose(dt: float, clock: float, charge: float, recoil: float, plough: float, rage: bool) -> void:
+	kick *= exp(-dt*10.)
+	throne.rotation.z = lean.y
+	mask.rotation.z = -.48*lean.y
 	mask.rotation.y = .22*sin(clock*1.7)*(1.-charge)*(1.-plough)
-	mask.rotation.x = -.13*charge+.18*recoil+.04*sin(clock*3.)
-	throne.position.y = 1.935 + .022*sin(clock*4.)-.1*plough
-	throne.rotation.x = lerpf(throne.rotation.x,.065*plough-.075*recoil,1.-exp(-dt*20.))
+	mask.rotation.x = -.13*charge+.18*recoil+.04*sin(clock*3.)-.47*lean.x
+	throne.position.y = 1.935 + .022*sin(clock*4.)-.1*plough-.64*absf(lean.x)
+	throne.rotation.x = lerpf(throne.rotation.x,.065*plough-.075*recoil+lean.x,1.-exp(-dt*20.))
 	for i in guns.size():
 		var gun := guns[i]
-		gun.position = sockets[i]+gun.basis.z*.41*recoil
-		cores[i].visible = charge>0. or recoil>.01
-		cores[i].scale = Vector3.ONE*(.15+.94*charge+1.6*recoil)
+		var impulse := maxf(recoil,kick[i])
+		gun.position = sockets[i]+gun.basis.z*.41*impulse
+		cores[i].visible = charge>0. or impulse>.01
+		cores[i].scale = Vector3.ONE*(.15+.94*charge+1.6*impulse)
 		cores[i].material_override.albedo_color = Color("ff9258") if rage else Color("fff3ac")

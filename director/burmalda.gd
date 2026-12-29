@@ -100,6 +100,7 @@ func intersection(a: Vector3, b: Vector3) -> Vector3:
 	return modules.intersection(a,b,Vector3.INF if p == null else to_global(p))
 
 func _lost_part(index: int) -> void:
+	rig.stagger(index)
 	if index>=2:
 		rig.drive.online[index-2] = false
 		return

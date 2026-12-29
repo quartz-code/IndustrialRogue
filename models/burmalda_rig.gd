@@ -42,6 +42,16 @@ var _twist := 0.
 var _wheel_turn := 0.
 var _stroke := 0.
 var _heat := 0.
+var _kick := Vector2.ZERO
+var _roll := 0.
+var _roll_speed := 0.
+
+func discharge(i: int, strength: float) -> void:
+	_kick[i] = strength
+	_roll_speed += strength*(.91 if i else -.91)
+
+func stagger(index: int) -> void:
+	_roll_speed += 2.4 if index%2 else -2.4
 
 func _part(parent: Node3D, mesh: ArrayMesh, label: String) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
@@ -280,11 +290,12 @@ func muzzle(index: int) -> Vector3:
 # Called once after pose. Turn both cradles about their bore, not the mesh base.
 func aim_guns(point: Vector3, weight: float, recoil: float) -> void:
 	var local := _hull.to_local(point)
-	for gun in emitters:
+	for i in 2:
+		var gun := emitters[i]
 		var pivot := gun.transform * BORE
 		var aim := Basis.looking_at(local-pivot)
 		gun.basis = gun.basis.orthonormalized().slerp(aim,weight).scaled(Vector3.ONE*GUN_SCALE)
-		gun.position = pivot - gun.basis * BORE + gun.basis.z.normalized() * recoil
+		gun.position = pivot - gun.basis * BORE + gun.basis.z.normalized() * (recoil+_kick[i])
 
 func _span(link: Node3D, a: Vector3, b: Vector3) -> void:
 	var axis := b-a
@@ -297,6 +308,13 @@ func compress() -> void:
 func pose(stage: int, gait: float, time: float, charge := 0., flight := -1., hot := false) -> void:
 	var dt := clampf(time-_last,0.,.1) if _last>=0. else 0.
 	_last = time
+	_kick *= exp(-dt*11.)
+	# Damped roll about the longitudinal axis. Mount impulses and unequal
+	# thrust move the chassis without changing the predicted attack lane.
+	var bias := .093*(int(drive.online[0])-int(drive.online[1]))*_thrust
+	_roll_speed += (bias-_roll)*147.*dt
+	_roll_speed *= exp(-dt*8.)
+	_roll = clampf(_roll+_roll_speed*dt,-.19,.19)
 	var distance := 0.
 	var yaw := global_rotation.y
 	var delta_yaw := 0.
@@ -329,10 +347,10 @@ func pose(stage: int, gait: float, time: float, charge := 0., flight := -1., hot
 	var rise := 1.15*sin(_hunt*PI) + .36*gallop + .25*leap
 	_hull.position = Vector3(0,7.24+.95*hunt-.74*rage+rise-sink+.075*sin(time*2.7),.56*brace-.44*_thrust)
 	_hull.rotation = Vector3(-.053*brace-.084*rage-.097*rebound+.24*leap-.28*reach+.057*gallop,
-		-.085*_twist,.117*_twist+.036*gallop)
+		-.085*_twist,.117*_twist+.036*gallop+_roll)
 	_kitten.pose(time,stage,_thrust)
 	_kitten.rotation.x = -.019*brace+.024*rebound
-	_kitten.rotation.z = -.026*_twist
+	_kitten.rotation.z = -.026*_twist-.42*_roll
 	for i in 2:
 		var cover := _covers[i]
 		var close := (hunt if i==0 else rage)*(1.-_heat)

@@ -81,6 +81,7 @@ func intersection(a: Vector3, b: Vector3) -> Vector3:
 	return modules.intersection(a,b,closest if closest==Vector3.INF else to_global(closest))
 
 func _lost_part(index: int) -> void:
+	rig.spring.y += 2.3 if index%2 else -2.3
 	if index>=2:
 		special.breach(index-2)
 		return
@@ -104,7 +105,20 @@ func enraged() -> bool:
 func advance(dt: float, target: Vector3, velocity: Vector3, pressure: float,
 		car: Node3D = null, bodies: Array = []) -> bool:
 	modules.tick(dt)
+	var before := position
+	var yaw := rotation.y
+	var cruise: float = ram.speed
+	if not shooting and phase==Phase.STRIKE and remaining>0. and dt>0.:
+		# Integrate the eased drive curve over this step so distance, duration
+		# and the collision sweeps remain the same even on the final tick.
+		var a: float = 1.-remaining/ram.duration
+		var b: float = 1.-maxf(0.,remaining-dt)/ram.duration
+		var blend := .68 if special.move==Special.Move.MARCH else .52
+		ram.speed = cruise*lerpf(1.,(smoothstep(0.,1.,b)-smoothstep(0.,1.,a))/(b-a),blend)
 	var contact := super.advance(dt,target,velocity,pressure,car,bodies)
+	ram.speed = cruise
+	if dt>0.:
+		rig.suspension(dt,(position-before).dot(basis.z)/dt,angle_difference(yaw,rotation.y)/dt)
 	special.step(dt,self,rig,target,phase==Phase.WINDUP,phase==Phase.STRIKE,remaining,tuning())
 	return contact
 
@@ -222,7 +236,7 @@ func _animate(dt: float, _distance_to_car: float) -> void:
 	var armed := phase==Phase.WINDUP
 	var firing := phase==Phase.STRIKE
 	var charge := clampf(1.-remaining/tuning().wind,0.,1.) if armed else 0.
-	var recoil := clampf(remaining/cannon.duration,0.,1.) if shooting and firing else 0.
+	var recoil := clampf(remaining/cannon.duration,0.,1.) if shooting and firing and special.move==Special.Move.BASIC else 0.
 	if not shooting and armed and not warning: _warning()
 	if warning:
 		warning.visible = not shooting and armed
