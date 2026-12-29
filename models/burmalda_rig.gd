@@ -403,3 +403,15 @@ func _leg(i: int, time: float, brace: float, leap: float, reach: float, rage: fl
 	_feet[i].rotation = Vector3(-.43*leap+.38*reach+.25*swing*stride,-side*(.11+.12*brace),0.)
 	_span(_upper[i],root,joint)
 	_span(_lower[i],joint,_feet[i].transform*(Vector3.UP*1.65))
+
+func wreck(stage: int, clock: float, elapsed: float, collapse: float) -> void:
+	pose(stage,0.,clock)
+	_kitten.eject(elapsed)
+	_hull.material_overlay = null
+	if collapse<=0.: return
+	# The actuators buckle, while the feet stay on the ground.
+	_hull.position.y -= (2.96 if stage>1 else 1.92)*collapse
+	_hull.rotation += Vector3(-.14,.08,.17)*collapse
+	_blade.rotation.x += .44*collapse
+	drive.rotation.x = .27*collapse
+	for i in 4: _leg(i,clock,0.,0.,0.,_rage)

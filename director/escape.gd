@@ -4,6 +4,15 @@ const Rig = preload("res://models/burmalda_rig.gd")
 const Builder = preload("res://models/mesh_builder.gd")
 const Art = preload("res://art.gd")
 const Bot = preload("res://models/bots.gd")
+const Effects = preload("res://director/machine_fx.gd")
+const Modules = preload("res://director/modules.gd")
+const DETONATION := 2.03
+var fx: Effects
+var mounts: Modules
+var flash := OmniLight3D.new()
+var smoke_in := 0.
+var shake := 0.
+var shake_scale := 1.
 const DURATION := 3.65
 const IGNITION := .48
 var pod := Node3D.new()
@@ -18,7 +27,11 @@ var pose_time := 0.
 var stage := 1
 signal launched
 
-func begin(machine: Rig, art: Art, phase: int, clock: float) -> void:
+func begin(machine: Rig, art: Art, phase: int, clock: float, parts: Modules,
+		effects: Effects, strength: float) -> void:
+	fx = effects
+	mounts = parts
+	shake_scale = strength
 	rig = machine
 	stage = phase
 	pose_time = clock
@@ -31,7 +44,11 @@ func begin(machine: Rig, art: Art, phase: int, clock: float) -> void:
 	rig.cabin.reparent(pod)
 	_thrusters(art)
 	add_child(camera)
-	camera.fov = 49.
+	add_child(flash)
+	flash.light_color = Color("ff9c37")
+	flash.light_energy = 0.
+	flash.omni_range = 29.
+	flash.position = Vector3(0,6.-altitude,-6.)
 	camera.make_current()
 	_frame()
 
@@ -79,8 +96,34 @@ func _thrusters(art: Art) -> void:
 func tick(dt: float) -> bool:
 	var previous := elapsed
 	elapsed = minf(elapsed+dt,DURATION)
-	if previous < IGNITION and elapsed >= IGNITION: launched.emit()
+	shake *= exp(-dt*6.8)
 	_frame()
+	if previous < IGNITION and elapsed >= IGNITION:
+		launched.emit()
+		for jet in jets: fx._burst(jet.global_position,14,9.)
+	for i in 2:
+		var at := 1.29+i*.32
+		if previous<at and elapsed>=at:
+			var side := 1. if i else -1.
+			fx.shed(mounts.parts[i],global_basis*Vector3(side,.36,.15))
+			fx.rupture(rig.to_global(Vector3(side*5.,9.,-4.)),2.46,fx.FUCHSIA)
+			shake = .18
+	if previous<DETONATION and elapsed>=DETONATION:
+		for i in 2:
+			fx.shed(mounts.parts[i+2],global_basis*Vector3(1. if i else -1.,.51,.49))
+			rig.drive.online[i] = false
+		fx.rupture(rig.to_global(Vector3(0,5.,-2.2)),7.4,fx.FUCHSIA)
+		fx._shockwave(rig.global_position,19.,fx.ORANGE)
+		fx.cue.emit("press",rig.global_position,-8.)
+		shake = .64
+	var age := elapsed-DETONATION
+	if age>=0.:
+		flash.light_energy = 12.*exp(-age*5.)
+		smoke_in -= dt
+		if smoke_in<=0.:
+			smoke_in = .095
+			for side: float in [-1.,1.]:
+				fx.embers(rig.to_global(Vector3(4.5*side,5.,-4.)),2.6)
 	return elapsed >= DURATION
 
 func _frame() -> void:
@@ -95,11 +138,17 @@ func _frame() -> void:
 		jets[i].visible = t>0.
 		jets[i].scale.y = .91+.16*sin(47.*t+i*3.)+.31*away
 	# The disabled machine settles separately, including a mid-jump defeat.
-	rig.position.y = -minf(altitude,10.*elapsed*elapsed)-1.4*smoothstep(0.,.94,elapsed)
-	rig.rotation.x = -.105*smoothstep(.15,.9,elapsed)
-	rig.pose(stage,0.,pose_time+elapsed)
-	var reveal := smoothstep(.18,1.87,elapsed)
-	var tracking := minf(rise,17.)
-	var focus := origin+Vector3(0,tracking-.65*reveal,-1.)
-	camera.position = origin+Vector3(3.1-6.*reveal,tracking*.68+.6,-13.-7.*reveal)
+	rig.position.y = -minf(altitude,10.*elapsed*elapsed)
+	var collapse := smoothstep(1.35,2.52,elapsed)
+	rig.wreck(stage,pose_time+elapsed,elapsed,collapse)
+	# Get the pilot above the blast before revealing the empty vehicle.
+	var reveal := smoothstep(.54,1.84,elapsed)
+	var pan := smoothstep(1.65,DURATION,elapsed)
+	var target := pod.position+Vector3(0,.1,-1.7)
+	var wreck := Vector3(0,6.-altitude,-2.8)
+	var focus := target.lerp(wreck+Vector3.UP*(6.-4.7*pan),reveal)
+	var wide := wreck+Vector3(-11.+21.*pan,7.+4.*pan,-36.+5.*pan)
+	camera.position = (target+Vector3(1.4-.9*t,.1,-7.7)).lerp(wide,reveal)
+	camera.position += shake*shake_scale*Vector3(sin(53.*t),cos(42.*t),0.)
+	camera.fov = lerpf(48.,58.,reveal)
 	camera.look_at(to_global(focus))

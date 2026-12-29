@@ -147,7 +147,8 @@ func _evacuate_pilot() -> void:
 	var boss := battle.director
 	escape = Escape.new()
 	world.add_child(escape)
-	escape.begin(boss.rig,art,boss.stage,boss.clock)
+	actor.hide()
+	escape.begin(boss.rig,art,boss.stage,boss.clock,boss.modules,exhaust,float(prefs.values.shake))
 	escape.launched.connect(func(): sound.cue("evac",-10.,"SFX"))
 	sound.cue("latch",-14.,"SFX")
 	titles.hide()

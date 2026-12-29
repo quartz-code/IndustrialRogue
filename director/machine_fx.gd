@@ -243,3 +243,38 @@ func regent(dt: float, guard: Regent) -> void:
 			if attacking:
 				_burst(guard.to_global(Vector3(1.79*side,.19,4.25)),2,6.)
 	_regent_last = guard.position
+
+# A rupture has a fast incandescent front, slower sooty lobes and hot metal
+# thrown clear. All three are simulation particles in the existing batches.
+func rupture(point: Vector3, radius: float, accent: Color) -> void:
+	_add(Kind.CLOUD,point,Vector3.UP*radius,Vector3.ONE*radius*2.7,HOT,.32)
+	_add(Kind.RING,point,Vector3.ZERO,Vector3(radius*3.,6.,radius*3.),accent,.43)
+	for i in 12:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP,i*TAU/12.)
+		var dir := (ray+Vector3.UP*_rng.randf_range(-.24,1.73)).normalized()
+		var speed := radius*_rng.randf_range(1.7,3.8)
+		var base := point+dir*.19*radius
+		_add(Kind.CLOUD,base,dir*speed,Vector3.ONE*radius*(1.15 if i%2 else 1.5),
+			ORANGE if i%3 else YELLOW,.42+i*.021)
+		_add(Kind.CLOUD,base,(dir+Vector3.UP)*speed*.42,Vector3.ONE*radius*1.53,
+			Color("332837ee") if i%2 else Color("664036eb"),1.4+i*.032)
+		_add(Kind.SHARD,base,dir*speed*1.62,Vector3(.1,.18,.27)*radius,accent,1.2)
+		_add(Kind.STREAK,base,dir*speed*2.3,Vector3(.026,.026,1.4)*radius,
+			HOT,.6,Basis.looking_at(dir))
+	_burst(point,18,radius*6.)
+	cue.emit("mine_blast",point,-9. if radius>3. else -14.)
+
+func shed(part: Machine.Modules.Part, outward: Vector3) -> void:
+	if not part.active(): return
+	var p := part.mount.to_global(part.bounds.get_center())
+	_burst(p,12,10.)
+	part.paint(null)
+	debris.detach(part,outward.normalized())
+	part.mount.hide()
+	cue.emit("shear",p,-11.)
+
+func embers(p: Vector3, size: float) -> void:
+	var drift := Vector3(_rng.randf_range(-.6,.6),2.,_rng.randf_range(-.6,.6))*size
+	_add(Kind.CLOUD,p,drift,Vector3.ONE*size*1.91,Color("3a303ccc"),1.05)
+	_add(Kind.CLOUD,p,drift*.7,Vector3.ONE*size,ORANGE,.33)
+	_burst(p,3,size*3.)

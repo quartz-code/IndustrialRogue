@@ -381,3 +381,18 @@ func pose(time: float, stage: int, gait: float) -> void:
 		var tap := exp(-pow((fposmod(time+i*1.17,3.5)-1.5)*5.,2.))
 		_paws[i].position.y = 2.55+.164*tap
 		_paws[i].rotation.x = .046+.18*tap
+
+# The pilot slaps the release with her white paw, braces, then looks up.
+# Called after pose(), so no offset accumulates if the shot is held.
+func eject(t: float) -> void:
+	var slap := smoothstep(.02,.29,t)-smoothstep(.3,.43,t)
+	var brace := smoothstep(.29,.49,t)-smoothstep(.58,1.09,t)
+	_paws[1].position.y += slap*.62
+	_paws[1].rotation.x += slap*.68
+	_head.position.y -= .23*brace
+	_head.rotation.x += -.23*slap+.32*smoothstep(.57,1.28,t)
+	_head.rotation.z = .14*slap
+	for i in 2:
+		_ears[i].rotation.z -= SIDES[i]*.32*brace
+		_upper[i].rotation.x = lerpf(1.02,-.073,brace)
+		_lower[i].rotation.x = lerpf(-.93,-.066,brace)
