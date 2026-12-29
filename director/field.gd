@@ -15,6 +15,7 @@ var escort: Guard
 var rules := Rules.new()
 var relay_strikes := 0
 var completed := false
+var precision := false
 var introduced := false
 var cooled := false
 signal cue(id: String, point: Vector3, db: float)
@@ -60,11 +61,15 @@ func supplies(_has_plan: bool, _outings: int) -> void:
 
 func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 	if bot.hp <= 0 or not bots.has(bot): return
-	if bot is Regent and amount>0:
+	var final_hit := (bot==director and director.fuse.struck(origin)) or (bot is Regent and (bot as Regent).fuse.struck(origin))
+	if final_hit and amount>0:
+		amount = bot.hp
+		precision = true
+	elif bot is Regent and amount>0:
 		var to_hull: int = bot.deflect(origin,amount)
 		if bot.modules.damage(origin,amount): to_hull = mini(to_hull,maxi(1,roundi(amount*.45)))
 		amount = to_hull
-	if bot == director:
+	elif bot == director:
 		if director.hit_relay(origin): relay_strikes += 1
 		elif director.modules.damage(origin,amount):
 			amount = maxi(1,roundi(amount*.45))
@@ -97,6 +102,7 @@ func _retire() -> void:
 
 func _arrive() -> void:
 	introduced = true
+	precision = false
 	rules.begin_encounter()
 	if trial==Trial.SUCCESSION: hp = max_hp
 	director = Machine.new()

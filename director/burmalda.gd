@@ -5,6 +5,7 @@ const Court = preload("res://models/director_yard.gd")
 const Quartz = preload("res://models/quartz.gd")
 const Modules = preload("res://director/modules.gd")
 var modules := Modules.new()
+var fuse := preload("res://director/fuse.gd").new()
 const Special = preload("res://director/bm_special.gd")
 var special := Special.new()
 var pending := false
@@ -66,6 +67,7 @@ func deploy(art: Art) -> void:
 		modules.add("УСКОРИТЕЛЬ  /  "+("Л" if i==0 else "П"),rig.drive.pods[i],
 			AABB(Vector3(-1.44,3.8,-2.95),Vector3(2.88,2.88,6.11)),48)
 	modules.broken.connect(_lost_part)
+	fuse.mount(art,self,Vector3(-2.35,6.12,-8.51),1.08,true)
 	add_child(special)
 	special.build(art)
 	add_child(quartz)
@@ -97,7 +99,7 @@ func intersection(a: Vector3, b: Vector3) -> Vector3:
 	if calling:
 		var r: Variant = RELAY.intersects_segment(first, last)
 		if r != null and (p == null or first.distance_squared_to(r) < first.distance_squared_to(p)): p = r
-	return modules.intersection(a,b,Vector3.INF if p == null else to_global(p))
+	return fuse.intersection(a,b,modules.intersection(a,b,Vector3.INF if p == null else to_global(p)))
 
 func _lost_part(index: int) -> void:
 	rig.stagger(index)
@@ -352,6 +354,7 @@ func _ram(before: Vector3, target: Vector3, velocity: Vector3, dt: float) -> boo
 func advance(dt: float, target: Vector3, velocity: Vector3, _pressure: float, car: Node3D=null, _bodies: Array=[]) -> bool:
 	clock += dt
 	modules.tick(dt)
+	fuse.advance(clock,hp*10<=HULL)
 	var hit := _simulate(dt,target,velocity,car)
 	var moving := phase==Phase.STRIKE and not shooting
 	var load_up := 1.-remaining/charge_time if phase==Phase.WINDUP else 0.

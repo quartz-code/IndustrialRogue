@@ -4,6 +4,7 @@ extends "res://director/yard_thistle.gd"
 const Rig = preload("res://models/regent.gd")
 const Modules = preload("res://director/modules.gd")
 var modules := Modules.new()
+var fuse := preload("res://director/fuse.gd").new()
 const Special = preload("res://director/regent_special.gd")
 var special := Special.new()
 const RANGE := 38.
@@ -49,6 +50,7 @@ func deploy(art: Art, level: int, players: int) -> void:
 	for i in 2:
 		modules.add("БРОНЯ  /  "+("Л" if i==0 else "П"),special.plates[i],Special.PLATE,32)
 	modules.broken.connect(_lost_part)
+	fuse.mount(art,self,Vector3(0,3.75,1.17),.47,false)
 	for part: MeshInstance3D in rig.find_children("*","MeshInstance3D",true,false):
 		if part==rig.mask or part.name=="Carrier": plating.append(part)
 	for i in 2:
@@ -78,7 +80,7 @@ func intersection(a: Vector3, b: Vector3) -> Vector3:
 		if p==null: continue
 		var local := to_local(engine.to_global(p))
 		if start.distance_squared_to(local)<start.distance_squared_to(closest): closest = local
-	return modules.intersection(a,b,closest if closest==Vector3.INF else to_global(closest))
+	return fuse.intersection(a,b,modules.intersection(a,b,closest if closest==Vector3.INF else to_global(closest)))
 
 func _lost_part(index: int) -> void:
 	rig.spring.y += 2.3 if index%2 else -2.3
@@ -104,6 +106,7 @@ func enraged() -> bool:
 func advance(dt: float, target: Vector3, velocity: Vector3, pressure: float,
 		car: Node3D = null, bodies: Array = []) -> bool:
 	modules.tick(dt)
+	fuse.advance(clock,not copy and hp*10<=hull)
 	var before := position
 	var yaw := rotation.y
 	var cruise: float = ram.speed

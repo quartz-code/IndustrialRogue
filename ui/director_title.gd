@@ -12,6 +12,8 @@ var notice := ""
 var regent := false
 var press_time := 0.
 var entered := 0.
+var finale_time := -1.
+var precise := false
 var part_label := ""
 var part_until := 0.
 var part_hp := 0
@@ -30,6 +32,7 @@ func display(t: float, health: float, stage: int, message: String) -> void:
 	# The combat clock stops with gameplay, including during pause.
 	if stage!=phase or (clock<0. and t>=0.): entered = t
 	clock = t
+	finale_time = -1.
 	ratio = clampf(health, 0., 1.)
 	phase = clampi(stage, 1, 3)
 	notice = message
@@ -54,9 +57,40 @@ func _module(g: Ink) -> void:
 	if part_hp: g.box(23,12,239.*part_hp/part_max,5,accent)
 	else: g.stripes(24,12,17,5,accent)
 
+func finale(time: float, precision: bool) -> void:
+	finale_time = maxf(finale_time,time)
+	precise = precision
+	show()
+	canvas.queue_redraw()
+
+func _ending(g: Ink) -> void:
+	var size := canvas.size
+	var s := minf(1.22,size.x/1280.)
+	var bar := 32.*s*smoothstep(0.,.23,finale_time)
+	g.box(0,0,size.x,bar,g.INK)
+	g.box(0,size.y-bar,size.x,bar,g.INK)
+	if precise and finale_time<.86:
+		var open := smoothstep(0.,.1,finale_time)-smoothstep(.59,.86,finale_time)
+		canvas.draw_set_transform(Vector2(size.x*.5,bar),-.037,Vector2.ONE*s*open)
+		g.polygon([-194,-17,194,-17,176,22,-176,22],g.CYAN,3)
+		g.text(-165,11,"ТОЧНОЕ ДОБИВАНИЕ",23,g.INK,330,g.CENTER,g.slant)
+	var cutoff := 1.94 if regent else 2.45
+	if finale_time<cutoff: return
+	var slide := smoothstep(cutoff,cutoff+.19,finale_time)
+	var accent := g.RUST if regent else PINK
+	canvas.draw_set_transform(Vector2((slide-1.)*550.*s,size.y*.74),-.06,Vector2.ONE*s)
+	g.polygon([-30,-69,272,-69,249,-32,-30,-32],accent,3)
+	g.text(22,-43,"РЕГЕНТ  /  II" if regent else "БУРМАЛДА  /  БМ-09",19,g.INK,218,g.LEFT,g.heavy)
+	g.polygon([-30,-34,468,-34,431,33,-30,33],g.INK)
+	g.stripes(454,-27,4,36,accent)
+	g.text(20,14,"КОРОНА СБИТА" if regent else "ПИЛОТ В ПОРЯДКЕ",38,g.MILK,408,g.LEFT,g.slant)
+	g.polygon([-30,32,423,32,378,41,-30,41],accent)
+
 func _paint() -> void:
 	var g := Ink.new(canvas)
-	if clock < 0.:
+	if finale_time>=0.:
+		_ending(g)
+	elif clock < 0.:
 		_intro(g)
 	else:
 		if not regent or phase==2: _phase_card(g)
@@ -136,6 +170,9 @@ func _bar(g: Ink) -> void:
 		var x := -258. + 516. * cutoff
 		g.box(x-3,-25,6,16,g.INK)
 		g.box(x-1,-23,2,12,g.PAPER)
+	if ratio>0. and ratio<=.10:
+		g.polygon([-227,-114,227,-114,210,-85,-210,-85],g.CYAN,3)
+		g.text(-201,-94,"ДОБИВАНИЕ   /   БЕЙТЕ В БИРЮЗОВЫЙ БЛОК",16,g.INK,402,g.CENTER,g.heavy)
 	if not notice.is_empty():
 		g.polygon([-276,-85,276,-85,284,-58,-284,-58],g.GUN)
 		g.text(-266,-65,notice,16,g.MILK,532,g.CENTER,g.heavy)

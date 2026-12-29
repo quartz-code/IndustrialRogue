@@ -16,6 +16,7 @@ var alarms := preload("res://director/alarms.gd").new()
 var shot_camera: Camera3D
 var intro := -1.
 var ended := false
+var hit_stop := 0.
 
 func _ready() -> void:
 	profile.path = "user://bm09-lab.save"
@@ -146,6 +147,15 @@ func _release() -> void:
 	view.update(0.,actor,camera,battle.guns)
 	titles.display(battle.seconds,1.,1,"Перекрёстный залп и таран" if titles.regent else "БМ-09   /   Девять жизней")
 
+func _last_shot(block: Node3D) -> void:
+	hud.hide()
+	actor.hide()
+	titles.finale(.001,battle.precision)
+	if battle.precision:
+		hit_stop = .21
+		exhaust._burst(block.global_position,24,12.)
+		foley.at("shear",block.global_position,-7.)
+
 func _topple(guard: Field.Regent) -> void:
 	if guard.copy:
 		# Never take the camera or stop the director's attacks for an assist.
@@ -156,11 +166,10 @@ func _topple(guard: Field.Regent) -> void:
 	fall = CrownFall.new()
 	world.add_child(fall)
 	fall.begin(guard,exhaust,float(prefs.values.shake))
-	actor.hide()
-	titles.hide()
-	hud.hide()
+	_last_shot(guard.fuse)
 
 func _after_fall() -> void:
+	hit_stop = 0.
 	if battle.completed:
 		finish(true)
 		return
@@ -174,24 +183,28 @@ func _evacuate_pilot() -> void:
 	var boss := battle.director
 	escape = Escape.new()
 	world.add_child(escape)
-	actor.hide()
+	_last_shot(boss.fuse)
 	escape.begin(boss.rig,art,boss.stage,boss.clock,boss.modules,exhaust,float(prefs.values.shake))
 	escape.launched.connect(func(): sound.cue("evac",-10.,"SFX"))
 	sound.cue("latch",-14.,"SFX")
-	titles.hide()
-	hud.hide()
 
 func _physics_process(dt: float) -> void:
 	if ended: return
+	if hit_stop>0.:
+		hit_stop = maxf(0.,hit_stop-dt)
+		titles.finale(.21-hit_stop,true)
+		return
 	if fall:
 		fx.tick(dt,actor,0.)
 		exhaust.tick(dt,actor,0.)
 		if fall.tick(dt): _after_fall()
+		else: titles.finale(fall.elapsed,battle.precision)
 		return
 	if escape:
 		fx.tick(dt,actor,0.)
 		exhaust.tick(dt,actor,0.)
 		if escape.tick(dt): finish(true)
+		else: titles.finale(escape.elapsed,battle.precision)
 		return
 	if intro>=0.:
 		intro += dt
