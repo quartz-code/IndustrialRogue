@@ -56,6 +56,9 @@ func create_field() -> Run:
 	court.build(art)
 	battle = Field.new()
 	battle.trial = trial
+	battle.module_hit.connect(func(part: Field.Machine.Modules.Part, point: Vector3):
+		titles.show_part(part.label,part.hp,part.capacity,battle.seconds)
+		exhaust.damage_part(part,point))
 	battle.press.locked.connect(func(_point: Vector3): sound.cue("wave",-7.,"SFX"))
 	battle.press.dropped.connect(func(point: Vector3):
 		exhaust._shockwave(point,battle.press.RADIUS,exhaust.FUCHSIA)
@@ -82,6 +85,7 @@ func _reveal() -> void:
 
 func _start_camera() -> void:
 	intro = 0.
+	titles.part_until = 0.
 	hud.hide()
 	hud.fade = 0.
 	if hud.gauges: hud.gauges.hit_time = 0.

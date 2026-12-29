@@ -30,6 +30,7 @@ func build(art: Art) -> void:
 		core.rotation.x = PI/2.
 		core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		core.material_override = glow
+		core.add_to_group(&"transient")
 		core.hide()
 		cores.append(core)
 

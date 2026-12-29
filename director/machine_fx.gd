@@ -6,6 +6,7 @@ const Machine = preload("res://director/burmalda.gd")
 const FUCHSIA := Color("ff276e")
 const DUST := Color("dfab71aa")
 const STEAM := Color("f5edcea5")
+var debris := preload("res://director/debris.gd").new()
 var _stage := 1
 var _striking := false
 var _air := false
@@ -25,12 +26,34 @@ signal quake(point: Vector3, amount: float)
 
 func _ready() -> void:
 	super._ready()
+	add_child(debris)
+	debris.bounce.connect(func(p: Vector3, speed: float):
+		_burst(p,9,6.)
+		_add(Kind.CLOUD,p,Vector3.UP,Vector3(2.,.8,2.),DUST,.48)
+		cue.emit("scrap",p,-16.+minf(8.,speed*.42)))
+	debris.smoulder.connect(func(p: Vector3):
+		_add(Kind.CLOUD,p,Vector3.UP*3.4,Vector3.ONE*1.7,Color("3b3042c0"),.8)
+		_burst(p,2,3.))
 	var dust := ShaderMaterial.new()
 	dust.shader = preload("res://assets/shaders/director_dust.gdshader")
 	var sphere := _batches[Kind.CLOUD].mesh as SphereMesh
 	sphere.radial_segments = 14
 	sphere.rings = 9
 	sphere.material = dust
+
+func tick(dt: float, actor: Node3D, speed: float) -> void:
+	debris.advance(dt)
+	super.tick(dt,actor,speed)
+
+func damage_part(part: Machine.Modules.Part, point: Vector3) -> void:
+	_burst(point,8,7.)
+	if part.hp>0: return
+	var outward := part.mount.to_global(part.bounds.get_center())-part.mount.get_parent_node_3d().global_position
+	outward.y = 0.
+	debris.detach(part,outward.normalized())
+	blast(point)
+	quake.emit(point,.19)
+	cue.emit("shear",point,-6.)
 
 # The player's tyre skidmarks are managed by its own batch.
 func _wheels(_dt: float, _actor: Node3D, _speed: float) -> void:

@@ -73,6 +73,7 @@ func build(art: Art) -> void:
 		pods.append(arm)
 		var jet := MeshInstance3D.new()
 		jet.mesh = flame
+		jet.add_to_group(&"transient")
 		jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		arm.add_child(jet)
 		jet.position = Vector3(0,5.2,3.17)

@@ -12,6 +12,10 @@ var notice := ""
 var regent := false
 var press_time := 0.
 var entered := 0.
+var part_label := ""
+var part_until := 0.
+var part_hp := 0
+var part_max := 1
 const HEADLINES := ["ПЛАНОВАЯ ПРОВЕРКА","СВЕРХУРОЧНАЯ СМЕНА","ТЫГЫДЫК"]
 const TACTICS := ["Двойной залп и таран","Уходите из зоны прыжка","Бейте после трёх рывков"]
 
@@ -31,6 +35,25 @@ func display(t: float, health: float, stage: int, message: String) -> void:
 	notice = message
 	canvas.queue_redraw()
 
+func show_part(label: String, hp: int, maximum: int, now: float) -> void:
+	part_label = label
+	part_hp = hp
+	part_max = maximum
+	part_until = now+(1.4 if hp else 2.2)
+
+func _module(g: Ink) -> void:
+	var scale := minf(1.05,canvas.size.x/1152.)
+	var slide := smoothstep(0.,.17,part_until-clock)
+	canvas.draw_set_transform(Vector2(canvas.size.x-284.*slide*scale,canvas.size.y*.41),0.,Vector2.ONE*scale)
+	var accent := g.GOLD if part_hp>0 else g.RUST
+	g.polygon([0,-19,296,-19,296,23,17,23],g.INK,3)
+	g.text(23,5,part_label,16,g.MILK,157,g.LEFT,g.heavy)
+	var status := "%d / %d"%[part_hp,part_max] if part_hp else "СБИТО"
+	g.text(180,5,status,16,accent,82,g.RIGHT,g.heavy)
+	g.box(23,12,239,5,g.STEEL)
+	if part_hp: g.box(23,12,239.*part_hp/part_max,5,accent)
+	else: g.stripes(24,12,17,5,accent)
+
 func _paint() -> void:
 	var g := Ink.new(canvas)
 	if clock < 0.:
@@ -38,6 +61,7 @@ func _paint() -> void:
 	else:
 		if not regent or phase==2: _phase_card(g)
 		_bar(g)
+		if part_until>clock: _module(g)
 		if press_time>0.:
 			canvas.draw_set_transform(Vector2(canvas.size.x*.5,canvas.size.y*.23),0.,Vector2.ONE)
 			g.polygon([-210,-20,210,-20,193,20,-193,20],g.INK,3)
