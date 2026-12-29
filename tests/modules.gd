@@ -13,7 +13,7 @@ func capture(label: String, eye: Vector3, focus: Vector3) -> void:
 	cam.make_current()
 	cam.position = eye
 	cam.look_at(focus)
-	for i in 3: await process_frame
+	for i in (15 if label=="01-armour" else 3): await process_frame
 	await RenderingServer.frame_post_draw
 	var filename := OS.get_cmdline_user_args()[0].path_join(label+".png")
 	check(root.get_texture().get_image().save_png(filename)==OK,filename)
@@ -34,8 +34,8 @@ func frames(n: int) -> void:
 func guard_round(guard: Regent) -> void:
 	var f := lab.battle
 	var panel := guard.modules.parts[2]
-	var eye := Vector3(-5.,3.2,32.)
-	var focus := Vector3(0,2.1,22.4)
+	var eye := Vector3(-1.,3.6,34.)
+	var focus := Vector3(-.72,2.3,22.4)
 	var left := guard.special.exposed[0]
 	lab.view.outside = false
 	key(lab,KEY_F4)
@@ -91,11 +91,10 @@ func guard_round(guard: Regent) -> void:
 	check(not guard.shooting and guard.requested<0,"disarmed Regent keeps driving")
 
 func director_round(boss: Boss) -> void:
-	var f := lab.battle
 	boss.position = Vector3(0,0,-12)
 	var parts := boss.modules.parts
-	var eye := Vector3(11,10,14)
-	var focus := Vector3(0,9,-10)
+	var eye := Vector3(10,11,17)
+	var focus := Vector3(1.,9.2,-10)
 	check(not parts[2].active(),"stowed boosters have no hit volume")
 	boss.volley_due = true
 	frames(52)
@@ -111,16 +110,13 @@ func director_round(boss: Boss) -> void:
 	check(not boss.shooting and not boss.quartz.visible and boss.modules.gun_count()==0,"interrupt charge")
 	boss.drill(0)
 	check(boss.requested==Boss.Special.Move.NONE,"no claw drill on a disarmed rig")
-	boss.change(3,false)
-	for i in 61:
-		boss.advance(DT,lab.actor.position,Vector3.ZERO,0.,lab.actor)
-		lab.exhaust.update_machine(DT,boss)
-	boss._prepare(lab.actor.position,Vector3.ZERO)
+	boss.hp = 313
+	frames(69)
+	check(boss.stage==3 and boss.lane.visible,"third phase announces dash")
 	var promised := boss.goal
 	check(parts[2].active() and boss._dash_limit()==37.,"overdrive unfolds")
-	var rear := Vector3(16,16,-35)
+	var rear := Vector3(16,17,-39)
 	var aim := Vector3(0,10,-10)
-	lab.titles.display(f.seconds,.29,3,boss.hint)
 	await capture("06-turbines",rear,aim)
 	for i in 2:
 		var part := parts[i+2]
@@ -128,10 +124,7 @@ func director_round(boss: Boss) -> void:
 		check(not part.active() and boss._dash_limit()==28.-9.*i,"shorter next dash")
 		check(boss.goal==promised,"promised dash unchanged")
 		if i==0:
-			for j in 17:
-				boss.advance(DT,lab.actor.position,Vector3.ZERO,0.,lab.actor)
-				lab.exhaust.update_machine(DT,boss)
-			lab.titles.display(f.seconds+.3,.29,3,boss.hint)
+			frames(17)
 			await capture("07-booster",rear,aim)
 	boss._prepare(lab.actor.position,Vector3.ZERO)
 	check(boss.goal.distance_to(boss.start)<=19.01,"depleted drive range")
@@ -147,7 +140,7 @@ func exercise() -> void:
 	cam.fov = 53.
 	lab.set_physics_process(false)
 	await physics_frame
-	lab.battle.cue.connect(func(id: String,_p: Vector3,_db: float): heard.append(id))
+	lab.foley.played.connect(func(id: String): heard.append(id))
 	key(lab,KEY_SPACE)
 	var f := lab.battle
 	await guard_round(f.opponent)
@@ -155,6 +148,7 @@ func exercise() -> void:
 	frames(1)
 	key(lab,KEY_SPACE)
 	await director_round(f.director)
+	check(heard.count("shear")==7 and heard.has("scrap"),"one snap per break and bounce Foley")
 	check(lab.foley.voices.size()==lab.foley.LIMIT,"bounded voices")
 	for voice in lab.foley.voices: check(voice.bus=="SFX","uses effects bus")
 	lab.score.stop()

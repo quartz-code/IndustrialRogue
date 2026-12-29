@@ -48,9 +48,12 @@ func tick(dt: float, actor: Node3D, speed: float) -> void:
 func damage_part(part: Machine.Modules.Part, point: Vector3) -> void:
 	_burst(point,8,7.)
 	if part.hp>0: return
-	var outward := part.mount.to_global(part.bounds.get_center())-part.mount.get_parent_node_3d().global_position
+	# Shear the mount sideways, away from the newly exposed target.
+	var parent := part.mount.get_parent_node_3d()
+	var lateral := parent.global_basis.x.normalized()*signf(part.mount.position.x)
+	var outward := part.mount.to_global(part.bounds.get_center())-parent.global_position
 	outward.y = 0.
-	debris.detach(part,outward.normalized())
+	debris.detach(part,(outward.normalized()+lateral*1.6).normalized())
 	blast(point)
 	quake.emit(point,.19)
 	cue.emit("shear",point,-6.)

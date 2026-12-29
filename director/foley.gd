@@ -27,6 +27,7 @@ const CLIPS := {
 }
 const LIMIT := 10
 var voices: Array[AudioStreamPlayer3D] = []
+signal played(id: String)
 var paused := false
 var next := 0
 
@@ -54,6 +55,7 @@ func at(id: String, point: Vector3, db: float) -> void:
 	voice.stream = CLIPS[id]
 	voice.volume_db = db
 	voice.play()
+	played.emit(id)
 
 func pause(value: bool) -> void:
 	if paused==value: return

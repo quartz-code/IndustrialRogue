@@ -94,7 +94,6 @@ func _lost_part(index: int) -> void:
 		if phase==Phase.WINDUP or (phase==Phase.STRIKE and special.move!=Special.Move.FORT):
 			recover()
 
-
 func contact_radius(origin: Vector3) -> float:
 	var axis := basis.z.dot((origin-position).normalized())
 	return sqrt(lerpf(2.2*2.2,4.5*4.5,axis*axis))
@@ -264,7 +263,11 @@ func hint() -> String:
 		match special.move:
 			Special.Move.CORRIDOR: return "Огненный коридор  /  Выйдите за лучи"
 			Special.Move.MARCH: return "Королевский марш  /  Объезжайте огонь"
-			Special.Move.FORT: return "Оборона  /  Обходите щит сбоку"
+			Special.Move.FORT:
+				if special.intact.has(false): return "Оборона  /  Бейте по открытому двигателю"
+				return "Оборона  /  Обходите щит сбоку"
+	if phase==Phase.RECOVER and special.intact.has(false):
+		return "Двигатель открыт  /  Урон ×1,65"
 	if phase==Phase.RECOVER and not shooting and not special.hazards.is_empty():
 		return "Заграждение  /  Объезжайте отметки"
 	if phase==Phase.WINDUP:

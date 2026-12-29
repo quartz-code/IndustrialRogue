@@ -48,7 +48,7 @@ func _module(g: Ink) -> void:
 	var accent := g.GOLD if part_hp>0 else g.RUST
 	g.polygon([0,-19,296,-19,296,23,17,23],g.INK,3)
 	g.text(23,5,part_label,16,g.MILK,157,g.LEFT,g.heavy)
-	var status := "%d / %d"%[part_hp,part_max] if part_hp else "СБИТО"
+	var status := "%d / %d"%[part_hp,part_max] if part_hp else "ОТКАЗ"
 	g.text(180,5,status,16,accent,82,g.RIGHT,g.heavy)
 	g.box(23,12,239,5,g.STEEL)
 	if part_hp: g.box(23,12,239.*part_hp/part_max,5,accent)
