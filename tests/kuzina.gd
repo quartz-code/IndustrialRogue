@@ -57,6 +57,7 @@ func exercise() -> void:
 	if not await retry(): return
 	await checkpoints()
 	check(game.landing!=null and game.landing.camera.current and not game.ended,"camera holds after the last hit")
+	check(game.landing.rig.hull.material_overlay==null,"no hit flash on the detached hull")
 	key(game,KEY_SPACE)
 	check(game.ended and not game.radio.playing,"skip final radio")
 	if not await retry(): return
@@ -147,6 +148,24 @@ func detail(label: String, delta: Vector3) -> void:
 	game.titles.show()
 	cam.queue_free()
 
+func check_airframe(cat: Cat) -> void:
+	var rig := cat.rig
+	for i in 2:
+		var cover := rig.skirts[i]
+		var point := cover.to_global(Vector3(0,-.96,0))
+		var outside: Vector3 = point+rig.global_basis.x*rig.SIDES[i]*4.
+		var hit := cat.intersection(outside,point)
+		check(cover.visible and hit.is_finite() and hit.distance_to(point)>.65,"closed wheel cover intercepts fire")
+		var link := rig.extensions[i]
+		var arm := cat.Part.ARM_L+i
+		var joint := rig.hardpoints[arm]
+		check(joint.to_global(Vector3.FORWARD*.5).is_equal_approx(link.to_global(Vector3.BACK*.5))
+			and link.to_global(Vector3.FORWARD*.5).is_equal_approx(rig.rotors[i].global_position),"continuous arm to rotor")
+		var ray := cat.intersection(link.global_position+Vector3.UP*9.,link.global_position)
+		var hp := rig.integrity[arm]
+		if ray.is_finite(): cat.receive(ray,1)
+		check(rig.integrity[arm]==hp-1,"outer link shares hydraulic damage")
+
 func checkpoints() -> void:
 	var f := game.battle
 	var cat := f.opponent as Cat
@@ -156,6 +175,9 @@ func checkpoints() -> void:
 		check(game.score.VECTOR[i].loop and is_equal_approx(game.score.VECTOR[i].loop_offset,game.KUZINA_INTRO if i==0 else 0.),"loop offset "+str(i))
 	check(game.rotor_audio.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD,"propeller loop")
 	check(rig.wheels.size()==6 and rig.blades.size()==8 and rig.guns.size()==3,"6x6, two rotors, three turrets")
+	var head := rig.to_local(rig.pilot._head.global_position)
+	check(cat.SHAPES[2].has_point(head) and head.y>4.5,"pilot seated inside canopy above controls")
+	for cover in rig.skirts: check(not cover.visible,"wheel covers stowed on ground")
 	await detail("04-truck",Vector3(10.,6.5,17.))
 	key(game,KEY_F1)
 	frames(73)
@@ -185,6 +207,7 @@ func checkpoints() -> void:
 	check(cat.takeoff==0. and cat.altitude>7. and game.score.current.stream==game.score.VECTOR[1],"flight music and height")
 	check(rig.wheels[0].position.y>2. and rig.rpm==1.,"gear retracted")
 	check(not cat.intersection(cat.position+Vector3(0,1,16),cat.position+Vector3(0,1,-16)).is_finite(),"drive underneath")
+	check_airframe(cat)
 	await detail("07-air",Vector3(8.,-.15,22.))
 	key(game,KEY_F2)
 	frames(141)
@@ -242,8 +265,13 @@ func checkpoints() -> void:
 		if i==cat.Part.PORT:
 			frames(33)
 			check(cat.bank>.13 and cat.altitude<8.6 and rig.rotors[0].global_position.y<rig.rotors[1].global_position.y,"loss of lift and bank")
+			check(not rig.wakes[0].visible and rig.wakes[1].visible,"only active rotor has a trail")
 			await detail("10-engine",Vector3(10.,1.5,23.))
-	frames(78)
+	var open := rig.spread
+	frames(8)
+	check(rig.rpm>0. and rig.spread==open,"brake before folding blades")
+	frames(70)
+	check(rig.rpm==0. and not rig.skirts[0].visible,"wheels deployed after engine failure")
 	check(cat.grounded and cat.altitude==0. and cat.engines()==0,"forced landing")
 	for index in [cat.Part.WINCH,cat.Part.TWIN,cat.Part.ARM_L]:
 		f.strike(cat,rig.hardpoints[index].global_position,cat.Rig.DURABILITY[index])

@@ -16,6 +16,10 @@ func begin(cat: Kuzina) -> void:
 	bank = cat.bank
 	rig = cat.rig
 	spread = rig.spread
+	# The final hit still calls impact() after evacuation. The detached hull
+	# no longer receives the combat tick that normally clears its hit flash.
+	cat.plating.clear()
+	rig.hull.material_overlay = null
 	rig.reparent(self)
 	add_child(camera)
 	camera.fov = 54.
@@ -32,6 +36,6 @@ func tick(dt: float) -> bool:
 	rig.pose(dt,elapsed+.79,1,lift,fold,bank*(1.-settle),0.,0.)
 	rig.pilot.answer(elapsed-2.42)
 	# The close camera stays above cover and follows the original heading.
-	camera.position = Vector3(1.48-1.97*push,8.85-3.1*push,9.3-2.16*push)+Vector3.UP*rig.position.y
-	camera.look_at(to_global(Vector3(0,5.32+rig.position.y,1.79)))
+	camera.position = Vector3(1.72-1.97*push,7.37-2.12*push,9.3-3.42*push)+Vector3.UP*rig.position.y
+	camera.look_at(to_global(Vector3(0,5.09+rig.position.y,2.35)))
 	return elapsed>=DURATION

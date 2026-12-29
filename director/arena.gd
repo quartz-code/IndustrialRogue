@@ -47,6 +47,17 @@ func _ready() -> void:
 	view.update(0.,actor,camera,run.guns)
 	if battle.opponent is Field.Regent or battle.opponent is Field.Kuzina:
 		if battle.opponent is Field.Kuzina:
+			var env := world.get_world_3d().environment
+			env.fog_density = .0019
+			env.fog_light_color = Color("abb1c3")
+			env.ambient_light_color = Color("bdcdef")
+			env.ambient_light_energy = .66
+			var dusk := ShaderMaterial.new()
+			dusk.shader = preload("res://assets/shaders/kv_dusk.gdshader")
+			dusk.set_shader_parameter("weather",art.grit)
+			env.sky.sky_material = dusk
+			sun.rotation_degrees = Vector3(-23,-53,0)
+			sun.light_energy = .66
 			runway_z = battle.opponent.position.z
 			battle.opponent.position.z -= 32.
 			score.runway()
@@ -148,20 +159,24 @@ func _taxi(dt: float) -> void:
 	var eye: Vector3
 	var look: Vector3
 	if intro<2.5:
-		eye = Vector3(15.8,1.08,42.).lerp(Vector3(9.,2.4,26.),intro/2.5)
-		look = Vector3(0,4.,1.)
+		var approach := intro/2.5
+		eye = Vector3(15.8,2.1,33.).lerp(Vector3(9.,3.,25.),approach)
+		look = Vector3(0,3.54,1.)
+		shot_camera.fov = 33.
 	elif intro<5.55:
 		var close := smoothstep(2.5,5.55,intro)
-		eye = Vector3(1.7,5.92,8.2).lerp(Vector3(.34,5.5,6.42),close)
-		look = Vector3(0,5.56,1.78)
-	elif intro<8.:
-		var sweep := (intro-5.55)/2.45
-		eye = Vector3(-7.3,1.,.4).lerp(Vector3(-5.4,2.4,10.6),sweep)
-		look = Vector3(-3.4,1.73,3.).lerp(Vector3(-1.,2.7,5.4),sweep)
+		eye = Vector3(1.38,5.35,7.89).lerp(Vector3(.38,5.09,6.91),close)
+		look = Vector3(0,5.093,2.43)
+		shot_camera.fov = 39.
 	else:
-		var pull := smoothstep(8.,11.94,intro)
-		eye = Vector3(4.,1.3,15.).lerp(Vector3(9.,4.64,20.84),pull)
-		look = Vector3(-3.2,3.52,2.).lerp(Vector3(-7.08,3.54,2.34),pull)
+		# Follow the same wheel line into the reveal, leaving room for the name.
+		var arc := smoothstep(5.18,11.93,intro)
+		var room := smoothstep(7.31,9.33,intro)
+		var angle := lerpf(1.17,.342,arc)
+		var radius := 15.55+5.73*arc
+		eye = Vector3(sin(angle)*radius,1.63+2.01*arc,cos(angle)*radius)
+		look = Vector3(-5.96*room,3.24,2.31)
+		shot_camera.fov = 38.6+7.82*room
 	shot_camera.global_position = cat.position+eye
 	shot_camera.look_at(cat.position+look)
 	exhaust.taxi(dt,cat,cat.position.z-start)

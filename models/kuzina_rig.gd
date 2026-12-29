@@ -26,6 +26,9 @@ var spin := 0.
 var rpm := 0.
 var spread := 0.
 var blade_angles: Array[float] = [0.,0.]
+var extensions: Array[MeshInstance3D] = []
+var joints: Array[MeshInstance3D] = []
+var skirts: Array[MeshInstance3D] = []
 var winch: Node3D
 
 func _part(parent: Node3D, art: Art, mesh: ArrayMesh, p: Vector3) -> MeshInstance3D:
@@ -44,16 +47,25 @@ func _target(node: Node3D, size: Vector3, offset := Vector3.ZERO) -> void:
 func build(art: Art) -> void:
 	hull = _part(self,art,preload("res://assets/models/kv_platform.res"),Vector3.ZERO)
 	add_child(pilot)
-	pilot.position = Vector3(0,1.3,3.54)
-	pilot.scale = Vector3.ONE*.86
+	pilot.position = Vector3(0,2.23,1.28)
+	pilot.scale = Vector3.ONE*.565
 	pilot.build(art)
 	_cockpit(art)
 	for i in 3:
-		var mount := Vector3(0,.8,-5.24) if i==0 else Vector3(SIDES[i-1]*3.42,3.19,-4.94)
+		var mount := Vector3(0,.87,-5.32) if i==0 else Vector3(SIDES[i-1]*3.39,3.17,-5.04)
 		var base := _part(self,art,preload("res://assets/models/kv_zm223.res") if i==0 else
 			preload("res://assets/models/kv_rm127.res"),mount)
-		base.scale = Vector3.ONE*(1.15 if i==0 else 1.64)
+		base.scale = Vector3.ONE*(1.055 if i==0 else 1.58)
 		guns.append(base)
+		# A rotating armoured mantlet surrounds the borrowed gun's traverse ring.
+		var mantlet := Builder.new()
+		var width := .694 if i==0 else .354
+		var h := .601 if i==0 else .286
+		for side: float in SIDES:
+			var p := Vector3(side*width,h,-.14)
+			mantlet.plate(p,Vector3(width*.48,h*1.72,width*1.57),Art.INK,width*.14)
+			mantlet.plate(p+Vector3.FORWARD*(width*.81),Vector3(width*.27,h*.68,.066),ORANGE,width*.034)
+		_part(base,art,mantlet.bake(),Vector3.ZERO)
 		var axis := Vector3.UP*(.77 if i==0 else .576)
 		barrels.append(_part(base,art,preload("res://assets/models/kv_zm223_barrel.res") if i==0 else
 			preload("res://assets/models/kv_rm127_barrel.res"),axis))
@@ -67,20 +79,39 @@ func build(art: Art) -> void:
 		_target(rotor,Vector3(2.26,2.4,2.26))
 		var hub := art.group(rotor,Vector3.UP*1.22)
 		spinners.append(hub)
-		var halo := TorusMesh.new()
-		halo.inner_radius = 4.96
-		halo.outer_radius = 5.2
-		halo.rings = 56
-		halo.ring_segments = 5
-		var wake := art.mesh(hub,Vector3.ZERO,halo,Color("ffb64f60"))
+		var disc := PlaneMesh.new()
+		disc.size = Vector2(11.12,11.12)
+		var wake := art.mesh(hub,Vector3.ZERO,disc,Color.WHITE)
+		var wash := ShaderMaterial.new()
+		wash.shader = preload("res://assets/shaders/kv_blades.gdshader")
+		wash.set_shader_parameter("direction",s)
+		wake.material_override = wash
 		wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		wake.scale.y = .32
 		wakes.append(wake)
 		for j in 4:
-			blades.append(_part(hub,art,preload("res://assets/models/kv_rotor.res"),Vector3.UP*(j-1.5)*.165))
-	var cradle := art.box(self,Vector3(0,.64,-4.75),Vector3(2.4,.33,2.52),Art.INK)
+			blades.append(_part(hub,art,preload("res://assets/models/kv_rotor.res"),Vector3.ZERO))
+	# Both rails reach the keel at full extension. The plate follows the turret.
+	var rail := Builder.new()
+	rail.plate(Vector3(0,.61,.89),Vector3(1.97,1.52,1.11),Art.INK,.21)
+	rail.plate(Vector3(0,.58,.49),Vector3(1.69,1.37,.68),Color("393f48"),.145)
+	rail.plate(Vector3.ZERO,Vector3(2.07,.3,2.62),Art.INK,.09)
+	for s: float in SIDES:
+		rail.plate(Vector3(s*.82,.51,.91),Vector3(.32,1.19,.57),Art.STEEL,.06)
+		rail.plate(Vector3(s*.85,.03,-1.31),Vector3(.24,.09,.08),ORANGE,.02)
+		rail.plate(Vector3(1.031*s,.52,.62),Vector3(.37,1.18,1.92),Color("353944"),.126)
+		art.box(self,Vector3(.86*s,1.36,-4.32),Vector3(.52,1.51,.85),Art.INK)
+	# The sponson closes over each bank of retracted tyres.
+	for s: float in SIDES:
+		var skirt := Builder.new()
+		for z: float in [-3.22,0.,3.22]:
+			skirt.plate(Vector3(0,-.52,z),Vector3(1.674,1.66,3.151),Art.INK,.236)
+			skirt.plate(Vector3(.787*s,-.446,z),Vector3(.223,.96,2.789),Color("424956"),.103)
+			skirt.plate(Vector3(.913*s,-.54,z),Vector3(.053,.43,2.24),Color("161c25"),.022)
+			skirt.plate(Vector3(.958*s,-.54,z),Vector3(.075,.176,1.78),ORANGE,.025)
+			skirt.plate(Vector3(0,-1.35,z),Vector3(.917,.12,1.75),Color("50535a"),.067)
+		skirts.append(_part(self,art,skirt.bake(),Vector3(s*3.35,3.23,0)))
+	var cradle := _part(self,art,rail.bake(),Vector3(0,.72,-5.19))
 	cradle.name = "Cradle"
-	art.box(cradle,Vector3(0,-.54,.87),Vector3(1.7,1.05,.68),Art.STEEL)
 	winch = art.group(self,Vector3(0,.69,-1.7))
 	art.box(winch,Vector3.ZERO,Vector3(2.,.73,1.4),Art.INK)
 	for j in 10:
@@ -88,21 +119,29 @@ func build(art: Art) -> void:
 		coil.rotation.z = PI*.5
 	_target(winch,Vector3(2.3,1.24,2.))
 	for s: float in SIDES:
-		var rack := _part(self,art,preload("res://assets/models/kv_rack.res"),Vector3(s*3.36,1.84,-5.))
+		art.box(self,Vector3(s*3.36,2.722,-4.927),Vector3(1.28,.21,.94),Art.INK)
+		var rack := _part(self,art,preload("res://assets/models/kv_rack.res"),Vector3(s*3.36,2.142,-5.01))
 		_target(rack,Vector3(1.86,1.16,2.))
 	for s: float in SIDES:
 		var arm := Builder.new()
-		arm.plate(Vector3.ZERO,Vector3(.66,.65,1.),ORANGE,.08)
-		arm.plate(Vector3(0,.36,0),Vector3(.38,.16,.82),Art.INK,.05)
-		arm.rod(Vector3(0,-.52,-.45),Vector3(0,-.52,.47),.13,Art.STEEL)
-		arm.rod(Vector3(0,-.52,.02),Vector3(0,-.52,.45),.18,Art.INK)
-		var link := _part(self,art,arm.bake(),Vector3.ZERO)
-		_target(link,Vector3(1.,1.24,1.))
+		arm.plate(Vector3.ZERO,Vector3(.68,.57,1.),ORANGE,.077)
+		arm.plate(Vector3(0,.29,0),Vector3(.43,.11,.95),Art.INK,.034)
+		arm.rod(Vector3(0,-.39,-.5),Vector3(0,-.39,.5),.096,Art.STEEL)
+		arm.rod(Vector3(0,-.39,.02),Vector3(0,-.39,.5),.143,Art.INK)
+		for sign_z: float in SIDES:
+			arm.plate(Vector3(0,0,.37*sign_z),Vector3(.74,.61,.082),Art.INK,.025)
+		_target(_part(self,art,arm.bake(),Vector3.ZERO),Vector3(1.,1.24,1.))
+		extensions.append(_part(self,art,arm.bake(),Vector3.ZERO))
+		var pivot := Builder.new()
+		pivot.rod(Vector3(0,0,-.48),Vector3(0,0,.48),.43,Art.INK,12)
+		pivot.rod(Vector3(0,0,-.53),Vector3(0,0,.53),.334,ORANGE,12)
+		pivot.rod(Vector3(0,0,-.57),Vector3(0,0,.57),.168,Art.STEEL,10)
+		joints.append(_part(self,art,pivot.bake(),Vector3.ZERO))
 	pose(0.,0.,1,0.,0.,0.,0.,0.)
 
 func _cockpit(art: Art) -> void:
-	var bubble := art.mesh(self,Vector3(0,5.25,-1.54),SphereMesh.new(),Color.WHITE)
-	bubble.scale = Vector3(4.44,4.92,5.34)
+	var bubble := art.mesh(self,Vector3(0,3.98,-1.99),SphereMesh.new(),Color.WHITE)
+	bubble.scale = Vector3(3.65,4.87,4.43)
 	bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var glass := ShaderMaterial.new()
 	glass.shader = Shader.new()
@@ -110,22 +149,25 @@ func _cockpit(art: Art) -> void:
 shader_type spatial;
 render_mode unshaded, shadows_disabled;
 void fragment() {
-	float edge = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),2.6);
+	vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
+	float edge = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),1.85);
+	float rim = smoothstep(.44,.55,ray.y)*(1.-smoothstep(.59,.62,ray.y));
 	float glint = smoothstep(0.962,0.999,dot(NORMAL,normalize(vec3(-0.45,0.66,0.6))));
-	ALBEDO = mix(vec3(0.41,0.62,0.74),vec3(1.),glint);
-	ALPHA = 0.045 + 0.58*edge + 0.36*glint;
+	ALBEDO = mix(vec3(.12,.21,.33),vec3(.99,.88,.72),min(1.,glint+rim*.68));
+	ALPHA = 0.097 + 0.69*edge + 0.51*glint + 0.10*rim;
 }"""
 	bubble.material_override = glass
 	for s: float in SIDES:
-		var lever := art.drum(self,Vector3(s*.82,4.29,-3.22),.104,.61,Art.INK)
+		var lever := art.drum(self,Vector3(s*.54,4.26,-3.31),.092,.47,Art.INK)
 		lever.rotation.x = .33
-		art.box(self,Vector3(s*1.89,2.94,-5.226),Vector3(.89,.15,.08),Art.MINT).rotation.z = s*.24
+		art.box(self,Vector3(.54*s,4.42,-3.33),Vector3(.44,.16,.19),Art.INK)
 		var text := Label3D.new()
 		add_child(text)
 		text.text = "02"
 		text.font_size = 58
-		text.pixel_size = .008
-		text.position = Vector3(s*4.39,3.71,-1.7)
+		text.pixel_size = .0126
+		text.outline_size = 3
+		text.position = Vector3(s*4.334,4.301,-2.143)
 		text.rotation.y = s*PI*.5
 		text.modulate = Art.WHITE
 
@@ -140,6 +182,8 @@ func break_part(index: int) -> void:
 		var burnt := StandardMaterial3D.new()
 		burnt.albedo_color = Color("292328")
 		part.material_override = burnt
+		if index>=Part.ARM_L:
+			extensions[index-Part.ARM_L].material_override = burnt
 	else: winch.hide()
 
 func muzzle(i: int, side := 1.) -> Vector3:
@@ -147,7 +191,7 @@ func muzzle(i: int, side := 1.) -> Vector3:
 
 func aim(dt: float, point: Vector3) -> void:
 	for i in 3:
-		var dir := (to_local(point)-guns[i].position).normalized()
+		var dir := (to_local(point)-guns[i].position-Vector3.UP*barrels[i].position.y*guns[i].scale.y).normalized()
 		guns[i].rotation.y = rotate_toward(guns[i].rotation.y,atan2(-dir.x,-dir.z),dt*4.)
 		barrels[i].rotation.x = clampf(asin(dir.y),-1.47,.65)
 		strokes[i] = move_toward(strokes[i],0.,dt*1.4)
@@ -159,30 +203,46 @@ func pose(dt: float, clock: float, stage: int, altitude: float, deploy: float,
 	position.y = altitude+absf(sin(roll))*3.39*(1.-retract)
 	rotation.z = roll
 	pilot.pose(clock,stage,rpm)
-	guns[0].position.y = .8-1.1*retract
+	guns[0].position.y = .87-.41*retract
 	$Cradle.position.y = guns[0].position.y-.16
 	winch.position.y = .69-1.14*retract
 	spin += distance/1.49
 	var rate := 1.45 if alive(Part.ARM_L) and alive(Part.ARM_R) else .62
-	spread = move_toward(spread,deploy,dt*rate)
+	# Brake before stacking the blades. A spinning pack cannot move inboard.
+	if deploy>=spread or rpm<=.001:
+		spread = move_toward(spread,deploy,dt*rate)
 	rpm = move_toward(rpm,(.32 if diving else 1.) if spread>.91 and deploy>.9 else 0.,dt*1.85)
 	for i in 2:
 		var s: float = SIDES[i]
+		var close := smoothstep(.51,1.,retract)
+		skirts[i].visible = close>.001
+		skirts[i].position.y = 3.23-.63*close
+		skirts[i].scale.y = maxf(.001,close)
 		for k in 3:
 			var wheel := wheels[i*3+k]
 			wheel.rotation = Vector3(-spin*s,PI if i==0 else 0.,0.)
 			wheel.position.x = s*(3.39-1.76*retract)
 			wheel.position.y = 1.49+.87*retract
-		var start := Vector3(s*3.42,4.45,.31)
-		var end := Vector3(s*(4.59+4.18*spread),4.52+1.62*spread,-.93+.97*spread)
-		var link := hardpoints[Part.ARM_L+i]
-		link.transform = Transform3D(Basis.looking_at(end-start).scaled_local(Vector3(1,1,end.distance_to(start))),(start+end)*.5)
+		var start := Vector3(s*3.64,4.86,-.06)
+		var joint := Vector3(s*(4.41+1.88*spread),4.63+.59*spread,-.06)
+		var end := Vector3(s*(5.17+3.6*spread),5.36+.78*spread,-.06)
+		joints[i].position = joint
+		_connect_arm(hardpoints[Part.ARM_L+i],start,joint)
+		_connect_arm(extensions[i],joint,end)
 		rotors[i].position = end
 		rotors[i].rotation.z = tilt
 		var open := smoothstep(.42,.98,spread)
-		wakes[i].visible = alive(Part.PORT+i) and rpm>.8 and open>.98
+		wakes[i].visible = alive(Part.PORT+i) and rpm>.7 and open>.98
 		if alive(Part.PORT+i):
-			blade_angles[i] += s*dt*rpm*24.
-		spinners[i].rotation.y = wrapf(blade_angles[i],-PI,PI)*open
+			blade_angles[i] += s*dt*rpm*16.8
+		# Once stopped, park the nearest of four equivalent blade orientations.
+		var park := wrapf(blade_angles[i],-PI*.25,PI*.25)
+		spinners[i].rotation.y = blade_angles[i] if open==1. else park*open
 		for j in 4:
-			blades[i*4+j].rotation.y = lerpf((j-1.5)*.095,(j-1.5)*PI*.5,open)
+			var blade := blades[i*4+j]
+			blade.position.y = (j-1.5)*lerpf(.147,.01,open)
+			blade.rotation.y = lerpf((j-1.5)*.043,(j-1.5)*PI*.5,open)
+
+func _connect_arm(link: Node3D, a: Vector3, b: Vector3) -> void:
+	var basis_arm := Basis.looking_at(b-a).scaled_local(Vector3(1,1,a.distance_to(b)))
+	link.transform = Transform3D(basis_arm,(a+b)*.5)

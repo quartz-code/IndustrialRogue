@@ -12,7 +12,7 @@ const MIXED := [Move.LAND,Move.RAM,Move.HOOK,Move.CUT,Move.BOMBS]
 const SHAPES := [
 	AABB(Vector3(-2.66,.52,-4.76),Vector3(5.32,3.54,9.52)),
 	AABB(Vector3(-4.22,2.38,-4.28),Vector3(8.44,1.61,8.56)),
-	AABB(Vector3(-2.,3.7,-3.36),Vector3(4.,3.64,3.99))]
+	AABB(Vector3(-1.75,3.7,-3.93),Vector3(3.5,2.68,4.11))]
 var rig := Rig.new()
 var special := Special.new()
 var clock := 0.
@@ -67,10 +67,15 @@ func _near(node: Node3D, box: AABB, a: Vector3, b: Vector3, best: Vector3) -> Ve
 func intersection(a: Vector3, b: Vector3) -> Vector3:
 	var nearest := Vector3.INF
 	for shape: AABB in SHAPES: nearest = _near(rig,shape,a,b,nearest)
+	for panel in rig.skirts:
+		if panel.visible: nearest = _near(panel,panel.mesh.get_aabb(),a,b,nearest)
 	for wheel in rig.wheels:
 		nearest = _near(wheel,AABB(Vector3(-.72,-1.3,-1.3),Vector3(1.48,2.6,2.6)),a,b,nearest)
 	for i in rig.hardpoints.size():
 		if rig.alive(i): nearest = _near(rig.hardpoints[i],rig.boxes[i],a,b,nearest)
+	for i in 2:
+		var id := Part.ARM_L+i
+		if rig.alive(id): nearest = _near(rig.extensions[i],rig.boxes[id],a,b,nearest)
 	if special.cable and special.cable.visible:
 		nearest = _near(special.cable,AABB(Vector3(-3,-3,-.5),Vector3(6,6,1)),a,b,nearest)
 	return nearest
@@ -103,7 +108,11 @@ func receive(point: Vector3, amount: int) -> int:
 	for i in rig.hardpoints.size():
 		if not rig.alive(i): continue
 		var node := rig.hardpoints[i]
-		if not rig.boxes[i].grow(.025).has_point(node.to_local(point)): continue
+		var bounds := rig.boxes[i].grow(.025)
+		if not bounds.has_point(node.to_local(point)):
+			if i<Part.ARM_L: continue
+			node = rig.extensions[i-Part.ARM_L]
+			if not bounds.has_point(node.to_local(point)): continue
 		rig.integrity[i] = maxi(0,rig.integrity[i]-amount)
 		if not rig.alive(i):
 			rig.break_part(i)
