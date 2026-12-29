@@ -3,6 +3,7 @@ extends "res://main.gd"
 const Field = preload("res://director/workshop13_field.gd")
 const Rig = preload("res://models/kuzma.gd")
 var battle: Field
+var machinery := preload("res://models/foundry.gd").new()
 var hall := preload("res://models/workshop13.gd").new()
 var score := preload("res://director/workshop13_score.gd").new()
 var titles := preload("res://ui/kuzma_title.gd").new()
@@ -37,10 +38,19 @@ func _ready() -> void:
 	k.modules.broken.connect(func(_i: int): hud.note("Пушка сорвана"))
 	k.salvo.connect(_fire)
 	k.crash.connect(_impact)
+	k.crash.connect(func(p: Vector3,_radius: float): battle.plant.strike(p))
+	battle.plant.splash.connect(_splash)
+	battle.plant.pickup.connect(func(p: Vector3):
+		effects._burst(p+Vector3.UP*.43,9,7.)
+		foley.at("scrap",p,-15.))
+	battle.plant.online.connect(func(p: Vector3):
+		sound.at("latch",p,-8.)
+		hud.note("Щит подключён  /  Освещение восстановлено"))
 	k.footfall.connect(effects.blade_contact)
 	battle.evacuation.connect(_escape)
 	effects.cue.connect(foley.at)
 	titles.boss = k
+	titles.plant = battle.plant
 	actor.position = Vector3(0,0,22)
 	actor.hide()
 	handling.reset(actor)
@@ -58,6 +68,8 @@ func create_field() -> Run:
 	world.add_child(hall)
 	hall.build(art)
 	battle = Field.new()
+	hall.add_child(machinery)
+	machinery.build(art,battle.plant,hall.floor_mat)
 	return battle
 
 func _intro(dt: float) -> void:
@@ -95,8 +107,21 @@ func _impact(p: Vector3, radius: float) -> void:
 	hall.strobe.light_energy = 5.
 	view.impact = maxf(view.impact,.24*(1.-smoothstep(3.,25.,actor.position.distance_to(p))))
 
+func _splash(at: Vector3) -> void:
+	effects._burst(at+Vector3.UP*.26,16,12.)
+	foley.at("scrap",at,-22.)
+
 func drive(dt: float, throttle: float, turn: float, brake: bool) -> void:
 	super.drive(dt,throttle,turn,brake)
+	var plant := battle.plant
+	plant.set_phase(battle.boss.stage)
+	plant.advance(dt,actor,Input.is_physical_key_pressed(KEY_E),speed)
+	if plant.molten:
+		var before := battle.hp
+		battle.damage(42,actor.position)
+		if before>battle.hp:
+			handling.shock(.62)
+			effects._burst(actor.position+Vector3.UP*.42,16,9.)
 	battle.boss.noise = absf(throttle)>.1 or (brake and absf(speed)>3.)
 
 func _physics_process(dt: float) -> void:
@@ -119,7 +144,11 @@ func _physics_process(dt: float) -> void:
 	if paused: return
 	effects.tick(dt,actor,0.)
 	hall.strobe.light_energy = move_toward(hall.strobe.light_energy,0.,dt*16.)
-	var darkness := 1. if k.stage==3 else (.66 if k.stage==4 else .18)
+	var plant := battle.plant
+	if k.stage==3 and not plant.night: sound.cue("cutoff",-7.,"SFX")
+	plant.set_phase(k.stage)
+	machinery.animate(plant)
+	var darkness := (.27 if plant.restored() else 1.) if k.stage==3 else (.66 if k.stage==4 else .18)
 	hall.lighting(env,sun,move_toward(hall.night,darkness,dt*1.52),k.rig)
 	titles.canvas.queue_redraw()
 
@@ -178,6 +207,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if code>=KEY_F1 and code<=KEY_F4 and mode==Mode.FIGHT and finale<0.:
 			if intro>=0.: _release()
 			battle.boss.drill(code-KEY_F1+1,actor.position)
+			battle.plant.set_phase(battle.boss.stage,true)
+			if code==KEY_F3: sound.cue("cutoff",-7.,"SFX")
 			battle.hp = battle.max_hp
 			return
 	if intro<0. and finale<0.: super._unhandled_input(event)

@@ -4,6 +4,8 @@ const Kuzma = preload("res://director/kuzma.gd")
 const NAMES := ["I   /   ВОСЕМЬ ШАГОВ","II   /   ВЕРХНИЙ ПУТЬ","III   /   НОЧНАЯ ОХОТА","IV   /   СРЫВ ТОРМОЗОВ"]
 var canvas := Control.new()
 var boss: Kuzma
+const Plant = preload("res://director/foundry.gd")
+var plant: Plant
 var intro := 0.
 var escaped := false
 
@@ -64,6 +66,7 @@ func _paint() -> void:
 		return
 	if not is_instance_valid(boss): return
 	_lock(g,size,fit)
+	_factory(g,size,fit)
 	canvas.draw_set_transform(Vector2(size.x*.5,size.y-19.*fit),0.,Vector2.ONE*fit)
 	g.polygon([-301,-88,301,-88,273,0,-273,0],g.INK)
 	var accent := g.RED if boss.winding_up else g.CYAN
@@ -87,3 +90,45 @@ func _paint() -> void:
 		canvas.draw_set_transform(Vector2(size.x*.5,99.*fit),0.,Vector2.ONE*fit)
 		g.polygon([-138,-10,138,-10,125,24,-125,24],g.INK)
 		g.text(-118,13,"МОТОР  /  СЛЫШНО" if boss.noise else "НАКАТ  /  ТИХО",16,g.RED if boss.noise else g.CYAN,236,g.CENTER,g.heavy)
+
+func _factory(g: Ink, size: Vector2, fit: float) -> void:
+	if not plant: return
+	var caption := ""
+	var accent := g.CYAN
+	var i := plant.line
+	if plant.molten:
+		caption = "РАСПЛАВ    /    СРОЧНО ПОКИНЬТЕ ВАННУ"
+		accent = g.RED
+	elif i>=0:
+		if plant.halted[i]>0.:
+			caption = "ЛЕНТА ОСТАНОВЛЕНА    /    %.1f с"%plant.halted[i]
+		else:
+			var side := "СПРАВА" if Plant.SIGNS[i]>0. else "СЛЕВА"
+			var cam := canvas.get_viewport().get_camera_3d()
+			if cam:
+				var flow: Vector3 = cam.global_basis.inverse()*Vector3.RIGHT*Plant.SIGNS[i]
+				side = ("СПРАВА" if flow.x>0. else "СЛЕВА") if absf(flow.x)>absf(flow.z) else ("ВПЕРЕДИ" if flow.z<0. else "СЗАДИ")
+			var warning := "РАЗГОН" if plant.surge[i]>0. else "ЛЕНТА"
+			caption = "%s   /   РАСПЛАВ %s   /   F  СТОП"%[warning,side]
+			accent = g.RED if plant.surge[i]>0. else g.GOLD
+	elif plant.night and not plant.restored():
+		if plant.range_m<Plant.RADIUS:
+			if not plant.still: caption = "ЭЛЕКТРОЩИТ    /    ОСТАНОВИТЕСЬ"
+			elif plant.working: caption = "РЕМОНТ   /   УДЕРЖИВАЙТЕ E   /   %.1f с"%(Plant.REPAIR-plant.power)
+			else: caption = "УДЕРЖИВАЙТЕ E   /   РЕМОНТ СВЕТА   /   %d%%"%int(plant.power*10.)
+		else:
+			caption = "НЕТ СВЕТА   /   ЩИТ 0%d   /   %d м   /   %d%%"%[plant.nearest+1,ceili(plant.range_m),int(plant.power*10.)]
+			var cam := canvas.get_viewport().get_camera_3d()
+			if cam:
+				var rel := cam.to_local(Plant.PADS[plant.nearest])
+				canvas.draw_set_transform(Vector2(size.x*.5-221.*fit,size.y-144.*fit),atan2(rel.z,rel.x),Vector2.ONE*fit)
+				g.polygon([14,0,-10,-10,-5,0,-10,10],g.CYAN,3)
+	elif plant.salvage_note>0.:
+		caption = "ДЕТАЛЬ ПОДОБРАНА   /   РЕМОНТ БЫСТРЕЕ НА 2 с"
+	if caption=="": return
+	canvas.draw_set_transform(Vector2(size.x*.5,size.y-144.*fit),0.,Vector2.ONE*fit)
+	g.polygon([-197,-19,197,-19,185,18,-185,18],g.INK,2,accent)
+	g.text(-177,4,caption,16,accent,354,g.CENTER,g.heavy)
+	if plant.night and not plant.restored() and not plant.molten and i<0:
+		g.box(-175,10,350,4,g.STEEL)
+		g.box(-175,10,350*plant.power/Plant.REPAIR,4,g.CYAN)

@@ -1,6 +1,7 @@
 extends "res://run.gd"
 const Kuzma = preload("res://director/kuzma.gd")
 var boss := Kuzma.new()
+var plant := preload("res://director/foundry.gd").new()
 var completed := false
 signal evacuation(rig: Kuzma.Rig)
 
@@ -26,3 +27,16 @@ func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 		completed = true
 		evacuation.emit(boss.rig)
 	super.strike(bot,origin,hit)
+
+func use_ability(id: int, origin: Vector3) -> bool:
+	if not super.use_ability(id,origin): return false
+	if id==1: plant.stop_near(origin)
+	return true
+
+func tick(delta: float, player: Node3D) -> void:
+	# The guns predict the car's ground speed. Do not feed belt velocity back
+	# into the tyre model on the following tick.
+	var car := player as CharacterBody3D
+	car.velocity += plant.carried
+	super.tick(delta,car)
+	car.velocity -= plant.carried

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded;
+#include "res://assets/shaders/foundry.gdshaderinc"
 uniform float night = 0.;
 uniform vec3 spider;
 uniform vec4 prints[8];
@@ -38,5 +39,7 @@ void fragment(){
 		base *= 1.-.89*contact;
 		base += vec3(.23,.66,.92)*contact*tip.w;
 	}
-	ALBEDO = base;
+	float dark = smoothstep(.71,1.,night);
+	base *= 1.-.917*dark;
+	ALBEDO = plant_floor(p,base,scratch,dark);
 }

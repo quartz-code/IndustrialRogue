@@ -12,6 +12,8 @@ var floor_mat := ShaderMaterial.new()
 var panels: Array[MeshInstance3D] = []
 var prints := PackedVector4Array()
 var night := 0.
+var beacons: MeshInstance3D
+var signs: Array[Label3D] = []
 var strobe := OmniLight3D.new()
 
 func build(art: Art) -> void:
@@ -45,6 +47,7 @@ func build(art: Art) -> void:
 				steel.plate(Vector3(s*x,Rig.DECK+.38,side*27),Vector3(1.,.79,54),STEEL)
 				steel.plate(Vector3(s*x,Rig.DECK+.47,side*27),Vector3(1.57,.14,54),INK)
 		var number := art.sign3(self,Vector3(0,14.4,54.*side),"Ц Е Х    /    1 3",WHITE,.082)
+		signs.append(number)
 		if side>0: number.rotation.y = PI
 		steel.plate(Vector3(38.8*side,8,0),Vector3(6.,.81,111.),TRUSS)
 		for j in 3: steel.plate(Vector3(35.9*side,8.7+j*.51,0),Vector3(.12,.12,111),STEEL)
@@ -82,7 +85,7 @@ func build(art: Art) -> void:
 	var frame := Rig.part(self,steel.bake(),"Factory")
 	frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	panels.append(Rig.part(self,bright.bake(),"Skylights"))
-	Rig.part(self,red.bake(),"Beacons").material_override = Bot._glow(EXIT)
+	beacons = Rig.part(self,red.bake(),"Beacons")
 	add_child(strobe)
 	strobe.light_color = Color("ff3455")
 	strobe.omni_range = 19.
@@ -100,14 +103,18 @@ func lighting(env: Environment, sun: DirectionalLight3D, value: float, rig: Rig)
 	night = value
 	rig.steel.set_shader_parameter("night",night)
 	floor_mat.set_shader_parameter("night",night)
-	sun.light_energy = lerpf(1.25,.49,night)
+	var outage := smoothstep(.7,1.,night)
+	sun.light_energy = lerpf(1.25,.49,night)*(1.-.989*outage)
 	sun.light_color = Color("e1f4ff").lerp(Color("8badff"),night)
 	env.ambient_light_color = Color("bfdcff").lerp(Color("7ba8e9"),night)
-	env.ambient_light_energy = lerpf(.88,.39,night)
+	env.ambient_light_energy = lerpf(.88,.39,night)*(1.-.975*outage)
 	env.fog_enabled = true
-	env.fog_light_color = Color("577d98").lerp(Color("0a1634"),night)
+	env.fog_light_color = Color("577d98").lerp(Color("02050b"),night)
+	beacons.material_override = Bot._glow(Color("310616") if outage>.5 else EXIT)
+	for signboard in signs:
+		signboard.modulate = WHITE.lerp(Color("030711"),outage)
 	env.fog_density = .0046
 	for i in panels.size():
 		var lamp := panels[i]
 		var dark := night>(i%9+.5)/9.
-		lamp.material_override = Bot._glow(Color("142340") if dark else WHITE)
+		lamp.material_override = Bot._glow(Color("030611") if dark else WHITE)
