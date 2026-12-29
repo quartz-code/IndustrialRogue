@@ -33,6 +33,7 @@ func _guard(at: Vector3, level_rank: int, kind: Rules.Kind, copy := false) -> Gu
 	add_child(bot)
 	bot.deploy(art, level_rank, 1)
 	if bot is Regent:
+		bot.modules.hit.connect(module_hit.emit)
 		bot.special.harm.connect(damage)
 		bot.special.impact.connect(special_impact.emit)
 	bot.position = at
@@ -56,7 +57,10 @@ func supplies(_has_plan: bool, _outings: int) -> void:
 
 func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 	if bot.hp <= 0 or not bots.has(bot): return
-	if bot is Regent and amount>0: amount = bot.deflect(origin,amount)
+	if bot is Regent and amount>0:
+		var to_hull := bot.deflect(origin,amount)
+		if bot.modules.damage(origin,amount): to_hull = mini(to_hull,maxi(1,roundi(amount*.45)))
+		amount = to_hull
 	if bot == director:
 		if director.hit_relay(origin): relay_strikes += 1
 		elif director.modules.damage(origin,amount):

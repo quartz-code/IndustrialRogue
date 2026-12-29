@@ -2,6 +2,8 @@ extends "res://director/yard_thistle.gd"
 ## Twin converging shots followed by a plough charge. Only the proving
 ## ground instantiates this boss. Shared steering handles cover and contact.
 const Rig = preload("res://models/regent.gd")
+const Modules = preload("res://director/modules.gd")
+var modules := Modules.new()
 const Special = preload("res://director/regent_special.gd")
 var special := Special.new()
 const RANGE := 38.
@@ -9,9 +11,7 @@ const HALF_WIDTH := 1.48
 const SHAPES := [
 	AABB(Vector3(-2.2,0,-3.58),Vector3(4.4,2.24,8.09)),
 	AABB(Vector3(-1.36,2.24,-1.58),Vector3(2.72,1.8,2.3)),
-	AABB(Vector3(-.96,4.04,-.94),Vector3(1.92,1.47,1.06)),
-	AABB(Vector3(-2.03,2.24,.72),Vector3(.98,1.06,2.52)),
-	AABB(Vector3(1.05,2.24,.72),Vector3(.98,1.06,2.52))]
+	AABB(Vector3(-.96,4.04,-.94),Vector3(1.92,1.47,1.06))]
 var rig := Rig.new()
 var sights: Array[MeshInstance3D] = []
 var plough_next := false
@@ -43,8 +43,14 @@ func deploy(art: Art, level: int, players: int) -> void:
 	add_child(special)
 	special.build(art)
 	special.mount(rig)
+	for i in 2:
+		var gun := rig.guns[i] as MeshInstance3D
+		modules.add("ОРУДИЕ  /  "+("Л" if i==0 else "П"),gun,gun.get_aabb(),40)
+	for i in 2:
+		modules.add("БРОНЯ  /  "+("Л" if i==0 else "П"),special.plates[i],Special.PLATE,32)
+	modules.broken.connect(_lost_part)
 	for part: MeshInstance3D in rig.find_children("*","MeshInstance3D",true,false):
-		if not rig.cores.has(part): plating.append(part)
+		if part==rig.mask or part.name=="Carrier": plating.append(part)
 	for i in 2:
 		var lane := art.box(self,Vector3.ZERO,Vector3.ONE,Color.WHITE)
 		lane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -66,7 +72,27 @@ func intersection(a: Vector3, b: Vector3) -> Vector3:
 		var point: Variant = shape.intersects_segment(start,end)
 		if point!=null and start.distance_squared_to(point)<start.distance_squared_to(closest):
 			closest = point
-	return closest if closest==Vector3.INF else to_global(closest)
+	for engine in special.exposed:
+		if not engine.visible: continue
+		var p: Variant = Special.CORE.intersects_segment(engine.to_local(a),engine.to_local(b))
+		if p==null: continue
+		var local := to_local(engine.to_global(p))
+		if start.distance_squared_to(local)<start.distance_squared_to(closest): closest = local
+	return modules.intersection(a,b,closest if closest==Vector3.INF else to_global(closest))
+
+func _lost_part(index: int) -> void:
+	if index>=2:
+		special.breach(index-2)
+		return
+	lanes[index].hide()
+	sights[index].hide()
+	special.beams[2*index].hide()
+	special.beams[2*index+1].hide()
+	cannon.damage = (9+2*rank)*modules.gun_count()
+	if modules.gun_count()==0 and shooting:
+		if phase==Phase.WINDUP or (phase==Phase.STRIKE and special.move!=Special.Move.FORT):
+			recover()
+
 
 func contact_radius(origin: Vector3) -> float:
 	var axis := basis.z.dot((origin-position).normalized())
@@ -77,6 +103,7 @@ func enraged() -> bool:
 
 func advance(dt: float, target: Vector3, velocity: Vector3, pressure: float,
 		car: Node3D = null, bodies: Array = []) -> bool:
+	modules.tick(dt)
 	var contact := super.advance(dt,target,velocity,pressure,car,bodies)
 	special.step(dt,self,rig,target,phase==Phase.WINDUP,phase==Phase.STRIKE,remaining,tuning())
 	return contact
@@ -91,12 +118,15 @@ func recover() -> void:
 func deflect(point: Vector3, amount: int) -> int:
 	# Bypass the deployed plates from the flank or by hitting the exposed crown.
 	var local := to_local(point)
-	if special.shield>.75 and local.z>2.8 and local.y<=3.15:
+	if special.open_core(point): return roundi(amount*1.65)
+	var panel := 1 if local.x>0. else 0
+	if special.shield>.75 and special.intact[panel] and local.z>2.8 and local.y<=3.15:
 		return maxi(1,roundi(amount*.35))
 	return amount
 
 func drill(index: int) -> String:
 	if index>=DRILLS.size(): return "Регент  /  Выбор приёма F1–F4"
+	if modules.gun_count()==0 and index in [0,3]: return "Орудия уничтожены  /  Доступны F2 и F3"
 	requested = index
 	return "Следующий приём  /  "+DRILLS[index]
 
@@ -108,6 +138,10 @@ func _choose_attack(distance: float) -> void:
 	ram.speed = 31. if enraged() else 25.
 	ram.range = ram.speed
 	shooting = (not plough_next and (distance>8. or special.runs>0)) or distance>ram.range
+	if modules.gun_count()==0:
+		shooting = false
+		ram.range = 29.
+		if requested in [0,3]: requested = -1
 	if requested>=0:
 		special.move = MODES[requested]
 		shooting = special.move in [Special.Move.CORRIDOR,Special.Move.FORT]
@@ -145,6 +179,7 @@ func _update_lanes() -> void:
 	if not shooting or special.move!=Special.Move.BASIC: return
 	rig.focus(aim_range)
 	for i in 2:
+		if not rig.guns[i].visible: continue
 		var start := rig.muzzle(i)
 		start.y = 0.
 		var dir := rig.line(i)
@@ -167,6 +202,7 @@ func _update_lanes() -> void:
 func _salvo(offset: Vector3) -> bool:
 	if special.move!=Special.Move.BASIC or not Ground.clear_path(position,position+offset): return false
 	for i in 2:
+		if not rig.guns[i].visible: continue
 		var muzzle := rig.muzzle(i)
 		var rel := basis.inverse()*offset-muzzle
 		rel.y = 0.
@@ -194,9 +230,11 @@ func _animate(dt: float, _distance_to_car: float) -> void:
 		warning.scale = Vector3(2.8,1.,1.4)
 		warning.material_override = _glow(ALERT)
 	var basic := special.move==Special.Move.BASIC
-	for guide in sights: guide.visible = basic and shooting and armed
-	for lane in lanes:
-		lane.visible = basic and shooting and (armed or firing)
+	for i in 2:
+		var enabled := basic and shooting and rig.guns[i].visible
+		sights[i].visible = enabled and armed
+		var lane := lanes[i]
+		lane.visible = enabled and (armed or firing)
 		if not lane.visible: continue
 		lane.scale.x = .18*recoil+.03 if firing else HALF_WIDTH*2.
 		lane.scale.y = lane.scale.x if firing else .045
@@ -215,6 +253,7 @@ func hint() -> String:
 	if phase==Phase.RECOVER and not shooting and not special.hazards.is_empty():
 		return "Заграждение  /  Объезжайте отметки"
 	if phase==Phase.WINDUP:
-		return ("Перекрёстный залп" if shooting else "Таран отвалом")+"   /   %.1f с"%remaining
+		var salvo := "Перекрёстный залп" if modules.gun_count()==2 else "Одиночный залп"
+		return (salvo if shooting else "Таран отвалом")+"   /   %.1f с"%remaining
 	if phase==Phase.RECOVER: return "Перезарядка   /   Цельтесь выше отвала"
 	return "Уходите с линии огня" if shooting else "Уклоняйтесь от тарана"

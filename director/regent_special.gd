@@ -20,6 +20,10 @@ var shots := 0
 var runs := 0
 var shield := 0.
 var plates: Array[Node3D] = []
+var exposed: Array[Node3D] = []
+const PLATE := AABB(Vector3(-1.28,-1.26,-.23),Vector3(2.56,2.52,.68))
+const CORE := AABB(Vector3(-.57,-.61,-.12),Vector3(1.14,1.22,.29))
+var intact: Array[bool] = [true,true]
 var beams: Array[MeshInstance3D] = []
 var markers: Array[MeshInstance3D] = []
 var shells: Array[MeshInstance3D] = []
@@ -43,7 +47,13 @@ func mount(rig: Rig) -> void:
 	for i in 2:
 		var plate := art.group(rig)
 		plates.append(plate)
-		plate.hide()
+		var engine := art.group(rig,Vector3(1.47 if i else -1.47,1.29,4.55))
+		exposed.append(engine)
+		engine.hide()
+		art.box(engine,Vector3.ZERO,Vector3(1.17,1.24,.19),Art.INK)
+		for j in 5:
+			var vent := art.box(engine,Vector3(0,(j-2)*.218,.125),Vector3(.91,.102,.105),Art.RED)
+			vent.material_override = Bot._glow(HOT if j==2 else FIRE)
 		art.box(plate,Vector3.ZERO,Vector3(2.56,2.52,.46),Art.INK)
 		art.box(plate,Vector3(0,0,.24),Vector3(2.31,2.16,.2),Color("88341c"))
 		for j in 3:
@@ -60,6 +70,27 @@ func mount(rig: Rig) -> void:
 		var mark := disc(Vector3.ZERO,SHELL_RADIUS,false)
 		mark.hide()
 		markers.append(mark)
+
+	_plates(0.)
+
+func _plates(extension: float) -> void:
+	shield = extension
+	for i in 2:
+		var plate := plates[i]
+		var side := 1. if i else -1.
+		plate.visible = intact[i]
+		plate.position = Vector3(side*lerpf(1.47,1.29,shield),lerpf(1.29,1.86,shield),4.61+.28*shield)
+		plate.rotation.y = -side*.18*(1.-shield)
+		plate.scale = Vector3(lerpf(.53,1.,shield),lerpf(.56,1.,shield),1.)
+
+func breach(i: int) -> void:
+	intact[i] = false
+	exposed[i].show()
+
+func open_core(point: Vector3) -> bool:
+	for i in 2:
+		if not intact[i] and CORE.grow(.004).has_point(exposed[i].to_local(point)): return true
+	return false
 
 func plan(shooting: bool) -> void:
 	if shooting:
@@ -83,12 +114,15 @@ func lock(body: Node3D, shooting: bool, distance: float) -> void:
 
 func reset_attack() -> void:
 	for part in beams+markers+shells: part.hide()
-	for plate in plates: plate.hide()
-	shield = 0.
+	_plates(0.)
 	move = Move.BASIC
 
 func _corridor(body: Node3D, rig: Rig, driver: Vector3, progress: float, firing: bool) -> void:
 	for i in 2:
+		if not rig.guns[i].visible:
+			beams[i*2].hide()
+			beams[i*2+1].hide()
+			continue
 		var side := signf(rig.pivot(i).x)
 		var closing := smoothstep(0.,1.,progress)
 		var start_angle := clampf(atan2(8.,aim_range),.27,.68)
@@ -106,17 +140,14 @@ func _corridor(body: Node3D, rig: Rig, driver: Vector3, progress: float, firing:
 			harm.emit(23,tip)
 
 func _barrage(body: Node3D, rig: Rig, driver: Vector3, progress: float, firing: bool, load_up: float) -> void:
-	shield = smoothstep(0.,.42,load_up)*(1.-smoothstep(.88,1.,progress))
+	_plates(smoothstep(0.,.42,load_up)*(1.-smoothstep(.88,1.,progress)))
 	for i in 2:
-		var plate := plates[i]
-		var side := 1. if i else -1.
-		plate.visible = shield>.01
-		plate.position = Vector3(side*lerpf(2.3,1.31,shield),1.86,3.98)
-		plate.rotation.y = side*(1.-shield)*PI*.5
-		plate.scale.y = maxf(.01,shield)
 		rig.guns[i].rotation = Vector3(.69*shield,0,0)
 	for i in 3:
 		if not markers[i].visible: continue
+		if not rig.guns[i%2].visible and not shells[i].visible:
+			markers[i].hide()
+			continue
 		charge(markers[i],load_up*.58+progress*.42)
 		var t := clampf((progress-.12*i)/.63,0.,1.)
 		if not firing or t<=0.: continue

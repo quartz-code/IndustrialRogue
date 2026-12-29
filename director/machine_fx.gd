@@ -186,6 +186,7 @@ func regent(dt: float, guard: Regent) -> void:
 	if attacking and not _regent_attack:
 		if guard.shooting:
 			for i in 2:
+				if not guard.rig.guns[i].visible: continue
 				var tip := guard.to_global(guard.rig.muzzle(i))
 				_burst(tip,8,7.)
 				_add(Kind.CLOUD,tip,guard.basis.z*2.,Vector3.ONE*1.35,HOT,.15)
