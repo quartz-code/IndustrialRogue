@@ -15,6 +15,9 @@ var finale := -1.
 var wreck: Rig
 var origin := Vector3.ZERO
 var body_start := 0.
+var exit_axis := Vector3.ZERO
+var winch := Vector3.ZERO
+var pod_scale := Vector3.ONE
 var ended := false
 var pod: Node3D
 var wire: MeshInstance3D
@@ -160,15 +163,46 @@ func _escape(machine: Rig) -> void:
 	pod = wreck.pod
 	pod.reparent(world)
 	origin = pod.position
+	pod_scale = pod.basis.get_scale()
+	# Lift through the central opening between the two rails and roof trusses.
+	winch = Vector3(clampf(origin.x,-5.,5.),25.,roundf(origin.z/12.)*12.)
 	body_start = wreck.position.y
 	wire = art.box(world,Vector3.ZERO,Vector3.ONE,Rig.METAL)
 	hud.hide()
 	titles.hide()
 	actor.hide()
 	shot.make_current()
-	shot.position = origin+wreck.bridge.basis*Vector3(5,1.4,14)
-	shot.look_at(origin)
+	exit_axis = _clear_view()
+	_frame_rescue(0.)
 	sound.cue("evac",-10.,"SFX")
+
+# After a ram the pod may face straight into a kiln. Choose the closest
+# unobstructed angle once, so the camera never jumps during the pullback.
+func _clear_view() -> Vector3:
+	var best := Vector3.ZERO
+	var cost := INF
+	var start := Vector3(origin.x,0.,origin.z)
+	for i in 16:
+		var turn := wrapf((i+.5)*TAU/16.,-PI,PI)
+		var axis := Vector3.BACK.rotated(Vector3.UP,wreck.heading+turn)
+		var eye := start+axis*27.
+		var score_for_angle := absf(turn)
+		score_for_angle += maxf(0.,absf(eye.x)-21.)+maxf(0.,absf(eye.z)-49.)
+		for pad: Vector3 in battle.plant.PADS:
+			var near := Geometry3D.get_closest_point_to_segment(pad,start,eye)
+			score_for_angle += maxf(0.,4.-near.distance_to(pad))
+		if score_for_angle<cost:
+			cost = score_for_angle
+			best = axis
+	return best
+
+func _frame_rescue(drop: float) -> void:
+	var pull := smoothstep(0.,2.1,finale)
+	var centre := origin.lerp(pod.position,.65)
+	shot.position = centre+exit_axis*lerpf(14.,27.,pull)
+	shot.position.y = minf(origin.y+1.4+pull*2.,Rig.DECK-4.)
+	shot.fov = lerpf(52.,63.,pull)
+	shot.look_at(origin.lerp(wreck.position.lerp(pod.position,.57),drop))
 
 func _finale(dt: float) -> void:
 	var t := finale
@@ -176,8 +210,12 @@ func _finale(dt: float) -> void:
 	effects.tick(dt,actor,0.)
 	hall.strobe.light_energy = move_toward(hall.strobe.light_energy,0.,dt*10.)
 	var rise := smoothstep(.2,2.21,finale)
-	pod.position = origin.lerp(Vector3(origin.x,22.,origin.z),rise)
-	Rig.segment(wire,pod.position,Vector3(origin.x,25.,origin.z))
+	var swing := smoothstep(.15,1.43,finale)
+	pod.position = origin.lerp(winch,swing)
+	pod.position.y = lerpf(origin.y,Rig.DECK,rise)
+	var yaw := lerp_angle(wreck.heading,atan2(exit_axis.x,exit_axis.z),swing)
+	pod.basis = Basis(Vector3.UP,yaw).scaled_local(pod_scale)
+	Rig.segment(wire,pod.position,winch)
 	wire.scale.x = .085
 	wire.scale.y = .085
 	var drop := smoothstep(.21,1.2,finale)
@@ -190,8 +228,7 @@ func _finale(dt: float) -> void:
 		titles.escaped = true
 		titles.show()
 		titles.canvas.queue_redraw()
-	shot.position = origin+wreck.bridge.basis*Vector3(5,1.4,14).lerp(Vector3(12.,2.,27.),smoothstep(0.,2.1,finale))
-	shot.look_at(origin.lerp(wreck.position+Vector3.UP*5.,drop))
+	_frame_rescue(drop)
 	if finale>=3.: finish(true)
 
 func _unhandled_input(event: InputEvent) -> void:
