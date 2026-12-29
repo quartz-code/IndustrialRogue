@@ -18,7 +18,16 @@ flowchart TD
   History -->|вызов без награды| Regent
   Field --> Boss["director/burmalda.gd · атаки и попадания"]
   History -->|переходы| Boss
-  Guns["arsenal.gd · выстрел игрока"] -->|корпус или реле| Field
+  Guns["arsenal.gd · выстрел игрока"] -->|точка попадания| Field
+  Boss --> Parts["director/modules.gd · крепления и прочность"]
+  Regent --> Parts
+  Parts -->|повреждение| Field
+  Field -->|остаток прочности| HUD["ui/director_title.gd · индикатор модуля"]
+  Parts -->|отрыв| Effects
+  Effects --> Debris["director/debris.gd · полёт и отскок"]
+  Arena --> Audio["director/foley.gd · позиционные эффекты SFX"]
+  Effects --> Audio
+  Field -->|звуки приёмов| Audio
   Field -->|попадания по реле| History
   Boss -->|запрос видимости| Cover["models/director_yard.gd · укрытия"]
   Guard --> Cover
