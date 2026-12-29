@@ -68,6 +68,7 @@ func regent() -> void:
 	frames(30)
 	check(f.introduced and lab.fall==null and not f.precision and lab.intro>=0.,"automatic handoff")
 	check(lab.actor.visible and f.seconds==clock and f.hp==f.max_hp,"no danger during film")
+	check(lab.exhaust.debris.pieces.is_empty(),"no wreckage after handoff")
 
 func pilot() -> void:
 	var f := lab.battle
@@ -108,6 +109,33 @@ func pilot() -> void:
 	check(lab.ended and f.completed and f.kills==2 and not lab.score.active,"exactly two kills")
 	check(not FileAccess.file_exists(lab.profile.path),"no profile settlement")
 
+func airborne_defeat() -> void:
+	var game := Lab.new()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await physics_frame
+	var f := game.battle
+	f.strike(f.opponent,Vector3.ZERO,9999)
+	game._physics_process(DT)
+	key(game,KEY_SPACE)
+	var boss := f.director
+	boss.hp = 700
+	for i in 200:
+		game._physics_process(DT)
+		if boss.airborne and boss.position.y>5.: break
+	check(boss.airborne and boss.position.y>5.,"airborne defeat setup")
+	var gun := boss.modules.parts[0]
+	f.strike(boss,gun.mount.to_global(gun.bounds.get_center()),72)
+	check(not gun.active(),"first launcher lost before defeat")
+	f.strike(boss,boss.position,9999)
+	check(game.escape and not f.precision and game.escape.altitude>5.,"regular defeat in flight")
+	for i in 151: game._physics_process(DT)
+	check(is_zero_approx(game.escape.rig.global_position.y),"wreck returns to ground")
+	check(not gun.mount.visible and game.escape.pod.global_position.y>20.,"detached gun stays off, pilot clears chassis")
+	key(game,KEY_ESCAPE)
+	check(game.ended and f.completed,"skip escape after the blast")
+	game.queue_free()
+
 func exercise() -> void:
 	seed(812)
 	lab = Lab.new()
@@ -126,6 +154,7 @@ func exercise() -> void:
 	lab.score.stop()
 	lab.foley.stop()
 	lab.queue_free()
+	await airborne_defeat()
 	var until := Time.get_ticks_msec()+380
 	while Time.get_ticks_msec()<until: await process_frame
 	print("FINISHERS checks=",checks," failed=",failures)

@@ -176,6 +176,7 @@ func _after_fall() -> void:
 	fall.hide()
 	fall.queue_free()
 	fall = null
+	exhaust.clear_wreck()
 	actor.show()
 	battle._arrive()
 

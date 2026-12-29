@@ -340,3 +340,14 @@ func scorch(machine: Node3D) -> ShaderMaterial:
 			mesh.material_overlay = null
 			mesh.material_override = ash
 	return ash
+
+func clear_wreck() -> void:
+	# A skipped introduction must not replay impacts in the next fight.
+	for piece in debris.pieces:
+		piece.hide()
+		piece.queue_free()
+	debris.pieces.clear()
+	_store.append_array(_active)
+	_active.clear()
+	_remaining.assign(BUDGET)
+	for batch in _batches: batch.visible_instance_count = 0

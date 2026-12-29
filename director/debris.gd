@@ -64,7 +64,7 @@ func advance(dt: float) -> void:
 		var bottom := (piece.transform*piece.bounds).position.y
 		if bottom>=floor_y: continue
 		piece.position.y += floor_y-bottom
-		if piece.velocity.y < -3.:
+		if piece.velocity.y < -3. and piece.age<3.25:
 			bounce.emit(Vector3(piece.position.x,floor_y,piece.position.z),-piece.velocity.y)
 		piece.velocity *= Vector3(.81,-.32,.81)
 		piece.spin *= .68
