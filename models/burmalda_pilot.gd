@@ -2,8 +2,6 @@ extends Node3D
 ## Бурмалда в увеличивающем фонаре. Координаты пульта и головы заданы относительно корпуса.
 const Art = preload("res://art.gd")
 const Builder = preload("res://models/mesh_builder.gd")
-const SMOKE := Color("56535c")
-const ASH := Color("8e8482")
 const CHARCOAL := Color("322f39")
 const CREAM := Color("f3e9dc")
 const PINK := Color("ff277f")
@@ -104,6 +102,10 @@ class CoatSurface:
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		return result
 
+var _fur := Color("56535c")
+var _tip := Color("8e8482")
+var _muzzle := Color("a69c97")
+var _chin := Color("aca4a1")
 var _coat := ShaderMaterial.new()
 var _head: Node3D
 var _chest: MeshInstance3D
@@ -166,23 +168,12 @@ func _skull() -> ArrayMesh:
 			var bridge := exp(-x*x*18.-pow((p.y+.17)*3.75,2.))
 			var nose_pad := exp(-pow((x-.28)*2.73,2.)-pow((p.y+.47)*3.5,2.))
 			p.z += front*(socket*.121-.143*cheek-.19*bridge-.23*nose_pad)
-			var tone := SMOKE.lerp(ASH,.45*cheek+.19*y)
-			var bars := x+.17*sin(y*5.+x*.6)+.08*sin(y*9.)
-			var stripe := smoothstep(.2,.93,cos(bars*15.3))
-			tone = tone.lerp(CHARCOAL,stripe*smoothstep(.31,.77,y)*.97)
-			var mask := smoothstep(.03,.78,cos(16.*p.y+4.*x))*smoothstep(.98,1.51,x)
-			tone = tone.lerp(CHARCOAL,mask*cheek*.69)
-			tone = tone.lerp(Color("c2b7ae"),cheek*front*.68)
-			tone = tone.lerp(Color("9c918b"),bridge*.68)
-			var brow := exp(-pow((x-.65)*4.5,2.)-pow((p.y-.53-.09*x)*12.,2.))
-			tone = tone.lerp(ASH,brow*.93)
-			tone = tone.lerp(Color("39363d"),socket*.92)
-			tone = tone.lerp(ASH,exp(-x*x*44.)*front*.61)
+			var tone := _markings(p,n,cheek,socket,bridge)
 			b.put(p,n/Vector3(1.585,1.245,1.21),tone,true)
 	b.join(0,96)
-	b.oval(Vector3(0,-.73,-1.04),Vector3(.512,.275,.34),Color("aca4a1"),20,true)
+	b.oval(Vector3(0,-.73,-1.04),Vector3(.512,.275,.34),_chin,20,true)
 	for s: float in SIDES:
-		b.oval(Vector3(s*.303,-.49,-1.184),Vector3(.414,.278,.305),Color("a69c97"),24,true)
+		b.oval(Vector3(s*.303,-.49,-1.184),Vector3(.414,.278,.305),_muzzle,24,true)
 	# A short, rounded inverted triangle with a dusky top plane.
 	var first := b.start()
 	for j in 13:
@@ -197,6 +188,24 @@ func _skull() -> ArrayMesh:
 	for s: float in SIDES:
 		b.oval(Vector3(s*.116,-.334,-1.551),Vector3(.047,.027,.025),INK,10)
 	return b.mesh()
+
+func _markings(p: Vector3, n: Vector3, cheek: float, socket: float, bridge: float) -> Color:
+	var x := absf(p.x)
+	var y := n.y
+	var front := maxf(-n.z,0.)
+	var tone := _fur.lerp(_tip,.45*cheek+.19*y)
+	var bars := x+.17*sin(y*5.+x*.6)+.08*sin(y*9.)
+	var stripe := smoothstep(.2,.93,cos(bars*15.3))
+	tone = tone.lerp(CHARCOAL,stripe*smoothstep(.31,.77,y)*.97)
+	var mask := smoothstep(.03,.78,cos(16.*p.y+4.*x))*smoothstep(.98,1.51,x)
+	tone = tone.lerp(CHARCOAL,mask*cheek*.69)
+	tone = tone.lerp(Color("c2b7ae"),cheek*front*.68)
+	tone = tone.lerp(Color("9c918b"),bridge*.68)
+	var brow := exp(-pow((x-.65)*4.5,2.)-pow((p.y-.53-.09*x)*12.,2.))
+	tone = tone.lerp(_tip,brow*.93)
+	tone = tone.lerp(Color("39363d"),socket*.92)
+	tone = tone.lerp(_tip,exp(-x*x*44.)*front*.61)
+	return tone
 
 func _details() -> ArrayMesh:
 	var b := Builder.new()
@@ -224,16 +233,16 @@ func _details() -> ArrayMesh:
 			var a := -.57+j*.046
 			var p := Vector3(s*(1.49-.54*a*a),a,-.21)
 			var q := p+Vector3(s*(.145+.05*cos(7.5*j)),-.112-.064*sin(j*4.),-.038)
-			b.rod(p,q,.087,SMOKE.lerp(ASH,j*.015),5,.006)
+			b.rod(p,q,.087,_fur.lerp(_tip,j*.015),5,.006)
 		for j in 4:
 			var p := Vector3((.68+.089*j)*s,.44,-.99+.061*j)
 			var tip := p+Vector3(s*(.21+.05*j),.51-.052*j,.028)
-			b.rod(p,tip,.006,ASH,4,0.)
+			b.rod(p,tip,.006,_tip,4,0.)
 		for j in 26:
 			var x := j*.03
 			var p := Vector3(s*x,1.16-x*x*.28,-.126)
 			var q := p+Vector3(.093*s,.113+.045*sin(j*2.07+s),-.08)
-			b.rod(p,q,.058,SMOKE,5,.002)
+			b.rod(p,q,.058,_fur,5,.002)
 	return b.bake()
 
 func _ear(s: float) -> ArrayMesh:
@@ -250,7 +259,7 @@ func _ear(s: float) -> ArrayMesh:
 			var p := Vector3(s*(u*width+v*.445),1.828*v-.36-.12*u*(1.-v),
 				-.169+v*.34-.6*f*(1.-v)+.425*inner*(1.-v))
 			var n := Vector3(s*u*(1.-inner*1.3),.31,-f-.16)
-			var col := SMOKE.lerp(ASH,smoothstep(.27,.62,f)*.56)
+			var col := _fur.lerp(_tip,smoothstep(.27,.62,f)*.56)
 			col = col.lerp(Color("4c353e").lerp(Color("e5998c"),v),inner)
 			b.put(p,n,col,true)
 	b.join(0,32)
@@ -262,7 +271,7 @@ func _ear(s: float) -> ArrayMesh:
 		var apex := p+Vector3(-s*(.12+.064*cos(i*4.2)),.217+.031*sin(i*2.1),.095)
 		var first := b.start()
 		for j in 2:
-			b.put(p+Vector3(.023*s*j,.011*j,0),Vector3.FORWARD,SMOKE,true)
+			b.put(p+Vector3(.023*s*j,.011*j,0),Vector3.FORWARD,_fur,true)
 			b.put(apex+Vector3(0,.002*j,0),Vector3.FORWARD,Color("d5b6a8"),true)
 		b.join(first,1)
 	return b.mesh()
@@ -302,14 +311,14 @@ func _lid(sign_y: float) -> ArrayMesh:
 		for i in 33:
 			var t := PI*(i/32.-.5)
 			var n := Vector3(sin(t),cos(t)*sin(a)*sign_y,-cos(t)*cos(a))
-			var col := INK if j == 0 else SMOKE.lerp(ASH,.17*cos(t))
+			var col := INK if j == 0 else _fur.lerp(_tip,.17*cos(t))
 			b.put(n*(RADIUS+.011),n,col,true)
 	b.join(0,32)
 	return b.mesh()
 
 func _body() -> ArrayMesh:
 	var b := CoatSurface.new()
-	b.oval(Vector3.ZERO,Vector3(1.166,1.58,1.045),SMOKE,28,true)
+	b.oval(Vector3.ZERO,Vector3(1.166,1.58,1.045),_fur,28,true)
 	b.oval(Vector3(0,-.17,-.73),Vector3(.702,.86,.4),Color("a19897"),24,true)
 	for i in 36:
 		var a := TAU*i/36.
@@ -317,11 +326,11 @@ func _body() -> ArrayMesh:
 		var end := start+Vector3(.141*cos(a),-.07+.117*sin(a),.001)
 		var first := b.start()
 		for j in 2:
-			b.put(start+Vector3(.099*sin(a)*j,.165*cos(a)*j,0),Vector3.FORWARD,ASH,true)
+			b.put(start+Vector3(.099*sin(a)*j,.165*cos(a)*j,0),Vector3.FORWARD,_tip,true)
 			b.put(end+Vector3(.001*j,0,0),Vector3.FORWARD,Color("afa498"),true)
 		b.join(first,1)
 	for s: float in SIDES:
-		b.oval(Vector3(.903*s,-.13,-.415),Vector3(.52,.75,.788),SMOKE,18,true)
+		b.oval(Vector3(.903*s,-.13,-.415),Vector3(.52,.75,.788),_fur,18,true)
 	var first := b.start()
 	for j in 7:
 		var f := j/6.
@@ -351,7 +360,7 @@ func _medal() -> ArrayMesh:
 
 func _paw() -> ArrayMesh:
 	var b := CoatSurface.new()
-	b.oval(Vector3(0,.1,.32),Vector3(.423,.422,.65),SMOKE,20,true)
+	b.oval(Vector3(0,.1,.32),Vector3(.423,.422,.65),_fur,20,true)
 	b.oval(Vector3(0,0,-.103),Vector3(.446,.317,.422),Color("d7cfc6"),20,true)
 	for i in 4:
 		var x := i-1.5

@@ -11,6 +11,7 @@ var titles := Title.new()
 var score := preload("res://director/score.gd").new()
 var alarms := preload("res://director/alarms.gd").new()
 var shot_camera: Camera3D
+const KUZINA_INTRO := 5.2
 var intro := -1.
 var ended := false
 
@@ -37,9 +38,10 @@ func _ready() -> void:
 	view.center(run.guns)
 	run.guns.look.y = -.075 if view.outside else 0.
 	view.update(0.,actor,camera,run.guns)
-	if battle.opponent is Field.Regent:
+	if battle.opponent is Field.Regent or battle.opponent is Field.Kuzina:
 		score.duel()
-		titles.regent = true
+		titles.regent = battle.opponent is Field.Regent
+		titles.kuzina = battle.opponent is Field.Kuzina
 		_start_camera()
 		_frame_intro()
 	else:
@@ -92,7 +94,20 @@ func _start_camera() -> void:
 	handling.reset(actor)
 	speed = 0.
 
+func _intro_duration() -> float:
+	if titles.kuzina: return KUZINA_INTRO
+	return 3.8 if titles.regent else 11.
+
 func _frame_intro(dt := 0.) -> void:
+	if titles.kuzina:
+		var cat := battle.opponent as Field.Kuzina
+		var pull := smoothstep(.3,2.85,intro)
+		cat.rig.pose(dt,intro,1,false,0.)
+		shot_camera.global_position = cat.position+Vector3(1.3,5.6,6.45).lerp(Vector3(3.55,4.5,20.1),pull)
+		shot_camera.look_at(cat.position+Vector3(0,5.45,0).lerp(Vector3(-7.17,4.35,1.36),pull))
+		titles.visible = intro>=KUZINA_INTRO-3.
+		titles.display(intro-KUZINA_INTRO,1.,1,"")
+		return
 	if titles.regent:
 		var guard := battle.opponent as Field.Regent
 		var slide := smoothstep(0.,3.8,intro)
@@ -125,11 +140,12 @@ func _release() -> void:
 	hud.show()
 	titles.show()
 	battle.guns.taps = 0
-	var target: Node3D = battle.opponent if titles.regent else battle.director
+	var target: Node3D = battle.opponent if battle.opponent else battle.director
 	var delta_pos := actor.to_local(target.position)
 	battle.guns.look = Vector2(atan2(-delta_pos.x,-delta_pos.z),0.)
 	view.update(0.,actor,camera,battle.guns)
-	titles.display(battle.seconds,1.,1,"Перекрёстный залп и таран" if titles.regent else "БМ-09   /   Девять жизней")
+	var note := "Перекрёстный залп и таран" if titles.regent else "БМ-09   /   Девять жизней"
+	titles.display(battle.seconds,1.,1,battle.instruction() if titles.kuzina else note)
 
 func _evacuate_pilot() -> void:
 	var boss := battle.director
@@ -152,7 +168,7 @@ func _physics_process(dt: float) -> void:
 		intro += dt
 		score.advance(dt,1,false)
 		alarms.advance(dt,false,sun)
-		if intro>=(3.8 if titles.regent else 11.): _release()
+		if intro>=_intro_duration(): _release()
 		else: _frame_intro(dt)
 		return
 	super._physics_process(dt)
@@ -162,6 +178,16 @@ func _physics_process(dt: float) -> void:
 		return
 	if intro>=0.:
 		hud.hide()
+		return
+	if titles.kuzina:
+		var cat := battle.opponent as Field.Kuzina
+		titles.visible = mode==Mode.FIGHT
+		score.advance(dt,3 if cat.stage==2 else 2,not titles.visible)
+		if titles.visible:
+			alarms.advance(dt,cat.stage==2 or cat.restart>0.,sun)
+			exhaust.kuzina(dt,cat)
+			titles.restarting = cat.restart>0.
+			titles.display(battle.seconds,cat.bar_ratio(),cat.stage,cat.hint())
 		return
 	if titles.regent:
 		var guard := battle.opponent as Field.Regent
@@ -191,7 +217,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if escape:
 				finish(true)
 				return
-			if not titles.regent:
+			if battle.director:
 				battle.director.position.z = -28.
 				score.current.seek(11.)
 			_release()
@@ -202,7 +228,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if code>=KEY_F1 and code<=KEY_F5:
 			if battle.introduced:
 				hud.note(battle.director.drill(code-KEY_F1))
-			elif battle.opponent is Field.Regent:
+			elif battle.opponent is Field.Regent or battle.opponent is Field.Kuzina:
 				hud.note(battle.opponent.drill(code-KEY_F1))
 			return
 	super._unhandled_input(event)
@@ -223,6 +249,7 @@ func finish(win: bool) -> void:
 	sound.garage()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var result := "Регент повержен" if trial==Field.Trial.DUEL else "Руководство эвакуировано"
+	if trial==Field.Trial.KUZINA: result = "Кузина ушла на перезарядку"
 	hud.menu(result if win and battle.completed else "Испытание завершено")
 	hud.button("Ещё раз",-204,-26,192,func(): get_tree().reload_current_scene())
 	hud.button("Главное меню",12,-26,192,_menu)

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Director=preload("res://director/burmalda.gd")
+const Kuzina=preload("res://director/kuzina.gd")
 const Thistle=preload("res://models/thistle.gd")
 const Parts=preload("res://parts.gd")
 const MUZZLE:=[.68,1.11,.474,.413]
@@ -67,7 +68,7 @@ static func wall(body:Node3D,a:Vector3,b:Vector3) -> Vector3:
 	return body.get_world_3d().direct_space_state.intersect_ray(q).get("position",b)
 
 static func center(bot) -> Vector3:
-	if bot is Director: return bot.aim_point()
+	if bot is Director or bot is Kuzina: return bot.aim_point()
 	return bot.position+Vector3.UP*.88
 
 static func contacts(bots:Array,a:Vector3,b:Vector3) -> Array:
@@ -124,7 +125,7 @@ func missiles(dt:float,r,body:Node3D) -> void:
 		explosion.emit(stop)
 		for bot in r.bots.duplicate():
 			var d:=center(bot).distance_to(stop)
-			if bot is Director and not hits.is_empty() and bot==hits[0][1]: d=0.
+			if (bot is Director or bot is Kuzina) and not hits.is_empty() and bot==hits[0][1]: d=0.
 			if d<m.radius and wall(body,stop-m.dir*.04,center(bot)).is_equal_approx(center(bot)):
 				hit(r,bot,maxi(1,roundi(m.power*(1.-d/m.radius))),stop)
 
@@ -228,7 +229,7 @@ func step(dt:float,r,body:Node3D) -> void:
 				var scale:=pow(.82,n)
 				if spec.pellets>1: scale*=1.-.75*sqrt(pair[0])/reach
 				endpoint=pair[2]
-				hit(r,pair[1],maxi(1,roundi(power*scale)),endpoint if pair[1] is Director else muzzle)
+				hit(r,pair[1],maxi(1,roundi(power*scale)),endpoint if pair[1] is Director or pair[1] is Kuzina else muzzle)
 				n+=1
 				if n>=spec.pierce: break
 			if n==0 and endpoint==muzzle: endpoint=end

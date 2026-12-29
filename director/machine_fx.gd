@@ -1,6 +1,7 @@
 extends "res://fx.gd"
 ## Dedicated instance of the game's bounded MultiMesh batches. All points stay
 ## in world space after emission, including when the BM-09 pivots mid-combo.
+const Kuzina = preload("res://director/kuzina.gd")
 const Regent = preload("res://director/regent.gd")
 const Machine = preload("res://director/burmalda.gd")
 const FUCHSIA := Color("ff276e")
@@ -208,3 +209,20 @@ func regent(dt: float, guard: Regent) -> void:
 			if attacking:
 				_burst(guard.to_global(Vector3(1.79*side,.19,4.25)),2,6.)
 	_regent_last = guard.position
+
+func kuzina(dt: float, cat: Kuzina) -> void:
+	if _stage!=cat.stage:
+		_stage = cat.stage
+		cue.emit("lift_up",cat.position,-6.)
+		quake.emit(cat.position,.17)
+	_emit_in -= dt
+	if _emit_in<=0. and cat.restart<=0.:
+		_emit_in = .095
+		for rotor in cat.rig.rotors:
+			var p := rotor.global_position
+			p.y = .14
+			var wind := Vector3.RIGHT.rotated(Vector3.UP,_rng.randf_range(0.,TAU))
+			_add(Kind.CLOUD,p+wind,wind*3.,Vector3(2.6,.64,2.6),DUST,.45)
+			if cat.stage==2:
+				_add(Kind.RING,p,Vector3.UP*2.,Vector3(1.63,.8,1.63),FUCHSIA,.48)
+	tick(dt,cat,0.)
