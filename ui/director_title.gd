@@ -112,11 +112,28 @@ func _phase_card(g: Ink) -> void:
 	var accent := (g.RUST if regent else [g.GOLD,PINK,g.RED][phase-1]) as Color
 	g.polygon([-26,-65,188,-65,169,-30,-26,-30],accent,3)
 	g.text(26,-40,"ФАЗА  "+["I","II","III"][phase-1],20,g.INK,130,g.LEFT,g.heavy)
-	g.stripes(184,-61,phase+2,24,accent)
+	_insignia(g,accent,age)
 	g.polygon([-26,-34,410,-34,383,21,-26,21],g.INK)
 	g.text(20,5,("ФОРСАЖ" if regent else HEADLINES[phase-1]),30,g.MILK,355,g.LEFT,g.slant)
 	g.polygon([-26,20,358,20,339,52,-26,52],accent,3)
 	g.text(20,43,("Берегитесь отвала" if regent else TACTICS[phase-1]),18,g.INK,310,g.LEFT,g.heavy)
+
+func _insignia(g: Ink, accent: Color, age: float) -> void:
+	var rise := smoothstep(.16,.42,age)
+	if regent:
+		g.polygon([186,-36,178,-36-37*rise,202,-52,218,-36-52*rise,234,-52,258,-36-37*rise,251,-36],g.GOLD,4)
+		g.polygon([213,-45,218,-57,223,-45,218,-40],g.INK)
+	elif phase==2:
+		for i in 3:
+			var x := 180.+i*22.
+			var tip := -38.-(33.+i*7.)*rise
+			g.polygon([x,-36,x+9,-55,x+31,tip,x+17,-36],accent,3)
+	elif phase==3:
+		for i in 3:
+			var x := 181.+i*(16.+9.*rise)
+			g.polygon([x,-70,x+17,-70,x+28,-53,x+12,-36,x-5,-36,x+11,-53],accent,3)
+	else:
+		g.stripes(184,-61,3,24,accent)
 
 func _intro(g: Ink) -> void:
 	var stripe := g.RUST if regent else PINK

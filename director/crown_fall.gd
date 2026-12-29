@@ -31,7 +31,7 @@ func begin(guard: Regent, effects: Effects, strength: float) -> void:
 	rig.reparent(self)
 	throne_start = rig.throne.transform
 	for core in rig.cores: core.hide()
-	var jewel := rig.throne.get_node("Diadem") as MeshInstance3D
+	var jewel := rig.diadem
 	add_child(crown)
 	origin = to_local(jewel.to_global(jewel.get_aabb().get_center()))
 	crown.position = origin

@@ -8,6 +8,8 @@ const DUST := Color("dfab71aa")
 const STEAM := Color("f5edcea5")
 var debris := preload("res://director/debris.gd").new()
 var _stage := 1
+var shift := 2.
+var coronation := -1.
 var _striking := false
 var _air := false
 var _beam := false
@@ -165,10 +167,11 @@ func arrive(dt: float, b: Machine, time: float) -> void:
 func update_machine(dt: float, b: Machine) -> void:
 	var striking := b.phase==Machine.Phase.STRIKE
 	if b.stage!=_stage:
+		shift = 0.
 		_vents(b,true)
-		_shockwave(Vector3(b.position.x,0,b.position.z),8.8,FUCHSIA if b.stage==3 else YELLOW)
 		cue.emit("mount",b.position,-5.)
 		quake.emit(b.position,.13)
+	if shift<1.12: _transform(dt,b)
 	if striking and not _striking:
 		_launch(b)
 		_previous = b.position
@@ -206,8 +209,10 @@ func regent(dt: float, guard: Regent) -> void:
 		_regent_id = guard.get_instance_id()
 		_regent_last = guard.position
 		_regent_attack = false
+		coronation = -1.
 		_tread_in = 0.
 		if guard.copy: cue.emit("throttle",guard.position,-6.)
+	if guard.enraged() and coronation<.93: _crown(dt,guard)
 	var attacking := guard.phase==guard.Phase.STRIKE
 	if attacking and not _regent_attack:
 		if guard.shooting:
@@ -278,3 +283,51 @@ func embers(p: Vector3, size: float) -> void:
 	_add(Kind.CLOUD,p,drift,Vector3.ONE*size*1.91,Color("3a303ccc"),1.05)
 	_add(Kind.CLOUD,p,drift*.7,Vector3.ONE*size,ORANGE,.33)
 	_burst(p,3,size*3.)
+
+# Stage changes play in world space alongside the normal attack telegraphs.
+func _transform(dt: float, b: Machine) -> void:
+	var before := shift
+	shift += dt
+	for i in 2:
+		if b.stage==2:
+			# Front then rear hydraulic locks. Only planted paws throw dust.
+			var plant := .607+i*.107
+			if before>=plant or shift<plant: continue
+			for j in 2:
+				var p := b.rig.paw(i*2+j)
+				if p.y>.4: continue
+				_shockwave(p,4.7,YELLOW)
+				_burst(p,9,10.)
+			cue.emit("land",b.position,-11.)
+			quake.emit(b.position,.18)
+		elif b.stage==3:
+			var start := .43+i*.135
+			if before>=start or shift<start or not b.rig.drive.online[i]: continue
+			var jet := b.rig.drive.jets[i]
+			if not jet.is_visible_in_tree(): continue
+			var p := jet.global_position
+			var axis := jet.global_basis.z.normalized()
+			var frame := Basis(Quaternion(Vector3.UP,axis))
+			for j in 2:
+				_add(Kind.RING,p,axis*(10.+12.*j),Vector3(4.,3.,4.),FUCHSIA if j else HOT,.47,frame)
+			_burst(p,15,12.)
+			cue.emit("dash",p,-13.)
+			quake.emit(b.position,.11)
+
+func _crown(dt: float, guard: Regent) -> void:
+	if coronation<0.:
+		coronation = 0.
+		cue.emit("mount",guard.position,-7.)
+		guard.rig.spring.x -= 1.24
+		quake.emit(guard.position,.12)
+	var before := coronation
+	coronation += dt
+	for i in guard.rig.rays.size():
+		var snap := .56+absf(i-3)*.089
+		if before<snap and coronation>=snap:
+			var tip := guard.rig.rays[i].to_global(Vector3.UP*2.35)
+			_burst(tip,6,5.)
+			if i==3: cue.emit("scrap",tip,-10.)
+	if before<.84 and coronation>=.84:
+		_shockwave(guard.position,5.5,YELLOW)
+		quake.emit(guard.position,.16)

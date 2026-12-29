@@ -36,6 +36,7 @@ func build(art: Art) -> void:
 	throne.rotation.y = PI
 	throne.position = Vector3(0,1.935,-.38)
 	mask = throne.get_node("Mask")
+	_crown(art)
 	var glow := StandardMaterial3D.new()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.albedo_color = Color("fff3ac")
@@ -66,6 +67,7 @@ func focus(distance: float) -> void:
 		guns[i].rotation.y = clampf(atan2(-p.x,distance-p.z),-.35,.35)
 
 func pose(dt: float, clock: float, charge: float, recoil: float, plough: float, rage: bool) -> void:
+	_fan(dt,rage)
 	kick *= exp(-dt*10.)
 	throne.rotation.z = lean.y
 	mask.rotation.z = -.48*lean.y
@@ -80,3 +82,39 @@ func pose(dt: float, clock: float, charge: float, recoil: float, plough: float, 
 		cores[i].visible = charge>0. or impulse>.01
 		cores[i].scale = Vector3.ONE*(.15+.94*charge+1.6*impulse)
 		cores[i].material_override.albedo_color = Color("ff9258") if rage else Color("fff3ac")
+
+# A folding sunburst locks into the diadem in phase II. All blades share
+# geometry, and travel with the crown when the throne is destroyed.
+var rays: Array[Node3D] = []
+var coronation := 0.
+var diadem: MeshInstance3D
+
+func _crown(art: Art) -> void:
+	diadem = throne.get_node("Diadem")
+	var blade := preload("res://models/mesh_builder.gd").new()
+	blade.plate(Vector3(0,.96,0),Vector3(.34,1.94,.26),Art.INK,.09)
+	blade.plate(Vector3(0,1.04,-.04),Vector3(.24,1.81,.28),Art.GOLD,.074)
+	blade.plate(Vector3(0,1.48,-.17),Vector3(.27,.18,.1),Art.INK,.04)
+	blade.rod(Vector3(0,1.8,0),Vector3(0,2.38,0),.21,Art.GOLD,4,.015)
+	var shared := blade.bake()
+	for i in 7:
+		var arm := art.group(diadem,Vector3(0,2.31,.49))
+		var ray := MeshInstance3D.new()
+		ray.mesh = shared
+		arm.add_child(ray)
+		art.surface(ray,Color.WHITE,"crawler")
+		var filament := art.box(arm,Vector3(0,1.,-.19),Vector3(.098,.81,.05),Art.WHITE)
+		filament.material_override = preload("res://models/bots.gd")._glow(Color("fff883"))
+		rays.append(arm)
+		arm.hide()
+
+func _fan(dt: float, rage: bool) -> void:
+	coronation = move_toward(coronation,1. if rage else 0.,dt*1.16)
+	for i in rays.size():
+		var side := float(i-3)
+		var t := smoothstep(.1*absf(side),.69+.1*absf(side),coronation)
+		var arm := rays[i]
+		arm.visible = t>.01
+		if not arm.visible: continue
+		arm.rotation = Vector3(1.37*(1.-t),0.,side*(.21+.324*t+.043*sin(t*PI)))
+		arm.scale.y = maxf(.01,t*(1.-.13*fmod(absf(side),2.)))

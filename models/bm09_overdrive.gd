@@ -103,7 +103,9 @@ func pose(time: float, unfold: float, rage: float, brace: float, thrust: float, 
 		arm.scale = Vector3.ONE*maxf(rage,.01)
 		arm.rotation = Vector3(.04+.17*brace-.18*thrust,side*.13,
 			-side*(1.34-.72*rage+.28*thrust-.12*brace))
-		var power := .14+.53*brace+1.54*thrust
+		var ignition := sin(PI*smoothstep(.35+i*.13,.87+i*.13,rage))
+		arm.rotation.z += side*.18*ignition
+		var power := .14+.53*brace+1.54*thrust+1.83*ignition
 		jets[i].scale = Vector3(.74+.26*thrust,.74+.26*thrust,power*(1.+.14*sin(time*64.+i)))
 
 # Uncoil from the root, with the tip trailing behind the hull's rotation.

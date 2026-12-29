@@ -344,10 +344,14 @@ func pose(stage: int, gait: float, time: float, charge := 0., flight := -1., hot
 	var gallop := sin(_stride*TAU)*rage*_stroke
 	# Load the rear springs, release into the leap, then damp the landing.
 	var sink := lerpf(.29,1.95, hunt)*brace + lerpf(.46,1.68,hunt)*rebound
-	var rise := 1.15*sin(_hunt*PI) + .36*gallop + .25*leap
+	var unfurl := sin(PI*_hunt)
+	var spool := sin(PI*_rage)
+	var rise := 1.15*unfurl + .36*gallop + .25*leap-.97*spool
 	_hull.position = Vector3(0,7.24+.95*hunt-.74*rage+rise-sink+.075*sin(time*2.7),.56*brace-.44*_thrust)
 	_hull.rotation = Vector3(-.053*brace-.084*rage-.097*rebound+.24*leap-.28*reach+.057*gallop,
 		-.085*_twist,.117*_twist+.036*gallop+_roll)
+	_hull.rotation.x += .157*unfurl-.135*spool
+	_hull.rotation.z += .092*spool*sin(_rage*TAU)
 	_kitten.pose(time,stage,_thrust)
 	_kitten.rotation.x = -.019*brace+.024*rebound
 	_kitten.rotation.z = -.026*_twist-.42*_roll
@@ -377,6 +381,9 @@ func pose(stage: int, gait: float, time: float, charge := 0., flight := -1., hot
 		wheel.basis = Basis(Vector3.UP,swivel)*Basis(Vector3.RIGHT,_spin+side*_wheel_turn)*Basis(Vector3.UP,PI if side < 0. else 0.)
 	for i in 4:
 		_leg(i,time,brace,leap,reach,rage)
+
+func paw(i: int) -> Vector3:
+	return _feet[i].global_position
 
 func _leg(i: int, time: float, brace: float, leap: float, reach: float, rage: float) -> void:
 	var side := 1. if i%2 else -1.
