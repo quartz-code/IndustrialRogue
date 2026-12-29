@@ -331,3 +331,12 @@ func _crown(dt: float, guard: Regent) -> void:
 	if before<.84 and coronation>=.84:
 		_shockwave(guard.position,5.5,YELLOW)
 		quake.emit(guard.position,.16)
+
+func scorch(machine: Node3D) -> ShaderMaterial:
+	var ash := ShaderMaterial.new()
+	ash.shader = preload("res://assets/shaders/director_wreck.gdshader")
+	for mesh: MeshInstance3D in machine.find_children("*","MeshInstance3D",true,false):
+		if mesh.is_visible_in_tree():
+			mesh.material_overlay = null
+			mesh.material_override = ash
+	return ash

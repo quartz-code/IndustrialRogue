@@ -21,6 +21,7 @@ var smoke_in := 0.
 var tremor := 0.
 var shake_scale := 1.
 var high := false
+var ash: ShaderMaterial
 
 func begin(guard: Regent, effects: Effects, strength: float) -> void:
 	fx = effects
@@ -37,11 +38,11 @@ func begin(guard: Regent, effects: Effects, strength: float) -> void:
 	crown.position = origin
 	jewel.reparent(crown)
 	# If defeated with its nose against cover, film from above the roof.
-	landing = Vector3(-3.3,.81,6.6)
+	landing = Vector3(-3.3,1.02,6.6)
 	var end := to_global(landing)
 	high = not Ground.clear_path(global_position,to_global(Vector3(-5.,0.,13.)))
 	if not Ground.clear_path(global_position,end) or maxf(absf(end.x),absf(end.z))>58.:
-		landing = Vector3(-2.2,.81,3.8)
+		landing = Vector3(-2.2,1.02,3.8)
 		high = true
 	add_child(flash)
 	flash.light_color = Color("ff9c46")
@@ -67,6 +68,7 @@ func tick(dt: float) -> bool:
 			fx.shed(modules.parts[i+2],global_basis*Vector3(side,.15,.61))
 	if before<BURST and elapsed>=BURST:
 		tremor = .27
+		ash = fx.scorch(rig)
 		fx.rupture(to_global(Vector3(0,1.9,1.7)),3.6,fx.ORANGE)
 		fx._shockwave(global_position,8.5,fx.YELLOW)
 		fx.cue.emit("press",global_position,-9.)
@@ -76,6 +78,7 @@ func tick(dt: float) -> bool:
 		fx.cue.emit("scrap",p,-6.)
 		tremor = .12
 	if elapsed>BURST:
+		ash.set_shader_parameter("cooling",smoothstep(BURST,DURATION,elapsed))
 		smoke_in -= dt
 		if smoke_in<=0.:
 			smoke_in = .11
@@ -88,7 +91,7 @@ func _frame() -> void:
 	var rest := maxf(0.,elapsed-LAND)
 	var bounce := maxf(0.,.32-rest)*absf(sin(rest*PI/.16))
 	crown.position = origin.lerp(landing,t)+Vector3.UP*(17.*t*(1.-t)+1.4*bounce)
-	crown.rotation = Vector3(PI*1.52*t+bounce,TAU*t,.31*sin(PI*t))
+	crown.rotation = Vector3(PI*1.72*t+bounce,TAU*t,.31*sin(PI*t))
 	var slump := smoothstep(RELEASE,BURST+.37,elapsed)
 	rig.throne.position = throne_start.origin+Vector3(.34,-1.47,-.74)*slump
 	rig.throne.rotation = throne_start.basis.get_euler()+Vector3(-.69,.13,-.56)*slump
@@ -99,7 +102,7 @@ func _frame() -> void:
 	var wide := smoothstep(.18,.99,elapsed)
 	var low := smoothstep(1.34,2.77,elapsed)
 	var eye := Vector3(3.35,3.53,7.5).lerp(Vector3(-2.4,4.7,16.9),wide)
-	eye = eye.lerp(landing+Vector3(-1.48,.63,4.87),low)
+	eye = eye.lerp(landing+Vector3(-1.63,1.13,5.55),low)
 	if high: eye.y = maxf(eye.y,7.7)
 	camera.position = eye+tremor*shake_scale*Vector3(sin(elapsed*53.),cos(elapsed*47.),0.)
 	var focus := Vector3(0,4.14,.28).lerp(Vector3(-.7,4.56,2.45),wide)

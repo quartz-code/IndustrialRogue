@@ -68,3 +68,11 @@ func advance(dt: float) -> void:
 			bounce.emit(Vector3(piece.position.x,floor_y,piece.position.z),-piece.velocity.y)
 		piece.velocity *= Vector3(.81,-.32,.81)
 		piece.spin *= .68
+
+func throw_wheel(wheel: MeshInstance3D, outward: Vector3) -> void:
+	var part := Modules.Part.new()
+	part.mount = wheel
+	part.bounds = wheel.get_aabb()
+	part.surfaces.append(wheel)
+	detach(part,outward.normalized())
+	wheel.hide()

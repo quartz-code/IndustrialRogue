@@ -12,6 +12,7 @@ var mounts: Modules
 var flash := OmniLight3D.new()
 var smoke_in := 0.
 var shake := 0.
+var ash: ShaderMaterial
 var shake_scale := 1.
 const DURATION := 3.65
 const IGNITION := .48
@@ -112,12 +113,16 @@ func tick(dt: float) -> bool:
 		for i in 2:
 			fx.shed(mounts.parts[i+2],global_basis*Vector3(1. if i else -1.,.51,.49))
 			rig.drive.online[i] = false
+			var wheel := rig.get_node("Wheel%d"%i) as MeshInstance3D
+			fx.debris.throw_wheel(wheel,global_basis*Vector3(1. if i else -1.,.14,-.96))
+		ash = fx.scorch(rig)
 		fx.rupture(rig.to_global(Vector3(0,5.,-2.2)),7.4,fx.FUCHSIA)
 		fx._shockwave(rig.global_position,19.,fx.ORANGE)
 		fx.cue.emit("press",rig.global_position,-8.)
 		shake = .64
 	var age := elapsed-DETONATION
 	if age>=0.:
+		ash.set_shader_parameter("cooling",smoothstep(.1,1.66,age))
 		flash.light_energy = 12.*exp(-age*5.)
 		smoke_in -= dt
 		if smoke_in<=0.:
@@ -146,8 +151,8 @@ func _frame() -> void:
 	var pan := smoothstep(1.65,DURATION,elapsed)
 	var target := pod.position+Vector3(0,.1,-1.7)
 	var wreck := Vector3(0,6.-altitude,-2.8)
-	var focus := target.lerp(wreck+Vector3.UP*(6.-4.7*pan),reveal)
-	var wide := wreck+Vector3(-11.+21.*pan,7.+4.*pan,-36.+5.*pan)
+	var focus := target.lerp(wreck+Vector3.UP*(7.1-5.8*pan),reveal)
+	var wide := wreck+Vector3(-11.+21.*pan,7.+4.*pan,-38.+7.*pan)
 	camera.position = (target+Vector3(1.4-.9*t,.1,-7.7)).lerp(wide,reveal)
 	camera.position += shake*shake_scale*Vector3(sin(53.*t),cos(42.*t),0.)
 	camera.fov = lerpf(48.,58.,reveal)

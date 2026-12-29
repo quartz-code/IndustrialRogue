@@ -420,5 +420,8 @@ func wreck(stage: int, clock: float, elapsed: float, collapse: float) -> void:
 	_hull.position.y -= (2.96 if stage>1 else 1.92)*collapse
 	_hull.rotation += Vector3(-.14,.08,.17)*collapse
 	_blade.rotation.x += .44*collapse
-	drive.rotation.x = .27*collapse
+	drive.rotation.x = .87*collapse
+	drive.rotation.z = .78*collapse
+	_hull.rotation.z += .14*collapse
+	_hull.rotation.y += .16*collapse
 	for i in 4: _leg(i,clock,0.,0.,0.,_rage)
