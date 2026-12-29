@@ -145,7 +145,8 @@ func exercise() -> void:
 	var f := lab.battle
 	await guard_round(f.opponent)
 	f.strike(f.opponent,Vector3.ZERO,9999)
-	frames(1)
+	key(lab,KEY_SPACE)
+	check(lab.intro>=0. and f.introduced,"skip only the crown fall")
 	key(lab,KEY_SPACE)
 	await director_round(f.director)
 	check(heard.count("shear")==7 and heard.has("scrap"),"one snap per break and bounce Foley")
