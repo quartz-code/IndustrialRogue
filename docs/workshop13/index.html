@@ -2,10 +2,10 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Восемь шагов • Цех № 13 • IndustrialRogue</title>
+<title>Кузьма • Восемь шагов • Цех № 13 • IndustrialRogue</title>
 <style>
 *{box-sizing:border-box}
-:root{color-scheme:dark;--ink:#11161f;--cream:#f4e7c5;--dim:#b3bace;--signal:#ffb632;--panel:#1b222e}
+:root{color-scheme:dark;--ink:#11161f;--cream:#f4e7c5;--dim:#b3bace;--signal:#87d5ff;--panel:#1b222e}
 body{margin:0;color:var(--cream);background:repeating-linear-gradient(124deg,transparent 0 42px,#ffffff03 43px 44px),#0b0f16;font:16px Arial,sans-serif;display:grid;min-height:100svh;place-items:center}
 body.night{--signal:#57e7d4;--panel:#101f2c}
 main{width:min(94vw,1480px);margin:4vh auto}
@@ -62,11 +62,13 @@ footer small{white-space:nowrap;font-size:11px}
 }
 </style>
 <main>
-<header><div class="logo">INDUSTRIAL<span>ROGUE</span></div><i class="stripes"></i><small>ЦЕХ № 13 &nbsp; / &nbsp; КОНЦЕПТ</small></header>
+<header><div class="logo">INDUSTRIAL<span>ROGUE</span></div><i class="stripes"></i><small>ЦЕХ № 13 &nbsp; / &nbsp; КУЗЬМА</small></header>
 <div class="deck">
 <figure>
-<img id="day" src="01-brace.png" alt="Чёрная кошка в шагающей боевой машине с двумя пушками и опорами-клинками">
-<img id="night" src="02-blackout.png" alt="Машина висит на потолочной балке. Красный луч пересекает путь автомобиля." hidden>
+<img src="Kuzma.jpg" alt="Кузьма в шагающей боевой машине с двумя пушками и опорами-клинками рядом с жёлтым грузовиком">
+<img src="Rails.jpg" alt="Шагоход уходит под потолок Цеха № 13" hidden>
+<img src="Night.jpg" alt="В тёмном цехе красный луч отмечает место удара" hidden>
+<img src="Runaway.jpg" alt="Кузьма разгоняется вдоль красной полосы" hidden>
 <figcaption id="caption">01 / ДВОЙНОЙ ЗАЛП</figcaption>
 </figure>
 <section aria-label="Части сюиты">
@@ -88,12 +90,14 @@ footer small{white-space:nowrap;font-size:11px}
 </main>
 <script>
 const $=s=>document.querySelector(s), song=$('#song'), slider=$('input'), buttons=[...document.querySelectorAll('.track')];
+const shots=document.querySelectorAll('figure img');
 const cues=[
- 'Два задних упора вонзаются в бетон. Обе пушки готовы к залпу.',
- 'Когти цепляются за рельс. Выстрел по замку на колонне сорвёт машину с балки.',
- 'Свет гаснет. Кошка слышит двигатель. Сбрось газ и смени полосу, когда прицел замрёт.',
- 'Лебёдка тащит машину через цех. Заведи трос за колонну, чтобы открыть привод.'
+ 'Первая пушка бьёт по машине, вторая берёт упреждение. Смени курс после захвата.',
+ 'Кузьма уходит на верхний рельс. Выстрел по бирюзовому замку сорвёт шагоход с балки.',
+ 'Свет гаснет. Кузьма слышит двигатель. Сбрось газ и уйди накатом с метки.',
+ 'Кузьма идёт на таран. Уйди с красной полосы до начала рывка.'
 ];
+const captions=['01 / ДВОЙНОЙ ЗАЛП','02 / ВЕРХНИЙ ПУТЬ','03 / НОЧНАЯ ОХОТА','04 / СРЫВ ТОРМОЗОВ'];
 let current=-1;
 function render(){
  const t=Math.min(120,song.currentTime), i=Math.min(3,Math.floor(t/30));
@@ -104,8 +108,8 @@ function render(){
  buttons.forEach((b,j)=>j===i?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'));
  const night=i>=2;
  document.body.classList.toggle('night',night);
- $('#night').hidden=!night; $('#day').hidden=night;
- $('#caption').textContent=night?'02 / НОЧНАЯ ОХОТА':'01 / ДВОЙНОЙ ЗАЛП';
+ shots.forEach((img,j)=>img.hidden=j!==i);
+ $('#caption').textContent=captions[i];
  $('#detail').textContent=cues[i];
 }
 function state(){
