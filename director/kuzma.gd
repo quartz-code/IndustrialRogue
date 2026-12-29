@@ -4,12 +4,12 @@ const Rig = preload("res://models/kuzma.gd")
 const Pattern = preload("res://director/pattern.gd")
 const Modules = preload("res://director/modules.gd")
 const HULL := 1120
-const FLOOR := 5.85
-const ROOF := 12.3
+const FLOOR := 6.35
+const ROOF := 11.8
 const HEIGHT := Vector3.UP*FLOOR
 const WIDTHS := [4.4,5.6,6.1,4.7]
 const LEVEL := [1.,.75,.50,.20]
-const HITBOX := AABB(Vector3(-3.44,-2.36,-3.65),Vector3(6.88,4.92,7.36))
+const HITBOX := AABB(Vector3(-5.65,-3.26,-5.7),Vector3(11.3,6.77,10.38))
 const LOCK := AABB(Vector3(-1.3,-1.3,-1.3),Vector3.ONE*2.6)
 var rig := Rig.new()
 var modules := Modules.new()
@@ -36,6 +36,7 @@ var press := 0.
 var origin := Vector3.ZERO
 var strikes := 0
 var rail_hit := false
+var in_zone := false
 var last_step := 0
 var sweep: MeshInstance3D
 var ray := Vector3.ZERO
@@ -98,6 +99,8 @@ func drill(next: int, target: Vector3) -> void:
 func intersection(a: Vector3,b: Vector3) -> Vector3:
 	var p: Variant = HITBOX.intersects_segment(rig.bridge.to_local(a),rig.bridge.to_local(b))
 	var hit := Vector3.INF if p==null else rig.bridge.to_global(p)
+	var bubble := Geometry3D.segment_intersects_sphere(a,b,rig.pod.global_position,3.45)
+	if not bubble.is_empty() and a.distance_squared_to(bubble[0])<a.distance_squared_to(hit): hit = bubble[0]
 	hit = modules.intersection(a,b,hit)
 	if socket.visible:
 		p = LOCK.intersects_segment(socket.to_local(a),socket.to_local(b))
@@ -114,7 +117,9 @@ func damage_at(point: Vector3, amount: int) -> int:
 		markers.cue.emit("shear",point,-6.)
 		return 52
 	if modules.damage(point,amount): return maxi(1,roundi(amount*.62))
-	return roundi(amount*(1.55 if jam>0. else 1.))
+	if jam>0.: return roundi(amount*1.55)
+	if lift>.98: return maxi(1,roundi(amount*.58))
+	return amount
 
 func push_away(_from: Vector3) -> void:
 	stun = 2.
@@ -128,12 +133,9 @@ func _clear_marks() -> void:
 
 func _fire(i: int, player: Vector3, damage: int, radius: float) -> void:
 	var p := tracks[i]
-	if rig.guns[i].visible:
-		rig.recoil[i] = 1.08
-		salvo.emit(rig.muzzle(i),p)
-		markers.cue.emit("salvo",rig.muzzle(i),-10.)
-	else:
-		markers.cue.emit("press",p,-10.)
+	rig.recoil[i] = 1.08
+	salvo.emit(rig.muzzle(i),p)
+	markers.cue.emit("salvo",rig.muzzle(i),-10.)
 	crash.emit(p,radius)
 	if player.distance_to(p)<=radius: markers.harm.emit(damage,p+Vector3.UP)
 
@@ -150,11 +152,12 @@ func _track(dt: float, p: Vector3, v: Vector3) -> void:
 	if before==0.:
 		heard = p
 		markers.cue.emit("claw" if hunting else "feint",position+Vector3.RIGHT*9.*(-1 if strikes%2 else 1),-8.)
-	if noise: heard = p
+	if noise and before<delay: heard = p
 	if before<delay:
 		tracks[0] = heard if hunting else p
 		tracks[1] = p+v.limit_length(12.)*.67
 		if stage==2: tracks[1] += Vector3.RIGHT*(6. if strikes%2==0 else -6.)
+		tracks[1] = tracks[1].clamp(Vector3(-37.,0.,-53.),Vector3(37.,0.,53.))
 	if before<delay and cycle>=delay:
 		markers.cue.emit("press_lock",tracks[0],-9.)
 		winding_up = true
@@ -165,8 +168,10 @@ func _track(dt: float, p: Vector3, v: Vector3) -> void:
 		notice = "Слышит двигатель  /  Сбросьте газ" if noise else "Накат  /  Уходите с метки"
 	else:
 		notice = "Двойной залп  /  Смените курс" if stage==1 else "Стреляйте по бирюзовому замку"
+	in_zone = p.distance_to(tracks[0])<=radius
 	if winding_up: notice = "Захват  /  Покиньте круг"
-	if cycle>=end: notice = "Перезарядка  /  Бейте по корпусу"
+	if cycle>=end:
+		notice = "Перезарядка  /  Бейте по корпусу" if stage==1 else "Броня  /  Сбейте бирюзовый замок"
 	for i in 2:
 		var active := i<count and (blade or rig.guns[i].visible)
 		var fire_at := end+i*.33
@@ -258,7 +263,8 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 	else:
 		var speed := 8. if up else 4.5
 		if not winding_up and brace<=0.:
-			position.z = move_toward(position.z,clampf(p.z-21.*signf(p.z-position.z),-35.,35.),dt*speed)
+			var dir := 1. if p.z>=position.z else -1.
+			position.z = move_toward(position.z,clampf(p.z-21.*dir,-35.,35.),dt*speed)
 		_track(dt,p,Pattern.flat(velocity))
 	socket.visible = up and lift==1. and (stage==2 or cycle>2.65)
 	if socket.visible:

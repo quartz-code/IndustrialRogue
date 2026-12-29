@@ -39,7 +39,7 @@ func build(art: Art) -> void:
 				steel.plate(Vector3(s*(12+j*6),12,55.*side),Vector3(1.,24,2.),INK)
 				for k in 3:
 					bright.plate(Vector3(s*(15+j*6),16+k*1.8,54.28*side),Vector3(5.,1.36,.1),WHITE)
-			for x: float in [7.3,11.6]:
+			for x: float in [10.2,14.8]:
 				steel.plate(Vector3(s*x,Rig.DECK+.38,side*27),Vector3(1.,.79,54),STEEL)
 				steel.plate(Vector3(s*x,Rig.DECK+.47,side*27),Vector3(1.57,.14,54),INK)
 		var number := art.sign3(self,Vector3(0,14.4,54.*side),"Ц Е Х    /    1 3",WHITE,.082)

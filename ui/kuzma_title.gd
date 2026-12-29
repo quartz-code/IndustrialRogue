@@ -45,6 +45,14 @@ func _paint() -> void:
 	g.box(-265,-24,530.*boss.hp/boss.hull,13,g.CYAN)
 	for mark: float in [.2,.5,.75]: g.box(-267+530*mark,-24,5,13,g.INK)
 	if boss.stage==3:
+		if boss.cycle>0. and boss.cycle<2.63:
+			# This stays visible even when the windscreen hides the floor stencil.
+			canvas.draw_set_transform(Vector2(size.x*.5,size.y*.32),0.,Vector2.ONE*fit)
+			var danger := g.RED if boss.in_zone else g.CYAN
+			g.polygon([-123,-18,123,-18,111,15,-111,15],g.INK,2,danger)
+			var label := "ПОД КЛИНКОМ" if boss.in_zone else "ВНЕ УДАРА"
+			g.text(-110,5,label,18,danger,220,g.CENTER,g.heavy)
+			g.box(-104,10,208*(1.-boss.pulse),4,danger)
 		canvas.draw_set_transform(Vector2(size.x*.5,99.*fit),0.,Vector2.ONE*fit)
 		g.polygon([-138,-10,138,-10,125,24,-125,24],g.INK)
 		g.text(-118,13,"МОТОР  /  СЛЫШНО" if boss.noise else "НАКАТ  /  ТИХО",16,g.RED if boss.noise else g.CYAN,236,g.CENTER,g.heavy)

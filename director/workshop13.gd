@@ -61,10 +61,10 @@ func create_field() -> Run:
 func _intro(dt: float) -> void:
 	var k := battle.boss
 	var move := smoothstep(.5,2.85,intro)
-	k.rig.pose(dt,intro,0.,.39*(1.-move),move,[actor.position,actor.position],intro>2.25)
+	k.rig.pose(dt,intro,0.,.08*(1.-move),0.,[actor.position,actor.position],intro>2.25)
 	hall.lighting(env,sun,.18,k.position)
-	shot.position = k.position+Vector3(-.84,1.58,8.35).lerp(Vector3(12,2.,26.5),move)
-	shot.look_at(k.position+Vector3(0,1.66,2.38).lerp(Vector3(-4.,.6,1.),move))
+	shot.position = k.position+Vector3(-1.1,1.82,14.49).lerp(Vector3(11.2,1.26,27.),move)
+	shot.look_at(k.position+Vector3(0,1.88,5.25).lerp(Vector3(-3.4,.74,2.),move))
 	titles.intro = intro
 	titles.canvas.queue_redraw()
 
@@ -81,7 +81,9 @@ func _release() -> void:
 	hud.note("Кузьма   /   F1–F4  выбор фазы")
 
 func _fire(a: Vector3,b: Vector3) -> void:
-	effects._stream(a,b,.23,Rig.RED,.17)
+	var count := ceili(a.distance_to(b)/4.8)
+	for i in count:
+		effects._stream(a.lerp(b,float(i)/count),a.lerp(b,float(i+1)/count),.23,Rig.RED,.17)
 	effects._burst(a,12,8.)
 
 func _impact(p: Vector3, radius: float) -> void:
@@ -131,7 +133,7 @@ func _escape(machine: Rig) -> void:
 	titles.hide()
 	actor.hide()
 	shot.make_current()
-	shot.position = origin+wreck.bridge.basis*Vector3(5,1.4,11)
+	shot.position = origin+wreck.bridge.basis*Vector3(5,1.4,14)
 	shot.look_at(origin)
 	sound.cue("evac",-10.,"SFX")
 
@@ -145,7 +147,7 @@ func _finale(dt: float) -> void:
 	wire.scale.x = .085
 	wire.scale.y = .085
 	var drop := smoothstep(.21,1.2,finale)
-	wreck.position.y = lerpf(origin.y-1.24,2.62,drop)
+	wreck.position.y = lerpf(origin.y-1.54,2.62,drop)
 	wreck.bridge.rotation.z = .24*drop
 	if t<1.17 and finale>=1.17:
 		effects.rupture(wreck.position,3.8,Rig.ICE)
@@ -153,7 +155,7 @@ func _finale(dt: float) -> void:
 		titles.escaped = true
 		titles.show()
 		titles.canvas.queue_redraw()
-	shot.position = origin+wreck.bridge.basis*Vector3(5,1.4,11).lerp(Vector3(12.,2.,27.),smoothstep(0.,2.1,finale))
+	shot.position = origin+wreck.bridge.basis*Vector3(5,1.4,14).lerp(Vector3(12.,2.,27.),smoothstep(0.,2.1,finale))
 	shot.look_at(origin.lerp(wreck.position+Vector3.UP*5.,drop))
 	if finale>=3.: finish(true)
 
