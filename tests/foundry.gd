@@ -55,7 +55,10 @@ func exercise() -> void:
 	check(plant.carried.x>9. and plant.speed(1)==Plant.SPEED,"strike only overdrives the struck line")
 	tap(KEY_F)
 	var stopped := game.actor.position
+	var falling := plant.cargo[5]
+	check(falling.falling>0. and game.machinery.loads[5].visible,"part tips over the lip before the wave")
 	step(30)
+	check(not game.machinery.loads[5].visible and drops.filter(func(v: Vector3): return v.x>26.).size()==1,"stopping the belt cannot suspend a falling part or duplicate a splash")
 	tap(KEY_F)
 	check(plant.halted[0]>4.4 and plant.halted[0]<4.6 and plant.halted[1]==0.,"wave trips one line and cooldown prevents repeat")
 	step(268)

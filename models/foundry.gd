@@ -17,6 +17,7 @@ var wheels: Array[MeshInstance3D] = []
 var pits: Array[OmniLight3D] = []
 var panels: Array[MeshInstance3D] = []
 var indicators: Array[Label3D] = []
+var feed_signs: Array[Label3D] = []
 var pour := ShaderMaterial.new()
 var flare := ShaderMaterial.new()
 var floor_mat: ShaderMaterial
@@ -80,14 +81,19 @@ func _line(frame: Node3D, art: Art, rotor: ArrayMesh, i: int) -> void:
 	var wheel := Rig.part(frame,rotor,"Drive")
 	wheel.position = Vector3(36.76,11.38,0)
 	wheels.append(wheel)
-	steel.plate(Vector3(38.,16.,0),Vector3(4.,2.15,13.54),DARK,.25)
-	var signboard := art.sign3(frame,Vector3(35.94,15.92,0),"ПЛАВКА   /   0%d"%(i+1),Color("ffc477"),.019)
+	steel.plate(Vector3(35.62,16.,0),Vector3(7.5,2.15,13.54),DARK,.25)
+	var signboard := art.sign3(frame,Vector3(31.8,15.92,0),"ПЛАВКА   /   0%d"%(i+1),Color("ffc477"),.019)
 	signboard.rotation.y = -PI*.5
 	var label := art.sign3(frame,Vector3(-36.22,6.53,0),"ПОДАЧА   /   0%d"%(i+1),PALE,.019)
 	label.rotation.y = PI*.5
+	feed_signs.append(label)
 	Rig.part(frame,steel.bake(),"CastingLine")
 	Rig.part(frame,hot.bake(),"Tuyeres").material_override = Bot._glow(HOT)
 	var flow := art.box(frame,Vector3(33.22,2.57,0),Vector3(1.41,5.31,4.21),HOT)
+	var stream := flow.mesh as BoxMesh
+	stream.subdivide_height = 30
+	stream.subdivide_depth = 18
+	flow.extra_cull_margin = 1.4
 	flow.material_override = pour
 	flow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var molten := OmniLight3D.new()
@@ -181,6 +187,7 @@ func animate(plant: Plant) -> void:
 		lines[i] = Vector4(Plant.LANES[i],Plant.SIGNS[i],plant.metres[i],plant.speed(i))
 		wheels[i].rotation.x = plant.metres[i]*(TAU*5./Plant.PERIOD)
 		pits[i].light_energy = 4.7+.51*sin(plant.time*6.+i*PI)+.14*sin(plant.time*12.7)
+		feed_signs[i].modulate = Color("081422") if cut else PALE
 		panels[i].material_override = Bot._glow(Rig.ICE if cut else Color("28495e"))
 		for j in 2: indicators[2*i+j].modulate = Rig.ICE if cut else Color("4d6c7d")
 	floor_mat.set_shader_parameter("belts",lines)
@@ -190,8 +197,9 @@ func animate(plant: Plant) -> void:
 	for j in loads.size():
 		var load := plant.cargo[j]
 		var part := loads[j]
-		part.visible = not load.taken
-		var drop := clampf((load.along-Plant.EDGE)/3.2,0.,1.)
+		part.visible = not load.taken and load.falling<Plant.FALL
+		if not part.visible: continue
+		var drop := load.falling/Plant.FALL
 		part.position = load.point()+Vector3.UP*(.06-2.27*drop*drop)
 		part.rotation.z = -Plant.SIGNS[load.lane]*drop*2.57
 		part.rotation.y = .4*(j%4)

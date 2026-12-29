@@ -5,7 +5,8 @@ const NAMES := ["I   /   ВОСЕМЬ ШАГОВ","II   /   ВЕРХНИЙ ПУ�
 var canvas := Control.new()
 var boss: Kuzma
 const Plant = preload("res://director/foundry.gd")
-var plant: Plant
+const Field = preload("res://director/workshop13_field.gd")
+var battle: Field
 var intro := 0.
 var escaped := false
 
@@ -92,7 +93,8 @@ func _paint() -> void:
 		g.text(-118,13,"МОТОР  /  СЛЫШНО" if boss.noise else "НАКАТ  /  ТИХО",16,g.RED if boss.noise else g.CYAN,236,g.CENTER,g.heavy)
 
 func _factory(g: Ink, size: Vector2, fit: float) -> void:
-	if not plant: return
+	if not battle: return
+	var plant := battle.plant
 	var caption := ""
 	var accent := g.CYAN
 	var i := plant.line
@@ -109,22 +111,25 @@ func _factory(g: Ink, size: Vector2, fit: float) -> void:
 				var flow: Vector3 = cam.global_basis.inverse()*Vector3.RIGHT*Plant.SIGNS[i]
 				side = ("СПРАВА" if flow.x>0. else "СЛЕВА") if absf(flow.x)>absf(flow.z) else ("ВПЕРЕДИ" if flow.z<0. else "СЗАДИ")
 			var warning := "РАЗГОН" if plant.surge[i]>0. else "ЛЕНТА"
-			caption = "%s   /   РАСПЛАВ %s   /   F  СТОП"%[warning,side]
+			var hint := "F  СТОП"
+			if battle.reloads[1]>0.: hint = "F  %d с"%ceili(battle.reloads[1])
+			elif battle.systems.energy<battle.systems.COST[1]: hint = "МАЛО ЭНЕРГИИ"
+			caption = "%s   /   РАСПЛАВ %s   /   %s"%[warning,side,hint]
 			accent = g.RED if plant.surge[i]>0. else g.GOLD
 	elif plant.night and not plant.restored():
 		if plant.range_m<Plant.RADIUS:
 			if not plant.still: caption = "ЭЛЕКТРОЩИТ    /    ОСТАНОВИТЕСЬ"
 			elif plant.working: caption = "РЕМОНТ   /   УДЕРЖИВАЙТЕ E   /   %.1f с"%(Plant.REPAIR-plant.power)
-			else: caption = "УДЕРЖИВАЙТЕ E   /   РЕМОНТ СВЕТА   /   %d%%"%int(plant.power*10.)
+			else:
+				var left := maxf(0.,Plant.REPAIR-plant.power-(Plant.BONUS if plant.spare else 0.))
+				caption = "УДЕРЖИВАЙТЕ E   /   РЕМОНТ СВЕТА   /   %.1f с"%left
 		else:
-			caption = "НЕТ СВЕТА   /   ЩИТ 0%d   /   %d м   /   %d%%"%[plant.nearest+1,ceili(plant.range_m),int(plant.power*10.)]
+			caption = "НЕТ СВЕТА   /   ЩИТ 0%d   /   %d м   /   %d%%"%[plant.nearest+1,ceili(plant.range_m),int(100.*plant.power/Plant.REPAIR)]
 			var cam := canvas.get_viewport().get_camera_3d()
 			if cam:
-				var rel := cam.to_local(Plant.PADS[plant.nearest])
+				var rel := cam.global_basis.inverse()*plant.to_pad
 				canvas.draw_set_transform(Vector2(size.x*.5-221.*fit,size.y-144.*fit),atan2(rel.z,rel.x),Vector2.ONE*fit)
 				g.polygon([14,0,-10,-10,-5,0,-10,10],g.CYAN,3)
-	elif plant.salvage_note>0.:
-		caption = "ДЕТАЛЬ ПОДОБРАНА   /   РЕМОНТ БЫСТРЕЕ НА 2 с"
 	if caption=="": return
 	canvas.draw_set_transform(Vector2(size.x*.5,size.y-144.*fit),0.,Vector2.ONE*fit)
 	g.polygon([-197,-19,197,-19,185,18,-185,18],g.INK,2,accent)

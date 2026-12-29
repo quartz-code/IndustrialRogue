@@ -10,10 +10,12 @@ const HALF := 4.6
 const VAT := 6.4
 const SPEED := 5.2
 const REPAIR := 10.
+const BONUS := 2.
 const FEED := -39.
 const PERIOD := 69.
 const COUNT := 6
 const STOP := 5.
+const FALL := .40
 
 class Load:
 	var lane: int
@@ -21,9 +23,12 @@ class Load:
 	var along: float
 	var across: float
 	var taken := false
+	var falling := 0.
+	var exit_speed := 0.
 
 	func point() -> Vector3:
-		return Vector3(SIGNS[lane]*along,0,LANES[lane]+across)
+		var x := EDGE+falling*exit_speed if falling>0. else along
+		return Vector3(SIGNS[lane]*x,0,LANES[lane]+across)
 
 var cargo: Array[Load] = []
 var metres: Array[float] = [0.,0.]
@@ -34,6 +39,7 @@ var line := -1
 var molten := false
 var carried := Vector3.ZERO
 var nearest := 0
+var to_pad := Vector3.ZERO
 var range_m := INF
 var working := false
 var power := 0.
@@ -41,9 +47,8 @@ var spare := false
 var installed := false
 var night := false
 var still := false
-var salvage_note := 0.
 signal splash(at: Vector3)
-signal pickup(at: Vector3)
+signal pickup(at: Vector3, stored: bool)
 signal online(at: Vector3)
 
 func _init() -> void:
@@ -52,7 +57,7 @@ func _init() -> void:
 			var load := Load.new()
 			load.lane = i
 			load.kind = (i+j)%3
-			load.along = FEED+(j+.35+i*.32)*PERIOD/COUNT
+			load.along = FEED+(j+.35-i*.24)*PERIOD/COUNT
 			load.across = [-2.32,1.93,-.33,2.4,-1.89,.57][(j+2*i)%COUNT]
 			cargo.append(load)
 
@@ -96,7 +101,6 @@ func restored() -> bool:
 
 func advance(dt: float, driver: CharacterBody3D, holding: bool, speed_mps: float) -> void:
 	time += dt
-	salvage_note = maxf(0.,salvage_note-dt)
 	var on := belt_at(driver.position)
 	carried = Vector3.ZERO
 	for i in 2:
@@ -113,26 +117,34 @@ func advance(dt: float, driver: CharacterBody3D, holding: bool, speed_mps: float
 			if load.along>=FEED+PERIOD:
 				load.along -= PERIOD
 				load.taken = false
+				load.falling = 0.
 			if load.taken: continue
-			if previous<EDGE+1.6 and load.along>=EDGE+1.6:
-				splash.emit(load.point())
-			if load.along<EDGE and load.point().distance_squared_to(driver.position)<5.76:
+			if load.along>=EDGE:
+				# After clearing the lip a part keeps falling even if F stops the drive.
+				var last := load.falling
+				if previous<EDGE:
+					load.exit_speed = step/dt
+					load.falling = (load.along-EDGE)/load.exit_speed
+				else: load.falling += dt
+				if last<.21 and load.falling>=.21: splash.emit(load.point())
+				continue
+			if load.point().distance_squared_to(driver.position)<5.76:
 				load.taken = true
-				if not spare and not installed and not restored():
-					spare = true
-					salvage_note = 2.1
-				pickup.emit(load.point())
+				var store := not spare and not installed and not restored()
+				if store: spare = true
+				pickup.emit(load.point(),store)
 		halted[i] = maxf(0.,halted[i]-dt)
 		surge[i] = maxf(0.,surge[i]-dt)
 	line = belt_at(driver.position)
 	molten = in_melt(driver.position)
 	nearest = 0 if driver.position.distance_squared_to(PADS[0])<driver.position.distance_squared_to(PADS[1]) else 1
-	range_m = driver.position.distance_to(PADS[nearest])
+	to_pad = PADS[nearest]-driver.position
+	range_m = to_pad.length()
 	still = absf(speed_mps)<1.25
 	working = night and not restored() and holding and still and range_m<RADIUS
 	if working:
 		if spare:
-			power += 2.
+			power += BONUS
 			installed = true
 			spare = false
 		power = minf(REPAIR,power+dt)

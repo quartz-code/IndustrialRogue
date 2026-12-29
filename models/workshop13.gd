@@ -1,5 +1,6 @@
 extends Node3D
 const Rig = preload("res://models/kuzma.gd")
+const Plant = preload("res://director/foundry.gd")
 const Builder = preload("res://models/mesh_builder.gd")
 const Art = preload("res://art.gd")
 const Bot = preload("res://models/bots.gd")
@@ -65,9 +66,12 @@ func build(art: Art) -> void:
 				steel.plate(Vector3(38.65*side,3.8,z+2+i*2.35),Vector3(.36,6.6,1.3),INK)
 			steel.rod(Vector3(side*39,20,z),Vector3(side*39,10,z+12),.36,STEEL,6)
 			steel.rod(Vector3(side*39,10,z),Vector3(side*39,20,z+12),.36,STEEL,6)
-			# Idle hoists along the gantry.
-			steel.plate(Vector3(24*side,19,z+4),Vector3(4.,1.4,2.),TRUSS,.32)
-			var hook := Vector3(24*side,12.+j%3,z+4.)
+			# Park the hoists beside the kiln mouths.
+			var hook_z := z+4.
+			var kiln: float = Plant.LANES[0 if side>0. else 1]
+			if absf(hook_z-kiln)<7.: hook_z = kiln+9.*signf(hook_z-kiln)
+			steel.plate(Vector3(24*side,19,hook_z),Vector3(4.,1.4,2.),TRUSS,.32)
+			var hook := Vector3(24*side,12.+j%3,hook_z)
 			steel.rod(hook,hook+Vector3.UP*7.,.12,INK)
 			steel.plate(hook,Vector3(1.7,1.3,1.),STEEL,.26)
 			for t: float in [-1.,1.]:

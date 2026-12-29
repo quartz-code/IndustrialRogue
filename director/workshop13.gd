@@ -40,7 +40,8 @@ func _ready() -> void:
 	k.crash.connect(_impact)
 	k.crash.connect(func(p: Vector3,_radius: float): battle.plant.strike(p))
 	battle.plant.splash.connect(_splash)
-	battle.plant.pickup.connect(func(p: Vector3):
+	battle.plant.pickup.connect(func(p: Vector3, stored: bool):
+		if stored: hud.note("Деталь подобрана   /   Ремонт быстрее на 2 с")
 		effects._burst(p+Vector3.UP*.43,9,7.)
 		foley.at("scrap",p,-15.))
 	battle.plant.online.connect(func(p: Vector3):
@@ -50,7 +51,7 @@ func _ready() -> void:
 	battle.evacuation.connect(_escape)
 	effects.cue.connect(foley.at)
 	titles.boss = k
-	titles.plant = battle.plant
+	titles.battle = battle
 	actor.position = Vector3(0,0,22)
 	actor.hide()
 	handling.reset(actor)
@@ -211,7 +212,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			if code==KEY_F3: sound.cue("cutoff",-7.,"SFX")
 			battle.hp = battle.max_hp
 			return
-	if intro<0. and finale<0.: super._unhandled_input(event)
+	if intro<0. and finale<0.:
+		var ready := battle.reloads[1]<=0.
+		super._unhandled_input(event)
+		if ready and battle.reloads[1]>0. and battle.plant.halted.has(battle.plant.STOP):
+			hud.note("Волна   /   Остановка конвейера на 5 с")
 
 func _menu() -> void:
 	get_tree().change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
