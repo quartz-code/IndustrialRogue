@@ -15,11 +15,12 @@ func setup(host) -> void:
 			button("Настройки",439,app.show_page.bind("settings"))
 			button("Выход",504,get_tree().quit)
 		"trial":
-			button("Чертополох  →  Бурмалда",232,app.start_trial.bind("res://director/arena.tscn"),true)
-			button("Регент  /  Дуэль",292,app.start_trial.bind("res://director/regent_duel.tscn"))
-			button("Регент  →  Бурмалда",352,app.start_trial.bind("res://director/succession.tscn"))
-			button("Кузина «Воскресшая»",412,app.start_trial.bind("res://director/kuzina.tscn"))
-			button("Назад",567,app.show_page.bind("home"))
+			button("Чертополох  →  Бурмалда",216,app.start_trial.bind("res://director/arena.tscn"),true)
+			button("Регент  /  Дуэль",272,app.start_trial.bind("res://director/regent_duel.tscn"))
+			button("Регент  →  Бурмалда",328,app.start_trial.bind("res://director/succession.tscn"))
+			button("Кузина «Воскресшая»",384,app.start_trial.bind("res://director/kuzina.tscn"))
+			button("Шустрик «Молния»",440,app.start_trial.bind("res://director/shustrik.tscn"))
+			button("Назад",584,app.show_page.bind("home"))
 		"network":
 			button("Создать комнату",247,app.show_page.bind("create"),true)
 			button("Подключиться",312,app.show_page.bind("join"))
@@ -74,9 +75,9 @@ func _draw() -> void:
 	var title:String={"home":"ГЛАВНОЕ МЕНЮ","trial":"ПОЛИГОН 09  /  РЕЗЕРВ БОССОВ","network":"СЕТЕВАЯ ИГРА","create":"НОВАЯ КОМНАТА","join":"ПОДКЛЮЧЕНИЕ","waiting":"ПОИСК ХОСТА"}[app.page]
 	g.text(95,192,title,26,g.GOLD,492,g.LEFT,g.heavy)
 	if app.page=="trial":
-		g.text(94,488,"Одиночная тренировка без наград.",19,g.MILK,484)
-		g.text(94,514,"Бурмалда может вызвать побеждённого босса.",18,g.PALE,484)
-		g.text(94,542,"Приёмы   /   Кузина F1–F5   •   Регент F1–F4   •   БМ-09 F1–F5",17,g.GOLD,484,g.LEFT,g.heavy)
+		g.text(94,512,"Одиночная тренировка без наград.",19,g.MILK,484)
+		g.text(94,537,"Бурмалда может вызвать побеждённого босса.",18,g.PALE,484)
+		g.text(94,562,"F1–F8 Шустрик   •   F1–F5 Кузина и БМ-09   •   F1–F4 Регент",16,g.GOLD,466,g.LEFT,g.heavy)
 	for i in fields.size(): g.text(94,258+i*57,fields[i],19,g.MILK,218)
 	if app.message!="": g.text(92,611,app.message,20,g.CYAN,477,g.LEFT,g.heavy)
 	g.zenit(90,647,33,g.GOLD)

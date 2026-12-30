@@ -8,6 +8,9 @@ var exhaust := preload("res://director/machine_fx.gd").new()
 var escape: Escape
 const Landing = preload("res://director/kuzina_landing.gd")
 var landing: Landing
+const Shutdown = preload("res://director/shustrik_shutdown.gd")
+const SHUSTRIK_INTRO := 6.4
+var shutdown: Shutdown
 var battle: Field
 var titles := Title.new()
 var score := preload("res://director/score.gd").new()
@@ -45,7 +48,7 @@ func _ready() -> void:
 	view.center(run.guns)
 	run.guns.look.y = -.075 if view.outside else 0.
 	view.update(0.,actor,camera,run.guns)
-	if battle.opponent is Field.Regent or battle.opponent is Field.Kuzina:
+	if battle.opponent is Field.Regent or battle.opponent is Field.Kuzina or battle.opponent is Field.Shustrik:
 		if battle.opponent is Field.Kuzina:
 			var env := world.get_world_3d().environment
 			env.fog_density = .0019
@@ -80,6 +83,8 @@ func _ready() -> void:
 		else: score.duel()
 		titles.regent = battle.opponent is Field.Regent
 		titles.kuzina = battle.opponent is Field.Kuzina
+		titles.shustrik = battle.opponent is Field.Shustrik
+		if titles.shustrik: runway_z = battle.opponent.position.z
 		_start_camera()
 		_frame_intro()
 	else:
@@ -88,7 +93,11 @@ func _ready() -> void:
 func watch_boss(field: Run) -> void:
 	field.boss_arrived.connect(func(rank: int):
 		hud.note("%s • Ранг %d   /   Уходите с линии огня" % [battle.reinforcement().to_upper(),rank]))
-	field.boss_fired.connect(func(p: Vector3): sound.at(Parts.spec(19).mesh,p,-9.))
+	field.boss_fired.connect(func(p: Vector3):
+		if trial==Field.Trial.SHUSTRIK:
+			sound.at("hammer",p,-7.)
+			exhaust._burst(p,8,7.)
+		else: sound.at(Parts.spec(19).mesh,p,-9.))
 
 func create_field() -> Run:
 	var court := Field.Court.new()
@@ -142,6 +151,7 @@ func _start_camera() -> void:
 
 func _intro_duration() -> float:
 	if titles.kuzina: return KUZINA_INTRO
+	if titles.shustrik: return SHUSTRIK_INTRO
 	return 3.8 if titles.regent else 11.
 
 # The vehicle rolls onto its real spawn point. Keep combat and the player camera
@@ -183,7 +193,51 @@ func _taxi(dt: float) -> void:
 	titles.show()
 	titles.display(intro-KUZINA_INTRO,1.,1,"")
 
+# The same pilot, running gear and controls appear in the close-ups and the fight.
+func _sprint(dt: float) -> void:
+	var cat := battle.opponent as Field.Shustrik
+	var rig := cat.rig
+	var before := cat.position.z
+	cat.position.z = runway_z-32.*(1.-smoothstep(2.84,5.48,intro))
+	rig.pilot.look_up = smoothstep(.18,.75,intro)-smoothstep(1.05,1.67,intro)
+	rig.pilot.tap = smoothstep(1.82,2.11,intro)-smoothstep(2.24,2.35,intro)
+	rig.pose(dt,intro,cat.position.z-before if intro>dt else 0.,0.,false,2,2 if intro>=2.35 else -1)
+	if intro-dt<.22 and intro>=.22:
+		sound.cue("chip",-15.,"SFX")
+		exhaust._burst(cat.position+Vector3(.34,3.35,.2),11,2.2)
+	if intro-dt<2.35 and intro>=2.35: sound.cue("latch",-8.,"SFX")
+	if intro-dt<2.81 and intro>=2.81: sound.cue("throttle",-9.,"Engine")
+	if intro-dt<5.2 and intro>=5.2: sound.cue("brake",-11.,"Engine")
+	var eye: Vector3
+	var look: Vector3
+	if intro<1.65:
+		var close := smoothstep(0.,1.65,intro)
+		eye = Vector3(.84,3.01,2.7).lerp(Vector3(.19,3.4,1.98),close)
+		look = Vector3(0,2.5+.09*rig.pilot.look_up,-.3)
+		shot_camera.fov = 39.
+	elif intro<3.1:
+		var push := smoothstep(1.65,3.1,intro)
+		eye = Vector3(-.38,2.51,2.04).lerp(Vector3(.06,2.32,1.91),push)
+		look = Vector3(-.14,2.13,.34)
+		shot_camera.fov = 36.
+	else:
+		var arc := smoothstep(3.1,6.45,intro)
+		var room := smoothstep(3.1,3.81,intro)
+		var angle := lerpf(1.05,.34,arc)
+		var radius := 10.6+1.4*arc
+		eye = Vector3(sin(angle)*radius,1.07+2.39*arc,cos(angle)*radius)
+		look = Vector3(-3.65*room,1.59,.53)
+		shot_camera.fov = 42.
+	shot_camera.global_position = cat.position+eye
+	shot_camera.look_at(cat.position+look)
+	exhaust.shustrik(dt,cat)
+	titles.visible = intro>=3.1
+	titles.display(intro-SHUSTRIK_INTRO,1.,1,"")
+
 func _frame_intro(dt := 0.) -> void:
+	if titles.shustrik:
+		_sprint(dt)
+		return
 	if titles.kuzina:
 		_taxi(dt)
 		return
@@ -213,6 +267,13 @@ func _frame_intro(dt := 0.) -> void:
 	titles.display(intro-11.,1.,1,"")
 
 func _release() -> void:
+	if titles.shustrik:
+		var cat := battle.opponent as Field.Shustrik
+		cat.position.z = runway_z
+		cat.rig.pilot.look_up = 0.
+		cat.rig.pilot.tap = 0.
+		cat.rig.pose(0.,0.,0.,0.,false,cat.charge)
+		exhaust.reset_trail()
 	if titles.kuzina:
 		var cat := battle.opponent as Field.Kuzina
 		cat.position.z = runway_z
@@ -230,9 +291,18 @@ func _release() -> void:
 	battle.guns.look = Vector2(atan2(-delta_pos.x,-delta_pos.z),0.)
 	view.update(0.,actor,camera,battle.guns)
 	var note := "Перекрёстный залп и таран" if titles.regent else "БМ-09   /   Девять жизней"
-	titles.display(battle.seconds,1.,1,battle.instruction() if titles.kuzina else note)
+	titles.display(battle.seconds,1.,1,battle.instruction() if titles.kuzina or titles.shustrik else note)
 
 func _evacuate_pilot() -> void:
+	if battle.opponent is Field.Shustrik:
+		shutdown = Shutdown.new()
+		world.add_child(shutdown)
+		shutdown.begin(battle.opponent)
+		hud.hide()
+		titles.hide()
+		score.stop()
+		sound.cue("cutoff",-12.,"Engine")
+		return
 	if battle.opponent is Field.Kuzina:
 		landing = Landing.new()
 		world.add_child(landing)
@@ -264,6 +334,14 @@ func drive(delta: float, throttle: float, turn: float, brake: bool) -> void:
 
 func _physics_process(dt: float) -> void:
 	if ended: return
+	if shutdown:
+		fx.tick(dt,actor,0.)
+		exhaust.tick(dt,actor,0.)
+		if shutdown.tick(dt): finish(true)
+		elif shutdown.elapsed-dt<shutdown.CLICK and shutdown.elapsed>=shutdown.CLICK:
+			sound.cue("latch",-14.,"SFX")
+			sound.cue("selector",-16.,"SFX")
+		return
 	if landing:
 		fx.tick(dt,actor,0.)
 		exhaust.tick(dt,actor,0.)
@@ -283,12 +361,23 @@ func _physics_process(dt: float) -> void:
 		else: _frame_intro(dt)
 		return
 	super._physics_process(dt)
-	if ended or escape or landing: return
+	if ended or escape or landing or shutdown: return
 	if battle.completed:
 		finish(true)
 		return
 	if intro>=0.:
 		hud.hide()
+		return
+	if titles.shustrik:
+		var cat := battle.opponent as Field.Shustrik
+		titles.visible = mode==Mode.FIGHT
+		titles.track_pin(cat.special if titles.visible else null)
+		score.advance(dt,cat.stage,not titles.visible)
+		if titles.visible:
+			alarms.advance(dt,cat.stage==3,sun)
+			exhaust.shustrik(dt,cat)
+			titles.charge = cat.charge
+			titles.display(battle.seconds,cat.bar_ratio(),cat.stage,cat.hint())
 		return
 	if titles.kuzina:
 		var cat := battle.opponent as Field.Kuzina
@@ -335,9 +424,9 @@ func _physics_process(dt: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if ended: return
-	if escape or landing or intro>=0.:
+	if escape or landing or shutdown or intro>=0.:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_SPACE]:
-			if escape or landing:
+			if escape or landing or shutdown:
 				finish(true)
 				return
 			if titles.kuzina: score.current.seek(KUZINA_INTRO)
@@ -349,13 +438,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	# A drill changes only the next selection. Never cut short a telegraph.
 	if mode==Mode.FIGHT and event is InputEventKey and event.pressed and not event.echo:
 		var code: Key = event.keycode if event.keycode else event.physical_keycode
-		if code>=KEY_F1 and code<=KEY_F5:
+		if code>=KEY_F1 and code<=(KEY_F8 if titles.shustrik else KEY_F5):
 			if battle.introduced:
 				hud.note(battle.director.drill(code-KEY_F1))
-			elif battle.opponent is Field.Regent or battle.opponent is Field.Kuzina:
+			elif battle.opponent is Field.Regent or battle.opponent is Field.Kuzina or battle.opponent is Field.Shustrik:
 				hud.note(battle.opponent.drill(code-KEY_F1))
 			return
+	var opened := titles.shustrik and mode==Mode.FIGHT
 	super._unhandled_input(event)
+	if opened and mode==Mode.PAUSE:
+		var guide := hud.label(hud.panel,
+			"F1 Срез     •     F2 Двойной шаг     •     F3 Разворот     •     F4 Замыкание\n"+
+			"F5 Стрелка     •     F6 Рогатка     •     F7 Отбой     •     F8 Росчерк",17,Title.Ink.GOLD)
+		guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		guide.size = Vector2(840,52)
+		guide.position = hud.panel.size*.5+Vector2(-420,181)
 
 func _menu() -> void:
 	get_tree().change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
@@ -375,6 +472,7 @@ func finish(win: bool) -> void:
 	sound.garage()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var result := "Регент повержен" if trial==Field.Trial.DUEL else "Руководство эвакуировано"
+	if trial==Field.Trial.SHUSTRIK: result = "Багги остановлен • Шустрик в порядке"
 	if trial==Field.Trial.KUZINA: result = "КВ-02 на земле • Кузина в порядке"
 	hud.menu(result if win and battle.completed else "Испытание завершено")
 	hud.button("Ещё раз",-204,-26,192,func(): get_tree().reload_current_scene())

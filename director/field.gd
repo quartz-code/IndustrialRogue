@@ -4,10 +4,11 @@ const Machine = preload("res://director/burmalda.gd")
 const Rules = preload("res://director/encounter.gd")
 const Guard = preload("res://director/yard_thistle.gd")
 const Kuzina = preload("res://director/kuzina.gd")
+const Shustrik = preload("res://director/shustrik.gd")
 const Regent = preload("res://director/regent.gd")
 const Court = preload("res://models/director_yard.gd")
 const ENTRY := Vector3(49,0,-14)
-enum Trial { THISTLE, DUEL, SUCCESSION, KUZINA }
+enum Trial { THISTLE, DUEL, SUCCESSION, KUZINA, SHUSTRIK }
 var trial := Trial.THISTLE
 var opponent: Guard
 var press := preload("res://director/press.gd").new()
@@ -35,7 +36,7 @@ func _guard(at: Vector3, level_rank: int, kind: Rules.Kind, copy := false) -> Gu
 func _deploy(bot: Guard, at: Vector3, level_rank: int) -> Guard:
 	add_child(bot)
 	bot.deploy(art, level_rank, 1)
-	if bot is Regent or bot is Kuzina:
+	if bot is Regent or bot is Kuzina or bot is Shustrik:
 		bot.special.harm.connect(damage)
 		bot.special.impact.connect(special_impact.emit)
 	bot.position = at
@@ -48,8 +49,10 @@ func _deploy(bot: Guard, at: Vector3, level_rank: int) -> Guard:
 
 func supplies(_has_plan: bool, _outings: int) -> void:
 	add_child(press)
-	if trial!=Trial.KUZINA: press.build(art)
-	if trial==Trial.KUZINA:
+	if trial not in [Trial.KUZINA,Trial.SHUSTRIK]: press.build(art)
+	if trial==Trial.SHUSTRIK:
+		opponent = _deploy(Shustrik.new(),Vector3(0,0,17),3)
+	elif trial==Trial.KUZINA:
 		opponent = _deploy(Kuzina.new(),Vector3(0,0,17),3)
 	elif trial==Trial.THISTLE:
 		opponent = _guard(Vector3(0,0,20),1,Rules.Kind.THISTLE)
@@ -60,11 +63,12 @@ func supplies(_has_plan: bool, _outings: int) -> void:
 
 func strike(bot: Bot, origin: Vector3, amount := -1) -> void:
 	if bot.hp <= 0 or not bots.has(bot): return
-	if bot is Kuzina:
+	if bot is Kuzina or bot is Shustrik:
 		var hit: int = bot.receive(origin,amount if amount>=0 else power)
 		if hit<=0: return
 		if hit>=bot.hp:
-			bot._release_driver()
+			if bot is Kuzina: bot._release_driver()
+			else: bot.special.cancel()
 			evacuating.emit()
 			completed = true
 			opponent = null
@@ -156,7 +160,7 @@ func reinforcement() -> String:
 func instruction() -> String:
 	if completed: return "Проверка пройдена"
 	if not introduced:
-		if opponent is Regent or opponent is Kuzina: return opponent.hint()
+		if opponent is Regent or opponent is Kuzina or opponent is Shustrik: return opponent.hint()
 		return "Уничтожьте Чертополох"
 	if rules.call_state == Rules.Call.WARNING:
 		return "РЕЛЕ   %d/2    •    %s через %.1f с" % [rules.relay_hits,reinforcement(),rules.remaining]

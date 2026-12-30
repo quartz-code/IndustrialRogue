@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const Ink = preload("res://ui/ink.gd")
+const Circuit = preload("res://director/shustrik_special.gd")
 const PINK := Color("ff508f")
 const TITLES := ["ПРОВЕРКА", "ОХОТА", "ТЫГЫДЫК"]
 
@@ -12,6 +13,11 @@ var notice := ""
 var regent := false
 const KUZINA_INTRO := 12.
 var kuzina := false
+var shustrik := false
+var charge := 2
+const SHUSTRIK_PHASES := ["ПЕРЕХВАТ","НА ЗАЦЕПЕ","РОСЧЕРК"]
+var pin_index := -1
+var _post := Vector3.ZERO
 var grounded := false
 var landing := -1.
 var press_time := 0.
@@ -53,17 +59,62 @@ func _paint() -> void:
 	else:
 		if not regent or phase==2: _phase_card(g)
 		_bar(g)
+		if shustrik and pin_index>=0: _pin_marker(g)
 		if press_time>0.:
 			canvas.draw_set_transform(Vector2(canvas.size.x*.5,canvas.size.y*.23),0.,Vector2.ONE)
 			g.polygon([-210,-20,210,-20,193,20,-193,20],g.INK,3)
 			g.stripes(-189,-11,3,22,PINK)
 			g.text(-144,7,"ПРЕСС   /   СМЕНИТЕ ПОЗИЦИЮ   %.1f" % press_time,17,g.MILK,325,g.CENTER,g.heavy)
 
+# The second pivot of the lightning run can land behind the driver.
+# Guide the camera to a live target without moving the driver's crosshair.
+func track_pin(circuit: Circuit) -> void:
+	pin_index = -1
+	if not circuit or circuit.struck or circuit.slipping: return
+	match circuit.move:
+		Circuit.Move.BOLT:
+			if circuit.pin_hp[1]>0: pin_index = 1
+		Circuit.Move.FENCE, Circuit.Move.SLING, Circuit.Move.SWEEP:
+			if circuit.pin_hp[0]>0: pin_index = 0
+			if circuit.move==Circuit.Move.FENCE and circuit.pin_hp[1]>0:
+				var cam := get_viewport().get_camera_3d()
+				if cam and cam.is_position_in_frustum(circuit.route.pins[1]+Circuit.TIP):
+					pin_index = 1
+	if pin_index>=0: _post = circuit.route.pins[pin_index]+Vector3.UP*2.52
+
+func _pin_marker(g: Ink) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if not cam: return
+	var size := canvas.size
+	var local := cam.to_local(_post)
+	var side := -1. if local.x<0. else 1.
+	var anchor := Vector2(size.x*.5+side*(size.x*.5-81.),size.y*.396)
+	var direction := Vector2(side,0.)
+	if not cam.is_position_behind(_post):
+		var screen := cam.unproject_position(_post)
+		if screen.x>=64. and screen.x<=size.x-64.:
+			anchor = Vector2(screen.x,clampf(screen.y-42.,202.,size.y-146.))
+			if absf(anchor.x-size.x*.5)<68. and absf(anchor.y-size.y*.5)<47.:
+				anchor.y = size.y*.5-52.
+			direction = Vector2.UP if screen.y<anchor.y else Vector2.DOWN
+	if clock-entered<1.94 and anchor.x<525.:
+		anchor.y = minf(anchor.y,size.y*.61-102.)
+	canvas.draw_set_transform(anchor)
+	g.polygon([-50,-13,51,-13,45,13,-56,13],g.INK,2,g.CYAN)
+	g.text(-47,5,"ШТЫРЬ %02d"%(pin_index+1),15,g.MILK,90,g.CENTER,g.heavy)
+	var offset := 65. if direction.x!=0. else 23.
+	canvas.draw_set_transform(anchor+direction*offset,direction.angle())
+	g.polygon([-6,-10,8,0,-6,10,-3,0],g.CYAN,2)
+	canvas.draw_set_transform(Vector2.ZERO)
+
 func _nameplate() -> String:
+	if shustrik: return "ШУСТРИК"
 	if kuzina: return "КУЗИНА"
 	return "РЕГЕНТ" if regent else "БУРМАЛДА"
 
 func _accent(g: Ink) -> Color:
+	if shustrik:
+		return [Color("64dcff"),Color("ffb64a"),Color("b8a0ff")][phase-1]
 	if kuzina:
 		return [Color("ff942c"),Color("7ee3ff"),Color("ff5353")][phase-1]
 	return g.RUST if regent else [g.GOLD,PINK,g.RED][phase-1]
@@ -88,6 +139,9 @@ func _phase_card(g: Ink) -> void:
 		if grounded:
 			headline = "ОТКАЗ ДВИГАТЕЛЕЙ"
 			tactic = "Уходите от тарана"
+	if shustrik:
+		headline = SHUSTRIK_PHASES[phase-1]
+		tactic = ["Стреляйте после рывка","Сбивайте штыри","Выбейте второй штырь"][phase-1]
 	g.text(20,5,headline,30,g.MILK,355,g.LEFT,g.slant)
 	g.polygon([-26,20,358,20,339,52,-26,52],accent,3)
 	g.text(20,43,tactic,18,g.INK,310,g.LEFT,g.heavy)
@@ -119,7 +173,7 @@ func _intro(g: Ink) -> void:
 	if kuzina and clock< -4.:
 		_call(g)
 		return
-	var stripe := _accent(g) if kuzina or regent else PINK
+	var stripe := _accent(g) if kuzina or regent or shustrik else PINK
 	var reveal := smoothstep(-3.72,-3.44,clock) if kuzina else smoothstep(-3., -2.72, clock)
 	var exit_slide := smoothstep(-.25, 0., clock)
 	var progress := reveal - exit_slide
@@ -147,6 +201,7 @@ func _intro(g: Ink) -> void:
 	canvas.draw_set_transform(anchor + Vector2(-585. * lag * factor,0), -.069, Vector2.ONE * factor)
 	g.polygon([-50,51,497,48,474,95,-50,95], stripe, 4)
 	var role := "СМОТРИТЕЛЬ ПОЛИГОНА" if regent else "ДИРЕКТОР КОНЦЕРНА «ЗЕНИТ»"
+	if shustrik: role = "«МОЛНИЯ»"
 	g.text(35,81,"«ВОСКРЕСШАЯ»" if kuzina else role,24,g.INK,433,g.LEFT,g.heavy)
 
 	if kuzina:
@@ -160,22 +215,30 @@ func _bar(g: Ink) -> void:
 	var accent := _accent(g)
 	g.polygon([-284,-58,284,-58,267,0,-267,0],g.INK)
 	g.polygon([-283,-56,-206,-56,-214,-30,-275,-30],accent)
-	g.text(-276,-36,"КВ-02" if kuzina else ("РАНГ II" if regent else "БМ-09"),16,g.INK,62,g.CENTER,g.heavy)
+	var badge := "КВ-02" if kuzina else ("РАНГ II" if regent else "БМ-09")
+	g.text(-276,-36,"№ 03" if shustrik else badge,16,g.INK,62,g.CENTER,g.heavy)
 	g.text(-197,-34,_nameplate(),20,g.MILK,161,g.LEFT,g.slant)
 	var caption: String = ["I","II","III"][phase-1]+"  /  "+TITLES[phase-1]
 	if regent: caption = "I  /  ПЕРЕХВАТ" if phase==1 else "II  /  ФОРСАЖ"
 	if kuzina:
 		caption = ["I  /  РУЛЁЖКА","II  /  В ВОЗДУХЕ","III  /  КАСАНИЕ"][phase-1]
 		if grounded: caption = ["I","II","III"][phase-1]+"  /  НА ЗЕМЛЕ"
-	g.text(-40,-35,caption,16,accent,202,g.LEFT,g.heavy)
+	if shustrik:
+		caption = ["I","II","III"][phase-1]+"  /  "+SHUSTRIK_PHASES[phase-1]
+		# Two copper cells mirror the actual capacitor, even when driving head-on.
+		g.polygon([145,-51,154,-51,148,-43,154,-43,141,-31,145,-41,139,-41],g.GOLD)
+		for i in 2:
+			var x := 161.+i*19.
+			g.polygon([x,-49,x+16,-49,x+12,-35,x-4,-35],g.GOLD if i<charge else g.STEEL)
+	g.text(-40,-35,caption,16,accent,170 if shustrik else 202,g.LEFT,g.heavy)
 	g.text(169,-34,"%d%%" % ceili(ratio * 100.),19,g.MILK,92,g.RIGHT,g.heavy)
 	g.box(-258,-23,516,12,g.STEEL)
 	g.box(-258,-23,516 * ratio,12,accent)
 	# Nine cells, with the three groups respecting the real HP thresholds.
-	for cutoff: float in ([] if regent or kuzina else [.10,.20,.30+.35/3.,.30+.7/3.,.65+.35/3.,.65+.7/3.]):
+	for cutoff: float in ([] if regent or kuzina or shustrik else [.10,.20,.30+.35/3.,.30+.7/3.,.65+.35/3.,.65+.7/3.]):
 		g.box(-259.+516.*cutoff,-23,2,12,g.INK)
 	var thresholds := [.50] if regent else [.30,.65]
-	if kuzina: thresholds = [.30,.70]
+	if kuzina or shustrik: thresholds = [.30,.70]
 	for cutoff: float in thresholds:
 		var x := -258. + 516. * cutoff
 		g.box(x-3,-25,6,16,g.INK)

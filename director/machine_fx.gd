@@ -2,6 +2,7 @@ extends "res://fx.gd"
 ## Dedicated instance of the game's bounded MultiMesh batches. All points stay
 ## in world space after emission, including when the BM-09 pivots mid-combo.
 const Kuzina = preload("res://director/kuzina.gd")
+const Shustrik = preload("res://director/shustrik.gd")
 const Regent = preload("res://director/regent.gd")
 const Machine = preload("res://director/burmalda.gd")
 const FUCHSIA := Color("ff276e")
@@ -21,6 +22,8 @@ var _regent_id := 0
 var _regent_last := Vector3.ZERO
 var _regent_attack := false
 var _tread_in := 0.
+var _running := false
+var _cells := 2
 signal cue(id: String, point: Vector3, volume: float)
 signal quake(point: Vector3, amount: float)
 
@@ -250,4 +253,38 @@ func taxi(dt: float, cat: Kuzina, travel: float) -> void:
 		for side: float in [-1.,1.]:
 			var p := cat.position+Vector3(side*3.39,.19,-3.22)
 			_add(Kind.CLOUD,p,Vector3(side*2.,.88,-4.),Vector3(1.52,.62,2.76),Color("b8daed88"),.55)
+	tick(dt,cat,0.)
+
+func reset_trail() -> void:
+	_previous = Vector3.INF
+	_ribbons.clear()
+	_running = false
+	_tread_in = 0.
+
+func shustrik(dt: float, cat: Shustrik) -> void:
+	if _previous.is_finite() and dt>0.:
+		var speed := _previous.distance_to(cat.position)/dt
+		if not _running and speed>23.:
+			_running = true
+			cue.emit("throttle",cat.position,-11.)
+		elif _running and speed<9.:
+			_running = false
+			cue.emit("brake",cat.position,-13.)
+		if cat.charge>_cells: cue.emit("selector",cat.position,-14.)
+		_cells = cat.charge
+		_tread_in -= dt
+		if _tread_in<=0.:
+			_tread_in = .05
+			for i in 2:
+				# Store rear tyre contact points, not just the axle centre. The
+				# inner and outer tracks have different radii in a drift.
+				var p := cat.rig.wheels[1+2*i].global_position
+				p.y = .056
+				if _ribbons.size()<=i: _ribbons.append(p)
+				if speed>7.:
+					_stream(_ribbons[i],p,.45,Color("28232baa"),1.93)
+					var drift := cat.basis*Vector3(1.69*(2*i-1),1.1,-2.16)
+					_add(Kind.CLOUD,p,drift,Vector3(.91,.67,1.56),DUST,.48)
+				_ribbons[i] = p
+	_previous = cat.position
 	tick(dt,cat,0.)
