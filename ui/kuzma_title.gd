@@ -5,6 +5,7 @@ const NAMES := ["I   /   ВОСЕМЬ ШАГОВ","II   /   ВЕРХНИЙ ПУ�
 var canvas := Control.new()
 var boss: Kuzma
 const Plant = preload("res://director/foundry.gd")
+const Shop = preload("res://director/press_shop.gd")
 const Field = preload("res://director/workshop13_field.gd")
 var battle: Field
 var intro := 0.
@@ -68,6 +69,7 @@ func _paint() -> void:
 	if not is_instance_valid(boss): return
 	_lock(g,size,fit)
 	_factory(g,size,fit)
+	_riggers(g,size,fit)
 	canvas.draw_set_transform(Vector2(size.x*.5,size.y-19.*fit),0.,Vector2.ONE*fit)
 	g.polygon([-301,-88,301,-88,273,0,-273,0],g.INK)
 	var accent := g.RED if boss.winding_up else g.CYAN
@@ -137,3 +139,29 @@ func _factory(g: Ink, size: Vector2, fit: float) -> void:
 	if plant.night and not plant.restored() and not plant.molten and i<0:
 		g.box(-175,10,350,4,g.STEEL)
 		g.box(-175,10,350*plant.power/Plant.REPAIR,4,g.CYAN)
+
+# Keep environmental warnings under the sight, clear of the overhead blade cue.
+func _riggers(g: Ink, size: Vector2, fit: float) -> void:
+	if not battle: return
+	var shop := battle.shop
+	var i := shop.danger
+	var warning := i>=0
+	var accent := g.RED if warning else g.GOLD
+	var caption := ""
+	if not warning:
+		for j in 3:
+			if shop.timer[j]>0.:
+				i = j
+				break
+	if i>=0:
+		caption = "%s   /   %s   /   %.1f с"%[Shop.LABELS[i],"УЕЗЖАЙТЕ" if warning else "ДО УДАРА",shop.timer[i]]
+	elif shop.target>=0:
+		caption = "G    /    %s"%("СБРОСИТЬ ГРУЗ" if shop.target==Shop.CRANE else "ВКЛЮЧИТЬ "+Shop.LABELS[shop.target])
+		accent = g.CYAN
+	else: return
+	canvas.draw_set_transform(Vector2(size.x*.5,size.y-190.*fit),0.,Vector2.ONE*fit)
+	g.polygon([-172,-19,172,-19,159,19,-159,19],g.INK,2,accent)
+	g.text(-152,4,caption,16,accent,304,g.CENTER,g.heavy)
+	if i>=0:
+		g.box(-147,10,294,4,g.STEEL)
+		g.box(-147,10,294*(1.-shop.progress(i)),4,accent)

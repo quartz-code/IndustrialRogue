@@ -3,6 +3,8 @@ extends "res://main.gd"
 const Field = preload("res://director/workshop13_field.gd")
 const Rig = preload("res://models/kuzma.gd")
 var battle: Field
+const Shop = preload("res://director/press_shop.gd")
+var presses := preload("res://models/press_shop.gd").new()
 var machinery := preload("res://models/foundry.gd").new()
 var hall := preload("res://models/workshop13.gd").new()
 var score := preload("res://director/workshop13_score.gd").new()
@@ -41,7 +43,10 @@ func _ready() -> void:
 	k.modules.broken.connect(func(_i: int): hud.note("Пушка сорвана"))
 	k.salvo.connect(_fire)
 	k.crash.connect(_impact)
-	k.crash.connect(func(p: Vector3,_radius: float): battle.plant.strike(p))
+	battle.shop.warning.connect(func(i: int,p: Vector3):
+		foley.at("relay" if i==Shop.CRANE else "press_lock",p,-8.))
+	battle.shop.dropped.connect(func(p: Vector3): foley.at("shear",p,-9.))
+	battle.shop.hit.connect(_shop_hit)
 	battle.plant.splash.connect(_splash)
 	battle.plant.pickup.connect(func(p: Vector3, stored: bool):
 		if stored: hud.note("Деталь подобрана   /   Ремонт быстрее на 2 с")
@@ -74,7 +79,37 @@ func create_field() -> Run:
 	battle = Field.new()
 	hall.add_child(machinery)
 	machinery.build(art,battle.plant,hall.floor_mat)
+	hall.add_child(presses)
+	presses.build(art)
+	_set_machinery()
 	return battle
+
+func _set_machinery() -> void:
+	var shop := battle.shop
+	hall.floor_mat.set_shader_parameter("rig_zones",shop.zones)
+	for i in 2:
+		presses.press(i,shop.point(i),shop.height(i),shop.progress(i),shop.zones[i].w>=1.)
+	var lower := smoothstep(4.5,6.,Shop.RESET-shop.cooldown[Shop.CRANE]) if not shop.loaded and shop.cooldown[Shop.CRANE]>0. else 0.
+	presses.crane(shop.point(Shop.CRANE)+Vector3.UP*18.,shop.cargo,shop.loaded,shop.progress(Shop.CRANE),lower)
+
+func _shop_hit(index: int, centre: Vector3, on_player: bool, on_boss: bool) -> void:
+	var crane := index==Shop.CRANE
+	foley.at("land" if crane else "press",centre,-5.)
+	effects._shockwave(centre,Shop.RADII[index],Rig.ICE if on_boss else Rig.RED)
+	var at := centre+Vector3.UP*.52
+	if on_boss:
+		at = battle.boss.position+Vector3.UP*1.7
+		hud.note("%s   /   Кузьма −%d"%[Shop.LABELS[index],Shop.DAMAGE[index]])
+		foley.at("shear",at,-11.)
+		effects.embers(at,2.4)
+	elif crane:
+		hud.note("Падение груза   /   Лента остановлена")
+	for j in 4:
+		effects._burst(at+Vector3.RIGHT.rotated(Vector3.UP,PI*.5*j)*2.1,9,13.)
+	hall.strobe.position = at+Vector3.UP
+	hall.strobe.light_energy = 5.
+	view.impact = maxf(view.impact,.32*(1.-smoothstep(4.,33.,actor.position.distance_to(centre))))
+	if on_player: handling.shock(.7)
 
 func _intro(dt: float) -> void:
 	var k := battle.boss
@@ -152,11 +187,13 @@ func _physics_process(dt: float) -> void:
 	if k.stage==3 and not plant.night: sound.cue("cutoff",-7.,"SFX")
 	plant.set_phase(k.stage)
 	machinery.animate(plant)
+	_set_machinery()
 	var darkness := (.27 if plant.restored() else 1.) if k.stage==3 else (.66 if k.stage==4 else .18)
 	hall.lighting(env,sun,move_toward(hall.night,darkness,dt*1.52),k.rig)
 	titles.canvas.queue_redraw()
 
 func _escape(machine: Rig) -> void:
+	presses.hide()
 	finale = 0.
 	wreck = machine
 	wreck.reparent(world)
@@ -207,6 +244,7 @@ func _frame_rescue(drop: float) -> void:
 func _finale(dt: float) -> void:
 	var t := finale
 	finale += dt
+	wreck.pilot.watch(battle.seconds+finale,0.,0.)
 	effects.tick(dt,actor,0.)
 	hall.strobe.light_energy = move_toward(hall.strobe.light_energy,0.,dt*10.)
 	var rise := smoothstep(.2,2.21,finale)
@@ -242,10 +280,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			if finale>=0.:
 				finish(true)
 				return
+		if (event.physical_keycode==KEY_G or code==KEY_G) and mode==Mode.FIGHT and intro<0. and finale<0.:
+			if not battle.shop.order():
+				hud.note("Нет питания   /   Восстановите свет" if not battle.shop.power else "Заманите Кузьму под пресс или груз")
+			return
 		if code>=KEY_F1 and code<=KEY_F4 and mode==Mode.FIGHT and finale<0.:
 			if intro>=0.: _release()
 			battle.boss.drill(code-KEY_F1+1,actor.position)
 			battle.plant.set_phase(battle.boss.stage,true)
+			battle.shop.reset(code!=KEY_F3)
 			if code==KEY_F3: sound.cue("cutoff",-7.,"SFX")
 			battle.hp = battle.max_hp
 			return

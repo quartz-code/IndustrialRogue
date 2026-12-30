@@ -69,6 +69,7 @@ func build(art: Art) -> void:
 			# Park the hoists beside the kiln mouths.
 			var hook_z := z+4.
 			var kiln: float = Plant.LANES[0 if side>0. else 1]
+			if absf(hook_z-Plant.LANES[0])<6.: hook_z = Plant.LANES[0]+9.
 			if absf(hook_z-kiln)<7.: hook_z = kiln+9.*signf(hook_z-kiln)
 			steel.plate(Vector3(24*side,19,hook_z),Vector3(4.,1.4,2.),TRUSS,.32)
 			var hook := Vector3(24*side,12.+j%3,hook_z)

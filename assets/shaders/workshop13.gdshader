@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded;
 #include "res://assets/shaders/foundry.gdshaderinc"
+#include "res://assets/shaders/press_shop.gdshaderinc"
 uniform float night = 0.;
 uniform vec3 spider;
 uniform vec4 prints[8];
@@ -31,6 +32,9 @@ void fragment(){
 	base += vec3(.19,.62,.75)*lamp(q,vec2(18.,0.),vec2(1.7,5.))*(.84-.69*night);
 	base += vec3(.89,.047,.1)*lamp(q,vec2(35.,0.),vec2(2.,6.))*(.33+.63*night);
 	base *= 1.-.65*seam;
+	vec4 die = abs(p.y-rig_zones[0].y)<abs(p.y-rig_zones[1].y) ? rig_zones[0] : rig_zones[1];
+	float aa = clamp(.5*max(fwidth(p.x),fwidth(p.y)),.014,.1);
+	base = press_bed(p,die,base,scratch,aa);
 	base *= 1.-.93*lamp(p,spider.xz,vec2(10.,11.)+spider.y*.22);
 	// Contact shadows and hot streaks follow the actual eight blade tips.
 	for (int i=0; i<8; i++) {
@@ -41,5 +45,5 @@ void fragment(){
 	}
 	float dark = smoothstep(.71,1.,night);
 	base *= 1.-.917*dark;
-	ALBEDO = plant_floor(p,base,scratch,dark);
+	ALBEDO = shop_signals(p,die,plant_floor(p,base,scratch,dark),aa);
 }
