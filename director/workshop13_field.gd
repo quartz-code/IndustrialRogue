@@ -53,7 +53,9 @@ func tick(delta: float, player: Node3D) -> void:
 	# into the tyre model on the following tick.
 	var car := player as CharacterBody3D
 	car.velocity += plant.carried
+	var before := guns.shots
 	super.tick(delta,car)
 	car.velocity -= plant.carried
 	if not completed and hp>0:
+		if guns.shots>before: boss.gunshot(car.position)
 		shop.advance(delta,car.position,boss.position,boss.stage!=3 or plant.restored())

@@ -82,17 +82,45 @@ func _paint() -> void:
 	g.box(-265,-24,530.*boss.hp/boss.hull,13,g.CYAN)
 	for mark: float in [.2,.5,.75]: g.box(-267+530*mark,-24,5,13,g.INK)
 	if boss.stage==3:
-		if boss.cycle>0. and boss.cycle<2.63:
-			# This stays visible even when the windscreen hides the floor stencil.
-			canvas.draw_set_transform(Vector2(size.x*.5,size.y*.32),0.,Vector2.ONE*fit)
-			var danger := g.RED if boss.in_zone else g.CYAN
-			g.polygon([-123,-18,123,-18,111,15,-111,15],g.INK,2,danger)
-			var label := "ПОД КЛИНКОМ" if boss.in_zone else "ВНЕ УДАРА"
-			g.text(-110,5,label,18,danger,220,g.CENTER,g.heavy)
-			g.box(-104,10,208*(1.-boss.pulse),4,danger)
 		canvas.draw_set_transform(Vector2(size.x*.5,99.*fit),0.,Vector2.ONE*fit)
+		var sound := "ВЫСТРЕЛ" if boss.report>0. else ("МОТОР" if boss.noise else "НАКАТ")
+		var heard := "СЛЫШНО" if boss.audible() else "ТИХО"
 		g.polygon([-138,-10,138,-10,125,24,-125,24],g.INK)
-		g.text(-118,13,"МОТОР  /  СЛЫШНО" if boss.noise else "НАКАТ  /  ТИХО",16,g.RED if boss.noise else g.CYAN,236,g.CENTER,g.heavy)
+		g.text(-118,13,sound+"  /  "+heard,16,g.RED if boss.audible() else g.CYAN,236,g.CENTER,g.heavy)
+	if boss.stage>=3 and boss.cycle>0.: _threat(g,size,fit)
+
+# The floor can disappear under the bonnet. Keep a second warning in view
+# and use the same countdown as the blade, skates and vulnerability window.
+func _threat(g: Ink, size: Vector2, fit: float) -> void:
+	var danger := boss.in_zone
+	var label := ""
+	var left := 1.-boss.pulse
+	if boss.stage==3:
+		if boss.cycle<Kuzma.LISTEN:
+			label = "СЛУШАЕТ"
+			left = 1.-boss.cycle/Kuzma.LISTEN
+			danger = boss.audible()
+		elif boss.winding_up:
+			label = "ПОД КЛИНКОМ" if danger else "ВНЕ УДАРА"
+			if boss.echoing: label = "ЭХО   /   "+label
+	elif boss.winding_up or boss.sliding:
+		var pass_id := "II" if boss.returning else "I"
+		var approach := "НА ПУТИ"
+		var cam := canvas.get_viewport().get_camera_3d()
+		if cam and cam.is_position_behind(boss.global_position): approach = "СЗАДИ"
+		label = "ТАРАН "+pass_id+"   /   "+(approach if danger else "ВНЕ ПОЛОСЫ")
+		if boss.sliding: left = 0.
+	elif boss.exposed:
+		danger = false
+		label = "КОРПУС   ×1,55"
+		left = 1.-(boss.cycle-Kuzma.BACK_STOP)/Kuzma.COOL
+	if label.is_empty(): return
+	var colour := g.RED if danger else g.CYAN
+	var y := 148. if boss.stage==3 else 109.
+	canvas.draw_set_transform(Vector2(size.x*.5,y*fit),0.,Vector2.ONE*fit)
+	g.polygon([-146,-18,146,-18,134,15,-134,15],g.INK,2,colour)
+	g.text(-131,5,label,18,colour,262,g.CENTER,g.heavy)
+	g.box(-126,10,252*clampf(left,0.,1.),4,colour)
 
 func _factory(g: Ink, size: Vector2, fit: float) -> void:
 	if not battle: return
@@ -117,7 +145,10 @@ func _factory(g: Ink, size: Vector2, fit: float) -> void:
 			accent = g.RED if plant.surge[i]>0. else g.GOLD
 	elif plant.night and not plant.restored():
 		if plant.range_m<Plant.RADIUS:
-			if plant.working: caption = "РЕМОНТ   /   ОСТАВАЙТЕСЬ В КРУГЕ   /   %.1f с"%(Plant.REPAIR-plant.power)
+			if boss.in_zone and boss.winding_up:
+				caption = "УХОДИТЕ   /   РЕМОНТ СОХРАНИТСЯ"
+				accent = g.RED
+			elif plant.working: caption = "РЕМОНТ   /   ОСТАЛОСЬ %.1f с"%(Plant.REPAIR-plant.power)
 			else: caption = "ЭЛЕКТРОЩИТ    /    ОСТАНОВИТЕСЬ В КРУГЕ"
 		else:
 			caption = "НЕТ СВЕТА   /   ЩИТ 0%d   /   %d м   /   %d%%"%[plant.nearest+1,ceili(plant.range_m),int(100.*plant.power/Plant.REPAIR)]
