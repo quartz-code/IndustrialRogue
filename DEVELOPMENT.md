@@ -1,6 +1,6 @@
 # Разработка IndustrialRogue
 
-Версия v0.4.2.8, ветка work/v0.4.2.8, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
+Godot Standard 4.7.2, рендерер Compatibility. Откройте `project.godot` и сверьте `config/version` с текущей веткой. Тестовые сборки распространяются через GitHub Releases.
 
 ## Codex Cloud
 
@@ -22,6 +22,12 @@ bash tools/setup_environment.sh --lite
 Скрипты принимают GODOT, BLENDER и XVFB с абсолютным путём. Для Linux x86-64 недостающий Godot берётся из [релиза 4.7.2](https://github.com/godotengine/godot/releases/tag/4.7.2-stable). SHA-512 обоих архивов закреплены по SHA512-SUMS.txt. Кэш по умолчанию — ~/.cache/industrialrogue (учитывает XDG_CACHE_HOME, переопределяется IR_CACHE). Шаблоны занимают около 344 МиБ плюс архив в кэше. Распаковываются только desktop-файлы в новый каталог XDG_DATA_HOME/godot/export_templates/4.7.2.stable (по умолчанию под ~/.local/share). Неполный существующий каталог исправляйте через менеджер шаблонов Godot.
 
 В Debian с правами root скрипт использует APT для недостающих пакетов. Без root на Debian 13 Xvfb извлекается локально из проверенного APT пакета. Если нет системных библиотек, curl, unzip или Blender, добавьте недостающее в образ. Для произвольных команд выполните `source tools/environment.sh`, затем используйте `"$GODOT"` и `"$BLENDER"`. Штатные скрипты делают это сами.
+
+## Скиллы проекта
+
+В [каталоге](.agents/skills/README.md) выберите задачу или укажите скилл прямо в запросе Codex. Например, «$vehicle-engineering Проверь, почему после смены шасси стенд и разгон на трассе расходятся» или «$game-testing Воспроизведи потерю награды у гостя после повторного входа».
+
+Для разбора журналов используйте [таблицу сценариев и проверку логов](.agents/skills/game-testing/SKILL.md). Для съёмки мастерской, боя или отдельной дуэли смотрите [режимы захвата](.agents/skills/visual-qa/SKILL.md). Перед оценкой ускорения сверьте [условия замеров](.agents/skills/performance-optimization/SKILL.md).
 
 ## Проверки
 
@@ -73,7 +79,7 @@ python3 .agents/skills/game-trailer/scripts/review.py docs/kuzina/IndustrialRogu
 )
 ```
 
-Сверьте AABB, треугольники и 12 файлов .res. Draco не используется. Для намеренной замены всех моделей предусмотрен tools/generate_assets.sh.
+Сверьте AABB, треугольники и 12 файлов .res. Для проверки содержимого есть [сравнение сеток в Godot](.agents/skills/blender-modeling/SKILL.md#проверь-сетки-до-переноса). Draco не используется. Для намеренной замены всех моделей предусмотрен tools/generate_assets.sh.
 
 ### Оборудование мастерской v0.4.0.1
 
@@ -118,7 +124,7 @@ Godot распространяется по MIT, уведомления и ст�
 
 ## Арсенал v0.4.2
 
-- `tools/run_tests.sh --only arsenal` проверяет профиль v3 → v4, физический монтаж, ошибки записи и боевые расчёты. Сценарий входит в общий набор. Сетевые тесты используют протокол 421.
+- `tools/run_tests.sh --only arsenal` проверяет профиль v3 → v4, физический монтаж, ошибки записи и боевые расчёты. Сценарий входит в общий набор. Текущую версию протокола для сетевых тестов определяет `Session.VERSION` в [net/session.gd](net/session.gd).
 - `tools/build_arsenal.sh` запускает Blender и cook.gd. Проверьте выведенные границы, число треугольников и перенесите семь ресурсов .res из созданного каталога в assets/models. Команда `python3 tools/generators/arsenal.py` обновляет десять отдельных WAV.
 - По умолчанию генератор использует готовую сетку АП-30 из `assets/models/hammer.res`. Для повторного импорта её внешнего вида на основе ТМ-84 из `KesFoxG/Models-FK` (ревизия `f0e9aea`) выполните `TM84_GLB="../Models-FK/TM84/TM84.glb" tools/build_arsenal.sh`. Исходник требуется только для этого шага. Проверьте положение ствола и опоры СУО на кадрах `10_hammer` и `12_installed`.
 - `tools/capture_screenshots.sh --arsenal` сохраняет кадры в .local-test/shots-v042. Для одного локального прохода задайте IR_SOLO_ONLY=1. После проверки перенесите PNG в docs/v0.4.2.
