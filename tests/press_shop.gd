@@ -14,7 +14,28 @@ func look(label: String, eye: Vector3, focus: Vector3, angle := 56.) -> void:
 	game.hud.show()
 	game.titles.canvas.show()
 
+func cutoff() -> void:
+	# The motor brake holds steel before release, never after. The camera
+	# and the slide of the car have no bearing on the locked impact point.
+	for rate in [30,60,120]:
+		var shop := Shop.new()
+		var dt := 1./float(rate)
+		var marks: Array[Vector3] = []
+		shop.hit.connect(func(_i: int,p: Vector3,_car: bool,_bot: bool): marks.append(p))
+		var driver := Vector3(12,0,23)
+		var body := Vector3(0,6.35,7)
+		for j in 2:
+			shop.reset(true)
+			for i in roundi(3.34*rate): shop.advance(dt,driver,body,true)
+			check(shop.target==Shop.CRANE and shop.order(),"crane ready at %d Hz"%rate)
+			var mark := shop.point(Shop.CRANE)
+			for i in rate*(j+1)/2: shop.advance(dt,driver,body,true)
+			for i in rate*2: shop.advance(dt,driver,Vector3(0,6.35,20),false)
+			if j==0: check(shop.loaded and marks.is_empty(),"power cut cancels uncommitted drop")
+			else: check(not shop.loaded and marks==[mark] and shop.shatter>1.,"released load respects gravity and misses a moving target")
+
 func exercise() -> void:
+	cutoff()
 	seed(812)
 	change_scene_to_file("res://director/workshop13.tscn")
 	await scene_changed
@@ -63,15 +84,17 @@ func exercise() -> void:
 	tap(KEY_F1)
 	step(200)
 	check(shop.target==Shop.CRANE and absf(shop.x)<.6,"loaded crane traverses the belt")
-	await look("05-bridge",Vector3(-23.,9.,24.),Vector3(1.,10.,5.),60.)
+	await look("05-bridge",Vector3(21.,10.,28.),Vector3(-1.,10.,5.),56.)
 	tap(KEY_G)
 	var aim := shop.x
 	step(63)
 	check(not shop.loaded and shop.x==aim and shop.cargo.y<Shop.TRAVEL,"magnet releases above fixed point")
-	await look("06-drop",Vector3(-17.,4.7,22.),Vector3(0.,8.,6.))
+	await look("06-drop",Vector3(14.,9.,25.),Vector3(0.,9.,5.))
 	step(39)
 	check(hits==[0,2] and k.hp==k.hull-Shop.DAMAGE[2] and f.plant.halted[0]>2.8,"bundle hits walker and trips feed")
-	await look("07-impact",Vector3(-17.,4.7,22.),Vector3(0.,8.,6.))
+	check(game.presses.scrap[0].visible and shop.contact[Shop.CRANE]>k.FLOOR,"loaded beams break above the chassis")
+	step(12)
+	await look("07-impact",Vector3(14.,9.,25.),Vector3(0.,9.,5.))
 	k.stun = 40.
 	var before := f.hp
 	place(Shop.CENTRES[1])

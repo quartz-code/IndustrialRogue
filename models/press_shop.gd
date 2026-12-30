@@ -30,6 +30,7 @@ var cable: MeshInstance3D
 var magnet: MeshInstance3D
 var beacons: MeshInstance3D
 var bundle: MeshInstance3D
+var scrap: Array[MeshInstance3D] = []
 
 func build(art: Art) -> void:
 	var crown := _crown()
@@ -177,6 +178,41 @@ func _build_crane() -> void:
 	beacons = Rig.part(magnet,bulbs.bake(),"Overload")
 	bundle = Rig.part(self,_cargo(),"Billets")
 	bundle.hide()
+	# The bands snap at impact. Each of the six sections breaks in two.
+	var b := Batch.new()
+	b.plate(Vector3.ZERO,Vector3(.22,1.08,2.37),FRAME,.04)
+	for side: float in SIDES:
+		b.plate(Vector3(0,side*.54,0),Vector3(1.41,.2,2.37),STEEL,.045)
+		b.plate(Vector3(0,side*.65,.47),Vector3(1.45,.055,.29),OCHRE)
+	var section := b.bake()
+	for i in 12:
+		var fragment := Rig.part(self,section,"Offcut")
+		fragment.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fragment.hide()
+		scrap.append(fragment)
+
+func scatter(centre: Vector3, elapsed: float) -> void:
+	# Solve the ballistic arc up to the floor, then a short damped bounce.
+	# Poses are a pure function of encounter time, including on pause.
+	if elapsed>=2.6:
+		for part in scrap:
+			if part.visible: part.hide()
+		return
+	for i in scrap.size():
+		var piece := scrap[i]
+		var side := -1. if i<6 else 1.
+		var start := centre+Vector3((i%3-1)*1.76,.71 if i%6>2 else -.71,1.29*side)
+		var rise := 3.2+1.12*(i%4)
+		var land := (rise+sqrt(rise*rise+36.*maxf(0.,start.y-.65)))/18.
+		var t := elapsed-land
+		piece.visible = t<.62
+		if not piece.visible: continue
+		var forward := Vector3((i%3-1)*.86+sin(2.4*i)*.31,0,side).normalized()
+		var travel := elapsed if t<0. else land+.38*t
+		piece.position = start+forward*(4.+.91*(i%5))*travel
+		piece.position.y = start.y+rise*elapsed-9.*elapsed*elapsed if t<0. else .65+maxf(0.,3.2*t-9.*t*t)
+		piece.rotation = Vector3(2.8*side,(i%3-1)*1.2,1.7*sin(i*8.))*travel
+		piece.scale = Vector3.ONE*(1.-smoothstep(.27,.63,t))
 
 func _girder() -> ArrayMesh:
 	var b := Batch.new()

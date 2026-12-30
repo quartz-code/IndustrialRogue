@@ -91,6 +91,7 @@ func _set_machinery() -> void:
 		presses.press(i,shop.point(i),shop.height(i),shop.progress(i),shop.zones[i].w>=1.)
 	var lower := smoothstep(4.5,6.,Shop.RESET-shop.cooldown[Shop.CRANE]) if not shop.loaded and shop.cooldown[Shop.CRANE]>0. else 0.
 	presses.crane(shop.point(Shop.CRANE)+Vector3.UP*18.,shop.cargo,shop.loaded,shop.progress(Shop.CRANE),lower)
+	presses.scatter(Vector3(shop.origin,shop.contact[Shop.CRANE],shop.point(Shop.CRANE).z),shop.shatter)
 
 func _shop_hit(index: int, centre: Vector3, on_player: bool, on_boss: bool) -> void:
 	var crane := index==Shop.CRANE
@@ -282,7 +283,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 		if (event.physical_keycode==KEY_G or code==KEY_G) and mode==Mode.FIGHT and intro<0. and finale<0.:
 			if not battle.shop.order():
-				hud.note("Нет питания   /   Восстановите свет" if not battle.shop.power else "Заманите Кузьму под пресс или груз")
+				hud.note(battle.shop.blocked(battle.boss.position))
 			return
 		if code>=KEY_F1 and code<=KEY_F4 and mode==Mode.FIGHT and finale<0.:
 			if intro>=0.: _release()

@@ -23,12 +23,13 @@ var power := true
 var x := HOME
 var cargo := Vector3.ZERO
 var loaded := true
+var shatter := 3.
 var ride := 0.
 var origin := 0.
 var timer: Array[float] = [0.,0.,0.]
 var delay: Array[float] = [0.,0.,0.]
 var cooldown: Array[float] = [0.,0.,0.]
-var contact: Array[float] = [.1,.1]
+var contact: Array[float] = [.1,.1,1.5]
 var crossed: Array[bool] = [false,false]
 var target := -1
 var danger := -1
@@ -46,12 +47,14 @@ func reset(online: bool) -> void:
 	cooldown.fill(0.)
 	crossed.fill(false)
 	contact.fill(.1)
+	contact[CRANE] = 1.5
 	target = -1
 	danger = -1
 	ride = 0.
 	x = HOME
 	origin = HOME
 	loaded = true
+	shatter = 3.
 	cargo = Vector3(x,TRAVEL,Plant.LANES[0])
 	_paint()
 
@@ -75,10 +78,18 @@ func _arm(i: int, seconds: float) -> void:
 # The commander sees the same target as the driver's G prompt. A remote
 # strike locks the footprint, never the moving opponent.
 func order() -> bool:
-	if target<0 or not ready(target): return false
+	if target<0 or not ready(target) or timer.max()>0.: return false
 	_arm(target,RELEASE if target==CRANE else REMOTE)
 	target = -1
 	return true
+
+func blocked(at: Vector3) -> String:
+	if not power: return "Нет питания   /   Восстановите свет"
+	if timer.max()>0.: return "Механизм уже запущен"
+	for i in 3:
+		if cooldown[i]>0. and covers(i,at,2.6):
+			return "%s   /   Готовность через %d с"%[LABELS[i],ceili(cooldown[i])]
+	return "Заманите Кузьму под пресс или груз"
 
 func shell(at: Vector3) -> void:
 	for i in 2:
@@ -112,13 +123,13 @@ func _trolley(dt: float) -> void:
 		if timer[CRANE]<=DESCENT:
 			if loaded: dropped.emit(point(CRANE))
 			loaded = false
-			y = lerpf(TRAVEL,1.5,pow(1.-timer[CRANE]/DESCENT,2.))
+			y = lerpf(TRAVEL,contact[CRANE],pow(1.-timer[CRANE]/DESCENT,2.))
 	elif cooldown[CRANE]>0.:
 		var age := RESET-cooldown[CRANE]
 		# Return the empty magnet, pick up a second bundle behind the gate.
 		x = lerpf(origin,HOME,smoothstep(.86,6.,age))
 		loaded = age>=6.
-		y = lerpf(1.5,-2.,smoothstep(.12,.43,age)) if not loaded else lerpf(1.5,TRAVEL,smoothstep(6.,9.,age))
+		y = -2. if not loaded else lerpf(1.5,TRAVEL,smoothstep(6.,9.,age))
 		ride = maxf(0.,age-9.)
 		if age>9.: x = HOME*cos(ride*.47)
 	elif power:
@@ -129,25 +140,34 @@ func _trolley(dt: float) -> void:
 
 func advance(dt: float, driver: Vector3, boss: Vector3, online: bool) -> void:
 	power = online
+	shatter = minf(shatter+dt,3.)
 	danger = -1
 	target = -1
 	for i in 3:
-		if not power and (i!=CRANE or loaded):
+		if not power and (i!=CRANE or loaded or cooldown[i]>0.):
+			# The spring return is mechanical. Do not leave a shoe down in the dark.
+			if i!=CRANE and cooldown[i]>RESET-HIT_TIME:
+				cooldown[i] = maxf(0.,cooldown[i]-dt)
 			timer[i] = 0.
 			continue
 		cooldown[i] = maxf(0.,cooldown[i]-dt)
 		if timer[i]>0.:
-			if i<2: contact[i] = minf(13.5,boss.y+2.6) if covers(i,boss,2.6) else .1
+			var under := covers(i,driver)
+			var caught := covers(i,boss,2.6)
+			if i==CRANE:
+				contact[i] = minf(TRAVEL-.4,boss.y+4.2) if caught else (3.4 if under else 1.5)
+			else:
+				contact[i] = minf(13.5,boss.y+2.6) if caught else (2.1 if under else .1)
 			timer[i] = maxf(0.,timer[i]-dt)
 			if timer[i]<=0.:
-				var caught := covers(i,boss,2.6)
 				cooldown[i] = RESET
-				hit.emit(i,point(i),covers(i,driver),caught)
+				if i==CRANE: shatter = 0.
+				hit.emit(i,point(i),under,caught)
 		if i<2:
 			var inside := covers(i,driver)
 			if inside and not crossed[i] and ready(i): _arm(i,AUTO)
 			crossed[i] = inside
-	_trolley(dt)
+	if power or shatter==0. or timer[CRANE]>0.: _trolley(dt)
 	for i in 3:
 		if timer[i]>0. and covers(i,driver): danger = i
 		if target<0 and ready(i) and covers(i,boss,2.6): target = i
