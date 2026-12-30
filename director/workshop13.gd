@@ -188,6 +188,8 @@ func _physics_process(dt: float) -> void:
 	if k.stage==3 and not plant.night: sound.cue("cutoff",-7.,"SFX")
 	plant.set_phase(k.stage)
 	machinery.animate(plant)
+	var load := (plant.speed(0)+plant.speed(1))/(2.*plant.SPEED)
+	hall.shell.animate(dt,plant.time,battle.shop.power,load)
 	_set_machinery()
 	var darkness := (.27 if plant.restored() else 1.) if k.stage==3 else (.66 if k.stage==4 else .18)
 	hall.lighting(env,sun,move_toward(hall.night,darkness,dt*1.52),k.rig)
