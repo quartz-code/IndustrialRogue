@@ -44,6 +44,18 @@ tools/run_tests.sh
 - `tools/capture_screenshots.sh --coop` пишет PNG в .local-test/shots-v041. Для выборки одной группы задайте IR_CAPTURE_SIZE=2 или 4. Не запускайте несколько программных съёмок одновременно. Смотрите DRAW и ENet frame gap в журналах .local-test/enet.*/. При оценке снимков учитывайте, что тест задаёт фазы и временно останавливает шаг хоста для контрольного кадра.
 - Полный набор перед выпуском — одиночный, сетевой цех и бой. Указания по публикации в AGENTS.md и .agents/skills/game-release/SKILL.md. В каталоге из `tools/build_desktop.sh` распакуйте Linux ZIP. Из корня выполните `source tools/environment.sh` и `python3 tools/test_linux_export.py путь/IndustrialRogue.x86_64`. Проверка использует Xvfb, libX11, libXtst, stdbuf, порт UDP 24560 и два изолированных профиля. Автоматический ввод работает через оконные события. Для экономии ресурсов отключена постоянная отрисовка, задан тройной темп времени. Внешний GDScript в бинарник не передаётся.
 
+## Трейлеры
+
+Для нового ролика и правок готового монтажа используй [game-trailer](.agents/skills/game-trailer/SKILL.md). Пример запроса в Codex — «$game-trailer Сделай трейлер босса. Покажи, как игрок распознаёт атаки и уходит от них. Сохрани интригу до смены фазы».
+
+В скилле есть [разбор Бурмалды и Кузины](.agents/skills/game-trailer/references/examples.md), [монтажный лист Кузины](.agents/skills/game-trailer/assets/kuzina.csv) и [команды проверки](.agents/skills/game-trailer/references/review.md). Для проверки MP4 нужны Python 3.10+, FFmpeg и ffprobe. Из корня проекта можно собрать листы кадров и получить отчёт по готовому ролику.
+
+```bash
+python3 .agents/skills/game-trailer/scripts/review.py docs/kuzina/IndustrialRogue-Kuzina.mp4 \
+  --plan .agents/skills/game-trailer/assets/kuzina.csv --fps 24 --frames 1152 \
+  --srt docs/kuzina/IndustrialRogue-Kuzina.ru.srt
+```
+
 ## Модели
 
 Для пробного прогона без записи в assets после импорта выполните из корня
