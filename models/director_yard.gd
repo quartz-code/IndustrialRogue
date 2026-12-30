@@ -8,6 +8,8 @@ const PAD_RADIUS := 5.0
 const COVER := Vector3(12, 4.8, 10)
 const ASPHALT := Color("555866")
 const COOL := Color("4cd7d0")
+var runway := false
+var water := ShaderMaterial.new()
 
 # Targeting uses the cover footprint even if a high-mounted gun could see the roof.
 static func clear_path(a: Vector3, b: Vector3) -> bool:
@@ -38,7 +40,7 @@ func build(art: Art) -> void:
 		var frame := Basis(Vector3.UP, -i * PI / 2)
 		steel.frame = frame
 		lanes.frame = frame
-		_ring_quarter(lanes)
+		if not runway: _ring_quarter(lanes)
 		var wall := art.collider(walls, Vector3(122, 3, 1))
 		wall.transform = Transform3D(frame, frame * Vector3(0, 1.5, -60.5))
 		_perimeter(steel)
@@ -47,6 +49,7 @@ func build(art: Art) -> void:
 		if i == 2: _gate(steel, 0, 26, 10)
 	steel.frame = Basis.IDENTITY
 	lanes.frame = Basis.IDENTITY
+	if runway: _airstrip(steel,lanes)
 	for s: float in [-1, 1]:
 		_cooling(lanes, pads, Vector3(RING*s, 0, 0))
 		for t: float in [-1, 1]:
@@ -145,3 +148,40 @@ func _gate(b: Plant, x: float, width: float, height: float) -> void:
 			b.plate(edge+Vector3(0, height*.5-1-j, 1.24), Vector3(.7, .48, .1), Art.RED)
 	b.plate(p+Vector3.UP*height, Vector3(width+3, 1.35, 2.6), Plant.GOLD, .14)
 	b.girder(p+Vector3(-width*.5, height+.66, 0), p+Vector3(width*.5, height+.66, 0), 2.5, 12)
+
+func _airstrip(b: Plant, paint: Plant) -> void:
+	var film := MeshInstance3D.new()
+	var surface := PlaneMesh.new()
+	surface.size = Vector2(34.,120.)
+	water.shader = preload("res://assets/shaders/kv_runway.gdshader")
+	film.mesh = surface
+	film.material_override = water
+	film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(film)
+	film.position.y = .052
+	_strip(paint,Vector3.UP*.021,34.,120.,Color("3a424f"))
+	_strip(paint,Vector3.UP*.016,119.,18.,ASPHALT)
+	for i in range(-6,7):
+		_strip(paint,Vector3(0,.044,i*7.),.34,4.2,Plant.STRIPE)
+	for s: float in [-1.,1.]:
+		_strip(paint,Vector3(16.*s,.042,0),.24,119.,Plant.STRIPE)
+		for j in 10:
+			_strip(paint,Vector3((j-4.5)*2.71,.045,52.*s),1.31,9.2,Plant.STRIPE)
+		for j in 20:
+			var p := Vector3(s*16.76,.12,-57.+6.*j)
+			b.plate(p,Vector3(.62,.27,.68),Plant.BLACK)
+			b.plate(p+Vector3.UP*.17,Vector3(.52,.18,.46),Plant.GOLD)
+		var signboard := Label3D.new()
+		add_child(signboard)
+		signboard.text = "V    В Е К Т О Р    /    02"
+		signboard.font_size = 100
+		signboard.pixel_size = .021
+		signboard.position = Vector3(0,8. if s>0 else 17.,s*61.)
+		signboard.rotation.y = PI if s>0 else 0.
+		signboard.modulate = Color("ffc559")
+	var tow := Vector3(-19.,0.,-69.)
+	b.plate(tow+Vector3.UP*11.,Vector3(5.,22.,5.),Plant.BEAM,.44)
+	for i in 3:
+		b.plate(tow+Vector3.UP*(21.+i*2.),Vector3(10.,1.,9.),Plant.STRIPE,.34)
+	b.plate(tow+Vector3.UP*23.,Vector3(9.,3.,8.),Plant.TEAL)
+	b.rod(tow+Vector3.UP*25.,tow+Vector3.UP*32.,.14,Plant.SILVER)

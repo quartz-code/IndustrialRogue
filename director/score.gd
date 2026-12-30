@@ -4,6 +4,9 @@ extends Node
 const OPENING := preload("res://assets/audio/director.mp3")
 const HUNT := preload("res://assets/audio/pursuit.ogg")
 const RUSH := preload("res://assets/audio/overdrive.ogg")
+const VECTOR := [preload("res://assets/audio/kv_roll.ogg"),preload("res://assets/audio/kv_flight.ogg"),
+	preload("res://assets/audio/kv_touch.ogg")]
+var kasatka := false
 const BLEND := .48
 var current := AudioStreamPlayer.new()
 var outgoing := AudioStreamPlayer.new()
@@ -17,6 +20,11 @@ func _ready() -> void:
 		add_child(voice)
 		voice.bus = "Music"
 		voice.finished.connect(_finished.bind(voice))
+
+func runway() -> void:
+	kasatka = true
+	active = true
+	_change(VECTOR[0],-10.)
 
 func duel() -> void:
 	active = true
@@ -48,7 +56,9 @@ func advance(dt: float, stage: int, paused: bool) -> void:
 	current.stream_paused = paused
 	outgoing.stream_paused = paused
 	if paused: return
-	if stage==3: _change(RUSH,-11.5)
+	if kasatka:
+		_change(VECTOR[stage-1],[-10.,-11.,-12.][stage-1])
+	elif stage==3: _change(RUSH,-11.5)
 	elif stage==2: _change(HUNT,-6.)
 	if fade>0.:
 		fade = maxf(0.,fade-dt)
@@ -62,3 +72,7 @@ func stop() -> void:
 	fade = 0.
 	current.stop()
 	outgoing.stop()
+
+func runway_win() -> void:
+	# A single coda. The loop controller is already stopped at settlement.
+	_change(preload("res://assets/audio/kv_win.ogg"),-12.)

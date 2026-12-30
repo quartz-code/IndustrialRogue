@@ -22,6 +22,7 @@ var profile := Profile.new()
 var hud := Hud.new()
 var world: Node3D
 var actor: CharacterBody3D
+var aim_ceiling := .52
 var gate_view:={look=Vector2.ZERO,boom=0.}
 var view:=preload("res://driving_view.gd").new()
 var camera: Camera3D
@@ -244,7 +245,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.button_index==MOUSE_BUTTON_RIGHT: aim.taps|=2
 		if event is InputEventMouseMotion:
 			var v:Vector2=aim.look-event.relative*.0025*prefs.values.sensitivity
-			aim.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
+			aim.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,aim_ceiling))
 		if event is InputEventMouseButton and event.pressed and view.outside and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			view.distance=clampf(view.distance+(-.75 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .75),5.,12.)
 			view.save()

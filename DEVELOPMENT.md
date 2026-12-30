@@ -1,6 +1,6 @@
 # Разработка IndustrialRogue
 
-Версия v0.4.2.8, ветка work/v0.4.2.8, Godot Standard 4.7.2, рендерер Compatibility. Проект открывается из project.godot. Тестовые сборки распространяются через GitHub Releases.
+Godot Standard 4.7.2, рендерер Compatibility. Откройте `project.godot` и сверьте `config/version` с текущей веткой. Тестовые сборки распространяются через GitHub Releases.
 
 ## Codex Cloud
 
@@ -23,6 +23,12 @@ bash tools/setup_environment.sh --lite
 
 В Debian с правами root скрипт использует APT для недостающих пакетов. Без root на Debian 13 Xvfb извлекается локально из проверенного APT пакета. Если нет системных библиотек, curl, unzip или Blender, добавьте недостающее в образ. Для произвольных команд выполните `source tools/environment.sh`, затем используйте `"$GODOT"` и `"$BLENDER"`. Штатные скрипты делают это сами.
 
+## Скиллы проекта
+
+В [каталоге](.agents/skills/README.md) выберите задачу или укажите скилл прямо в запросе Codex. Например, «$vehicle-engineering Проверь, почему после смены шасси стенд и разгон на трассе расходятся» или «$game-testing Воспроизведи потерю награды у гостя после повторного входа».
+
+Для разбора журналов используйте [таблицу сценариев и проверку логов](.agents/skills/game-testing/SKILL.md). Для съёмки мастерской, боя или отдельной дуэли смотрите [режимы захвата](.agents/skills/visual-qa/SKILL.md). Перед оценкой ускорения сверьте [условия замеров](.agents/skills/performance-optimization/SKILL.md).
+
 ## Проверки
 
 ```bash
@@ -44,6 +50,18 @@ tools/run_tests.sh
 - `tools/capture_screenshots.sh --coop` пишет PNG в .local-test/shots-v041. Для выборки одной группы задайте IR_CAPTURE_SIZE=2 или 4. Не запускайте несколько программных съёмок одновременно. Смотрите DRAW и ENet frame gap в журналах .local-test/enet.*/. При оценке снимков учитывайте, что тест задаёт фазы и временно останавливает шаг хоста для контрольного кадра.
 - Полный набор перед выпуском — одиночный, сетевой цех и бой. Указания по публикации в AGENTS.md и .agents/skills/game-release/SKILL.md. В каталоге из `tools/build_desktop.sh` распакуйте Linux ZIP. Из корня выполните `source tools/environment.sh` и `python3 tools/test_linux_export.py путь/IndustrialRogue.x86_64`. Проверка использует Xvfb, libX11, libXtst, stdbuf, порт UDP 24560 и два изолированных профиля. Автоматический ввод работает через оконные события. Для экономии ресурсов отключена постоянная отрисовка, задан тройной темп времени. Внешний GDScript в бинарник не передаётся.
 
+## Трейлеры
+
+Для нового ролика и правок готового монтажа используй [game-trailer](.agents/skills/game-trailer/SKILL.md). Пример запроса в Codex — «$game-trailer Сделай трейлер босса. Покажи, как игрок распознаёт атаки и уходит от них. Сохрани интригу до смены фазы».
+
+В скилле есть [разбор Бурмалды и Кузины](.agents/skills/game-trailer/references/examples.md), [монтажный лист Кузины](.agents/skills/game-trailer/assets/kuzina.csv) и [команды проверки](.agents/skills/game-trailer/references/review.md). Для проверки MP4 нужны Python 3.10+, FFmpeg и ffprobe. Из корня проекта можно собрать листы кадров и получить отчёт по готовому ролику.
+
+```bash
+python3 .agents/skills/game-trailer/scripts/review.py docs/kuzina/IndustrialRogue-Kuzina.mp4 \
+  --plan .agents/skills/game-trailer/assets/kuzina.csv --fps 24 --frames 1152 \
+  --srt docs/kuzina/IndustrialRogue-Kuzina.ru.srt
+```
+
 ## Модели
 
 Для пробного прогона без записи в assets после импорта выполните из корня
@@ -61,7 +79,7 @@ tools/run_tests.sh
 )
 ```
 
-Сверьте AABB, треугольники и 12 файлов .res. Draco не используется. Для намеренной замены всех моделей предусмотрен tools/generate_assets.sh.
+Сверьте AABB, треугольники и 12 файлов .res. Для проверки содержимого есть [сравнение сеток в Godot](.agents/skills/blender-modeling/SKILL.md#проверь-сетки-до-переноса). Draco не используется. Для намеренной замены всех моделей предусмотрен tools/generate_assets.sh.
 
 ### Оборудование мастерской v0.4.0.1
 
@@ -106,7 +124,7 @@ Godot распространяется по MIT, уведомления и ст�
 
 ## Арсенал v0.4.2
 
-- `tools/run_tests.sh --only arsenal` проверяет профиль v3 → v4, физический монтаж, ошибки записи и боевые расчёты. Сценарий входит в общий набор. Сетевые тесты используют протокол 421.
+- `tools/run_tests.sh --only arsenal` проверяет профиль v3 → v4, физический монтаж, ошибки записи и боевые расчёты. Сценарий входит в общий набор. Текущую версию протокола для сетевых тестов определяет `Session.VERSION` в [net/session.gd](net/session.gd).
 - `tools/build_arsenal.sh` запускает Blender и cook.gd. Проверьте выведенные границы, число треугольников и перенесите семь ресурсов .res из созданного каталога в assets/models. Команда `python3 tools/generators/arsenal.py` обновляет десять отдельных WAV.
 - По умолчанию генератор использует готовую сетку АП-30 из `assets/models/hammer.res`. Для повторного импорта её внешнего вида на основе ТМ-84 из `KesFoxG/Models-FK` (ревизия `f0e9aea`) выполните `TM84_GLB="../Models-FK/TM84/TM84.glb" tools/build_arsenal.sh`. Исходник требуется только для этого шага. Проверьте положение ствола и опоры СУО на кадрах `10_hammer` и `12_installed`.
 - `tools/capture_screenshots.sh --arsenal` сохраняет кадры в .local-test/shots-v042. Для одного локального прохода задайте IR_SOLO_ONLY=1. После проверки перенесите PNG в docs/v0.4.2.
