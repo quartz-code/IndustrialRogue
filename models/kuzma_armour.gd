@@ -119,6 +119,33 @@ func siege_gun() -> ArrayMesh:
 		rivet(Vector3(1.55*sin(a),1.55*cos(a),9.74),.082)
 	return bake()
 
+# The two heat exchangers hinge on the back of the gun carriages. Local +Y
+# follows the moving blade, +Z faces the driver when the grille stands up.
+func radiator(side: float) -> ArrayMesh:
+	rod(Vector3.LEFT*1.35,Vector3.RIGHT*1.35,.49,INK,12)
+	for s: float in SIDES:
+		rod(Vector3.RIGHT*(s*1.15),Vector3.RIGHT*(s*1.53),.53,NAVY,12)
+		rod(Vector3.RIGHT*(s*1.53),Vector3.RIGHT*(s*1.57),.32,LIGHT,10)
+		rod(Vector3.RIGHT*(s*1.57),Vector3.RIGHT*(s*1.61),.18,INK,8)
+	plate(Vector3(0,1.98,-.21),Vector3(2.42,3.98,.83),RIM,.32)
+	plate(Vector3(0,2.1,.22),Vector3(1.91,3.18,.24),INK,.1)
+	for s: float in SIDES:
+		var rail := Vector3(s*1.07,2.04,.17)
+		plate(rail,Vector3(.34,3.87,.74),BLUE,.12)
+		for end in [-1,1]:
+			rivet(rail+Vector3(0,end*1.55,.37),.075)
+	plate(Vector3(0,3.99,.04),Vector3(2.47,.76,1.32),BLUE,.19,Vector3(0,0,.18*side))
+	plate(Vector3(0,4.36,.06),Vector3(2.06,.12,.87),LIGHT,.045,Vector3(0,0,.18*side))
+	for row in 5:
+		plate(Vector3(0,.82+row*.57,.53),Vector3(1.83,.24,.46),NAVY,.06,Vector3(-.44,0,0))
+		plate(Vector3(0,.91+row*.57,.73),Vector3(1.8,.064,.073),LIGHT,.021)
+	return bake()
+
+func radiator_glow() -> ArrayMesh:
+	for row in 5:
+		plate(Vector3(0,1.09+row*.57,.37),Vector3(1.7,.26,.08),JADE)
+	return bake()
+
 # Both halves have fixed dimensions. The polished rod slides inside the barrel.
 func ram_barrel() -> ArrayMesh:
 	rod(Vector3.ZERO,Vector3.BACK*4.38,.43,INK,12)

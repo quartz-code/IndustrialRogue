@@ -28,7 +28,14 @@ var guns: Array[MeshInstance3D] = []
 var lamps: Array[MeshInstance3D] = []
 var pins: Array[MeshInstance3D] = []
 var feet: Array[Vector3] = []
-var recoil := [0.,0.]
+var recoil: Array[float] = [0.,0.]
+var stage := 1
+var danger := 0.
+var hit_reaction := 0.
+var radiators: Array[MeshInstance3D] = []
+var vents: Array[MeshInstance3D] = []
+var bores: Array[MeshInstance3D] = []
+var opening := 0.
 var heading := 0.
 var gait := preload("res://models/kuzma_gait.gd").new()
 var barrels: Array[MeshInstance3D] = []
@@ -73,8 +80,15 @@ func cockpit(art: Art) -> void:
 	collar(seat,Vector3.BACK*.14,2.14,.36,BLUE)
 	seat.plate(Vector3(0,-1.85,.56),Vector3(3.38,.83,2.5),DARK,.31)
 	for s: float in SIDES:
-		seat.rod(Vector3(.78*s,-1.6,1.21),Vector3(.66*s,-.79,1.17),.094,METAL)
-		seat.rod(Vector3(s*.43,-.83,1.16),Vector3(s*.88,-.83,1.16),.14,ICE,12)
+		var lever := MeshBatch.new()
+		var grip := Pilot.handle(s)
+		lever.rod(Vector3.LEFT*.19,Vector3.RIGHT*.19,.16,BLUE,10)
+		lever.rod(Vector3.ZERO,grip,.094,METAL)
+		lever.rod(grip+Vector3.LEFT*.23,grip+Vector3.RIGHT*.23,.14,ICE,12)
+		var stick := part(pod,lever.bake(),"Control")
+		stick.position = Vector3(s*.78,-1.6,1.21)
+		stick.material_override = steel
+		pilot.controls.append(stick)
 		seat.plate(Vector3(s*1.74,-1.52,.46),Vector3(.51,1.39,1.03),BLUE,.19,Vector3(0,0,-s*.57))
 	seat.plate(Vector3(0,-1.59,.38),Vector3(2.62,.63,1.56),DARK,.19)
 	seat.plate(Vector3(0,-1.54,1.14),Vector3(.88,.52,.33),PLATE,.12)
@@ -137,7 +151,15 @@ func build(art: Art) -> void:
 	var blade := claw()
 	var barrel := Armour.new().ram_barrel()
 	var rod := Armour.new().ram_rod()
+	var grille := Armour.new().radiator_glow()
 	for s: float in SIDES:
+		var fin := part(bridge,Armour.new().radiator(s),"HeatExchanger")
+		fin.position = Vector3(4.86*s,4.27,-1.94)
+		fin.material_override = steel
+		radiators.append(fin)
+		var vent := part(fin,grille,"RadiatorSlots")
+		vent.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		vents.append(vent)
 		var gun := part(bridge,weapon,"Autocannon")
 		guns.append(gun)
 		var lens := art.drum(gun,Vector3(0,0,8.16),1.085,.06,DARK)
@@ -147,7 +169,7 @@ func build(art: Art) -> void:
 		for j in 3:
 			var ring := Armour.new()
 			ring.ring(Vector3.BACK*(8.47+.36*j),1.02,.16,.11,RED,12)
-			part(gun,ring.bake(),"Bore").material_override = Bot._glow(Color("ef3047"))
+			bores.append(part(gun,ring.bake(),"Bore"))
 		lens.rotation.x = PI*.5
 		lamps.append(lens)
 		b = MeshBatch.new()
@@ -234,6 +256,32 @@ static func claw() -> ArrayMesh:
 func muzzle(i: int) -> Vector3:
 	return guns[i].to_global(Vector3.BACK*9.88)
 
+func _cooling(dt: float, lift: float, power_level: float, dash: bool) -> void:
+	# Flush against the tank when stalking. On a charge the paired heat
+	# exchangers swing clear of their beds, then shut on a slower return.
+	var target := 0. if stage==3 else power_level
+	if dash: target = 1.
+	target = maxf(target,hit_reaction)
+	opening = move_toward(opening,target,dt*(3.6 if target>opening else 1.4))
+	var travel := smoothstep(0.,1.,opening)*(1.-.44*lift)
+	for i in 2:
+		var s: float = SIDES[i]
+		var spread := travel+.105*recoil[i]
+		radiators[i].rotation = Vector3(-1.32+1.18*spread,-s*.13*spread,-s*.29*spread)
+		var hot := opening>.52 and hit_reaction<.14
+		vents[i].material_override = Bot._glow(RED if hot else ICE)
+		vents[i].visible = opening>.21
+
+func _charge(i: int, power_level: float) -> void:
+	# The lighting stays on the gun, including when a module is torn off.
+	var power := power_level if stage<3 and hit_reaction<=0. else 0.
+	var firing := recoil[i]>.66
+	lamps[i].material_override = Bot._glow(EDGE if firing else (RED if power>.06 else DARK))
+	for row in 3:
+		var live := power>.04+row*.36 and recoil[i]<.05
+		var tint := EDGE if firing else (RED if live else Color("481d39"))
+		bores[i*3+row].material_override = Bot._glow(tint)
+
 func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims: Array[Vector3], charged: bool, dash := false) -> void:
 	gait.tick(dt,global_position,lift,dash)
 	var direction := to_local(aims[0])
@@ -241,11 +289,18 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 	heading = rotate_toward(heading,yaw,dt*3.4)
 	# Tilt the sprung deck under load while the pod stays level on its gimbal.
 	var turn := Basis(Vector3.UP,heading)
-	var kick: float = recoil[0]-recoil[1]
-	bridge.basis = turn*Basis.from_euler(Vector3(gait.pitch-.045*maxf(recoil[0],recoil[1]),0.,gait.roll+.029*kick))
-	bridge.position.y = gait.heave+.088*sin(clock*2.7)-coil*1.14
+	var kick := recoil[0]-recoil[1]
+	# A machinery hit forces the suspension down, past neutral on rebound,
+	# then settles. The gimbal below and the eight planted shoes stay level.
+	var crush := smoothstep(.5,.92,hit_reaction)-.23*(smoothstep(.2,.41,hit_reaction)-smoothstep(.41,.57,hit_reaction))
+	var shudder := sin((1.-hit_reaction)*TAU*2.)*hit_reaction*hit_reaction
+	var pitch := gait.pitch-.045*maxf(recoil[0],recoil[1])+.11*crush
+	bridge.basis = turn*Basis.from_euler(Vector3(pitch,0.,gait.roll+.029*kick+.16*shudder))
+	bridge.position.y = gait.heave+.088*sin(clock*2.7)-1.14*coil*(1.-hit_reaction)-1.24*crush
 	pod.basis = (bridge.basis.transposed()*turn).scaled_local(Vector3.ONE*1.52)
-	pilot.watch(clock,wrapf(yaw-heading,-PI,PI),coil)
+	var load_level := maxf(danger,.23 if charged else 0.)
+	pilot.watch(clock,wrapf(yaw-heading,-PI,PI),coil,stage,hit_reaction,kick)
+	_cooling(dt,lift,load_level,dash)
 	spool.rotation.x = lift*TAU*1.8
 	for i in 2:
 		var s: float = SIDES[i]
@@ -253,11 +308,12 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 		recoil[i] = move_toward(recoil[i],0.,dt*2.8)
 		gun.position = Vector3(s*6.82,1.68,1.11)
 		var d := bridge.to_local(aims[i])-gun.position
-		var ready := clampf(maxf(brace,coil*2.),0.,1.)
+		var ready := clampf(maxf(brace,coil*2.),0.,1.)*(1.-hit_reaction)
 		d = Vector3(s*.239,.126,1.).lerp(d.normalized(),ready)
 		gun.rotation = Vector3(minf(.74,-atan2(d.y,Vector2(d.x,d.z).length())),clampf(atan2(d.x,d.z),-.29,.29),0.)
+		gun.rotation.x += hit_reaction*.42+shudder*.062*s
 		gun.position -= gun.basis.z*recoil[i]
-		lamps[i].material_override = Bot._glow(RED if charged or recoil[i]>.25 else Color("481d39"))
+		_charge(i,load_level)
 		var hinge := bridge.transform*Vector3(4.4*s,-1.4,-3.14)
 		var point := bridge.transform*Vector3(8.*s,-global_position.y-bridge.position.y,-8.)
 		point.y = -global_position.y

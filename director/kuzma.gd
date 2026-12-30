@@ -31,6 +31,8 @@ var noise := false
 var heard := Vector3.ZERO
 var notice := ""
 var jam := 0.
+var stagger := 0.
+var recoil_time := 0.
 var brace := 0.
 var press := 0.
 var origin := Vector3.ZERO
@@ -102,6 +104,8 @@ func _select(next: int, target: Vector3) -> void:
 	markers.cue.emit("wall" if next==3 else "march",position,-12.)
 
 func drill(next: int, target: Vector3) -> void:
+	stagger = 0.
+	recoil_time = 0.
 	hp = int(HULL*LEVEL[next-1])
 	_select(next,target)
 
@@ -126,9 +130,24 @@ func damage_at(point: Vector3, amount: int) -> int:
 		markers.cue.emit("shear",point,-6.)
 		return 52
 	if modules.damage(point,amount): return maxi(1,roundi(amount*.62))
-	if jam>0.: return roundi(amount*1.55)
+	if jam>0. or stagger>0.: return roundi(amount*1.55)
 	if lift>.98: return maxi(1,roundi(amount*.58))
 	return amount
+
+func crush() -> void:
+	# A hydraulic trip actually breaks the current aim or charge.
+	_clear_marks()
+	tether.hide()
+	socket.hide()
+	winding_up = false
+	cycle = 0.
+	pulse = 0.
+	brace = 0.
+	press = 0.
+	stagger = 2.2
+	recoil_time = 1.
+	if lift>0.: rail_hit = true
+	notice = "Приводы смяты  /  Урон ×1,55"
 
 func push_away(_from: Vector3) -> void:
 	stun = 2.
@@ -250,11 +269,14 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 	flash = maxf(0.,flash-dt)
 	if flash==0.: rig.armour.material_overlay = null
 	stun = maxf(0.,stun-dt)
-	if stun>0.:
+	rig.stage = stage
+	recoil_time = maxf(0.,recoil_time-dt)
+	rig.hit_reaction = recoil_time
+	if stun>0. and stagger<=0.:
 		notice = "Импульс  /  Приводы отключены"
 		return false
 	age += dt
-	var up := stage in [2,3] and jam<=0.
+	var up := stage in [2,3] and jam<=0. and stagger<=0.
 	if up: position.x = move_toward(position.x,0.,dt*24.)
 	var old := lift
 	lift = move_toward(lift,1. if up else 0.,dt*(2.25 if jam>0. else .89))
@@ -264,7 +286,7 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 	if lift==0. and old>0.:
 		crash.emit(Pattern.flat(position),7.)
 		markers.cue.emit("land",position,-7.)
-	if jam>0. or lift!=old or age<.64:
+	if jam>0. or stagger>0. or lift!=old or age<.64:
 		_clear_marks()
 		jam = maxf(0.,jam-dt)
 		winding_up = false
@@ -274,6 +296,9 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 		tracks[0] = p
 		tracks[1] = p
 		notice = "Срыв с рельса  /  Урон ×1,55" if jam>0. else "Смена позиции"
+		if stagger>0.:
+			stagger = maxf(0.,stagger-dt)
+			notice = "Приводы смяты  /  Урон ×1,55"
 	elif stage==4:
 		_lunge(dt,p)
 	else:
@@ -289,10 +314,11 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 	else: tether.hide()
 	# Spring over a car underneath the turntable. Contact damage follows
 	# the marked track, the overhead mechanism stays clear of the camera.
-	if lift==0.:
+	if lift==0. and stagger<=0.:
 		var gap := p.distance_to(Pattern.flat(position))
 		position.y += (1.-smoothstep(6.,15.,gap))*4.2
 	var dash := stage==4 and cycle>=1.38 and cycle<2.1
+	rig.danger = press if stage==4 else (pulse if winding_up else 0.)
 	rig.pose(dt,clock,lift,press,brace,tracks,winding_up,dash)
 	_contacts(dt)
 	return false
