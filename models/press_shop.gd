@@ -97,7 +97,10 @@ func _crown() -> ArrayMesh:
 	b.rod(Vector3(0,GLAND,0),Vector3(0,GLAND+.51,0),2.56,OCHRE,16)
 	for x: float in SIDES:
 		b.plate(Vector3(4.21*x,23.51,0),Vector3(2.,2.8,11.),STEEL,.21)
+		# Tie the crown into the lengthwise roof girders.
 		for z: float in SIDES:
+			b.plate(Vector3(4.21*x,26.86,3.64*z),Vector3(1.46,4.52,1.46),FRAME,.14)
+			b.plate(Vector3(4.21*x,25.15,3.64*z),Vector3(1.78,.52,1.78),OCHRE,.092)
 			var stem := Vector3(3.64*x,GLAND,3.64*z)
 			b.rod(stem,stem+Vector3.UP*2.7,.87,STEEL,10)
 			b.rod(stem,stem+Vector3.UP*.44,1.04,DARK,10)

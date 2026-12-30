@@ -23,6 +23,7 @@ var pour := ShaderMaterial.new()
 var flare := ShaderMaterial.new()
 var floor_mat: ShaderMaterial
 var lines := PackedVector4Array()
+var shadows := PackedVector2Array()
 
 func build(art: Art, plant: Plant, floor_shader: ShaderMaterial) -> void:
 	floor_mat = floor_shader
@@ -30,6 +31,7 @@ func build(art: Art, plant: Plant, floor_shader: ShaderMaterial) -> void:
 	floor_mat.set_shader_parameter("service_radius",Plant.RADIUS)
 	floor_mat.set_shader_parameter("service",PackedVector2Array([Vector2(Plant.PADS[0].x,Plant.PADS[0].z),Vector2(Plant.PADS[1].x,Plant.PADS[1].z)]))
 	lines.resize(2)
+	shadows.resize(plant.cargo.size())
 	pour.shader = preload("res://assets/shaders/pour.gdshader")
 	flare.shader = preload("res://assets/shaders/foundry_sparks.gdshader")
 	var rotor := _rotor()
@@ -112,7 +114,7 @@ func _kiln(frame: Node3D, art: Art, steel: MeshBatch, hot: MeshBatch, i: int) ->
 		var inlet := Vector3(35.33,10.92,s*4.68)
 		steel.rod(inlet,knee,1.04,CREAM,12)
 		steel.rod(knee,stack+Vector3.UP*19.75,1.03,CREAM,12)
-		steel.rod(knee.lerp(inlet,.12),knee,1.28,DARK,12)
+		steel.rod(knee.lerp(inlet,.12),knee.lerp(stack+Vector3.UP*19.75,.11),1.24,DARK,12)
 		steel.rod(knee,knee.lerp(stack+Vector3.UP*19.75,.22),1.26,DARK,12)
 		steel.plate(Vector3(38.97,3.7,s*7.99),Vector3(2.39,7.85,5.06),DARK,.32)
 		steel.plate(Vector3(36.76,6.94,s*7.91),Vector3(6.47,1.17,5.81),IRON,.21)
@@ -177,8 +179,13 @@ func _dock(art: Art, at: Vector3, i: int) -> void:
 	deck.plate(Vector3(0,6.16,0),Vector3(3.48,2.72,1.12),IRON,.13)
 	for s: float in SIDES:
 		deck.plate(Vector3(0,6.21,s*.57),Vector3(2.94,1.65,.18),DARK)
-		lamps.plate(Vector3(0,5.05,.59*s),Vector3(2.67,.17,.1),PALE)
-		var signboard := art.sign3(self,at+Vector3(0,6.22,s*.7),"ЩИТ   0%d"%(i+1),Rig.ICE,.008)
+		for j in 7:
+			lamps.plate(Vector3((j-3)*.391,5.05,.59*s),Vector3(.326,.21,.1),PALE)
+		for t: float in SIDES:
+			deck.plate(Vector3(t*1.69,6.85,s*.59),Vector3(.46,.22,.21),GREY,.03)
+			deck.plate(Vector3(t*1.69,5.41,s*.59),Vector3(.46,.22,.21),GREY,.03)
+		deck.rod(Vector3(s*1.18,7.36,0),Vector3(s*1.18,8.,0),.24,DARK,8)
+		var signboard := art.sign3(self,at+Vector3(0,6.22,s*.7),"ЩИТ 0%d"%(i+1),Rig.ICE,.012)
 		if s<0.: signboard.rotation.y = PI
 		indicators.append(signboard)
 	Rig.part(self,deck.bake(),"PowerRelay").position = at
@@ -238,7 +245,7 @@ func animate(plant: Plant) -> void:
 		pits[i].light_energy = 4.7+.51*sin(plant.time*6.+i*PI)+.14*sin(plant.time*12.7)
 		feed_signs[i].modulate = Color("081422") if cut else PALE
 		panels[i].material_override = Bot._glow(Rig.ICE if cut else Color("28495e"))
-		for j in 2: indicators[2*i+j].modulate = Rig.ICE if cut else Color("4d6c7d")
+		for j in 2: indicators[2*i+j].modulate = Rig.ICE if cut else Color("93bece")
 	floor_mat.set_shader_parameter("belts",lines)
 	floor_mat.set_shader_parameter("plant_time",plant.time)
 	floor_mat.set_shader_parameter("charge",plant.power/Plant.REPAIR)
@@ -247,8 +254,10 @@ func animate(plant: Plant) -> void:
 		var load := plant.cargo[j]
 		var part := loads[j]
 		part.visible = not load.taken and load.falling<Plant.FALL
+		shadows[j] = Vector2(load.along,load.across) if part.visible else Vector2(1000.,0.)
 		if not part.visible: continue
 		var drop := load.falling/Plant.FALL
 		part.position = load.point()+Vector3.UP*(.06-2.27*drop*drop)
 		part.rotation.z = -Plant.SIGNS[load.lane]*drop*2.57
 		part.rotation.y = .4*(j%4)
+	floor_mat.set_shader_parameter("parts",shadows)

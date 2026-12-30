@@ -1,4 +1,5 @@
 // The same coordinates drive the conveyor physics, lamps, cargo and markings.
+uniform vec2 parts[12]; // two rows of Plant.COUNT, in local belt coordinates
 uniform vec4 belts[2]; // z, direction, travel, speed
 uniform vec2 service[2];
 uniform vec3 limits; // feed lip, half belt width, half pit width
@@ -67,8 +68,15 @@ vec3 plant_floor(vec2 p, vec3 base, float grain, float darkness, float aa) {
 			vec3 brick = vec3(.61,.124,.026)*(.53+.47*ribs)*(.44+lip);
 			return mix(brick,lava,rim);
 		}
-		if(edge<0. && side<limits.y)
-			return slats(q,belt.zw,grain,1.-.89*darkness,aa)+fire*.88;
+		if(edge<0. && side<limits.y) {
+			float nearest = 8.;
+			for (int j=0; j<6; j++) {
+				vec2 offset = q-parts[i*6+j];
+				nearest = min(nearest,dot(offset,offset));
+			}
+			float occlusion = .33+.67*smoothstep(.22,2.4,nearest);
+			return (slats(q,belt.zw,grain,1.-.89*darkness,aa)+fire*.88)*occlusion;
+		}
 		if(edge>=-.76 && side<limits.z+.76) {
 			base = mix(vec3(.054,.028,.018),vec3(1.,.45,.12),step(.51,fract((q.x-side)*.54)));
 		}

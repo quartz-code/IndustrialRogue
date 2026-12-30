@@ -4,6 +4,7 @@ render_mode unshaded;
 #include "res://assets/shaders/press_shop.gdshaderinc"
 uniform float night = 0.;
 uniform vec3 spider;
+uniform vec4 driver;
 uniform vec4 prints[8];
 varying vec3 world;
 
@@ -89,7 +90,19 @@ void fragment(){
 	vec3 base = deck(p,scratch,aa,detail);
 	vec4 die = abs(p.y-rig_zones[0].y)<abs(p.y-rig_zones[1].y) ? rig_zones[0] : rig_zones[1];
 	base = press_bed(p,die,base,scratch,aa);
-	base *= 1.-.93*lamp(p,spider.xz,vec2(10.,11.)+spider.y*.22);
+	float dark = smoothstep(.71,1.,night);
+	base = plant_floor(p,base*(1.-.917*dark),scratch,dark,aa);
+	// The perimeter follows the four chamfered crash rails.
+	vec2 side = abs(p);
+	float wall = min(min(38.-side.x,54.-side.y),(76.-side.x-side.y)*.707);
+	base *= .37+.63*smoothstep(-.3,2.34,wall);
+	vec2 local = p-driver.xy;
+	if (dot(local,local)<25. && dot(driver.zw,driver.zw)>.5) {
+		vec2 car = abs(vec2(dot(local,driver.zw),dot(local,vec2(-driver.w,driver.z))));
+		float edge = max(car.x-1.11,car.y-1.94);
+		base *= .16+.84*smoothstep(-.29,.87,edge);
+	}
+	base *= 1.-.87*lamp(p,spider.xz,vec2(9.,10.)+spider.y*.22);
 	// Contact shadows and hot streaks follow the actual eight blade tips.
 	for (int i=0; i<8; i++) {
 		vec4 tip = prints[i];
@@ -97,7 +110,5 @@ void fragment(){
 		base *= 1.-.89*contact;
 		base += vec3(.23,.66,.92)*contact*tip.w;
 	}
-	float dark = smoothstep(.71,1.,night);
-	base *= 1.-.917*dark;
-	ALBEDO = shop_signals(p,die,plant_floor(p,base,scratch,dark,aa),aa);
+	ALBEDO = shop_signals(p,die,base,aa);
 }

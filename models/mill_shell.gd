@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local +Z points into the room in each bay. Static pieces share two
 ## batches. The impeller is the only moving part of the end wall.
+const Plant = preload("res://director/foundry.gd")
 const Batch = preload("res://models/mesh_builder.gd")
 const Rig = preload("res://models/kuzma.gd")
 const Art = preload("res://art.gd")
@@ -23,6 +24,7 @@ var rotor: MeshInstance3D
 var coating := ShaderMaterial.new()
 var glow := ShaderMaterial.new()
 var draft := ShaderMaterial.new()
+var haze := ShaderMaterial.new()
 var rpm := 1.
 var heat := 0.
 var parent: Node3D
@@ -59,6 +61,30 @@ func build(root: Node3D, source: Art) -> void:
 	_roof()
 	_mount(frame,"MillShell",coating)
 	_mount(lamps,"StripLights",glow)
+	_air()
+	# Geometry now lives in the two ArrayMeshes.
+	frame = null
+	lamps = null
+
+func _air() -> void:
+	haze.shader = preload("res://assets/shaders/mill_haze.gdshader")
+	haze.set_shader_parameter("grit",Art.grit)
+	var air := Batch.new()
+	var span := Vector3.BACK*5.8
+	for i in 2:
+		var side: float = Plant.SIGNS[i]
+		var line: float = Plant.LANES[i]
+		for j in 6:
+			var z := j*12.-30.
+			if absf(z-line)<10.: continue
+			var sill := Vector3(side*36.7,25.,z)
+			var floor_point := Vector3(side*17.,0.,z)
+			air.quad(floor_point-span,floor_point+span,sill+span,sill-span,Color.BLACK)
+		for j in 2:
+			var lip := Vector3(side*(26.35+2.32*j),0.,line)
+			var plume := lip+Vector3(side*(1.85-j),7.4,0)
+			air.quad(lip-span,lip+span,plume+span,plume-span,Color.RED)
+	_mount(air,"MillAir",haze)
 
 func _mount(b: Batch, label: String, mat: ShaderMaterial) -> MeshInstance3D:
 	var m := Rig.part(parent,b.bake(),label)
@@ -111,7 +137,8 @@ func _draught() -> void:
 		var c := spin*Vector3(8.94,.37,.45)
 		var d := spin*Vector3(2.55,.59,.56)
 		vanes.quad(a,b,c,d,INK)
-		vanes.quad(a,b,b+Vector3.UP.rotated(Vector3.BACK,i*TAU/12.)*.32,a+Vector3.UP.rotated(Vector3.BACK,i*TAU/12.)*.13,RUST)
+		var lip := spin*Vector3(0,.29,.12)
+		vanes.quad(a,b,b+lip,a+lip*.48,RUST)
 		vanes.rod(d,c,.13,IRON,6)
 	rotor = _mount(vanes,"Extractor",coating)
 	rotor.position = frame.offset+AXLE+Vector3.FORWARD*1.77
@@ -216,7 +243,9 @@ func _reservoir(twin: bool) -> void:
 		for y: float in [3.2,6.,14.7,17.4]:
 			frame.rod(p+Vector3.UP*y,p+Vector3.UP*(y+.44),r+.15,INK,16)
 		frame.rod(p+Vector3.UP*11.3,p+Vector3.UP*14.1,r+.04,GOLD if twin else PALE,16)
-		_sign(Vector3(x,12.7,.12),("Б   /   0%d"%(j+1)) if twin else "З Е Н И Т",.036,INK)
+		var plate := 4.06 if twin else 6.88
+		frame.plate(Vector3(x,12.7,.03),Vector3(plate,1.98,.17),INK,.07)
+		_sign(Vector3(x,12.7,.17),("Б–%d"%(j+1)) if twin else "ЗЕНИТ",.028,PALE)
 		for s: float in SIDES:
 			var pipe := Vector3(x+r*.75*s,0.,-.43)
 			frame.rod(pipe,pipe+Vector3.UP*18.5,.36,STEEL,8)
@@ -231,12 +260,8 @@ func _reservoir(twin: bool) -> void:
 
 func _gallery(side: float) -> void:
 	frame.plate(Vector3(0,15.,-3.1),Vector3(79.,30.,2.),INK)
-	if side<0.:
-		_alcove(-30.,16.)
-		_alcove(30.,16.)
-	else:
-		_alcove(-30.,16.)
-		_alcove(27.,22.)
+	_alcove(-35.5*side,5.)
+	_alcove(28.*side,20.)
 	_alcove(-8.*side,7.)
 	# High band of windows, with vertical mullions and deep recesses.
 	for j in 6:
@@ -293,6 +318,11 @@ func _roof() -> void:
 			frame.plate(Vector3(side*x,Rig.DECK+.9,0),Vector3(1.45,.17,108.),IRON)
 		for j in 4:
 			frame.plate(Vector3(side*(4.+j*7.9),29.1,0),Vector3(.4,.96,111.),IRON)
+	# Each service cabinet hangs from a crossbar spanning the inner rail.
+	for pad: Vector3 in Plant.PADS:
+		frame.plate(pad+Vector3.UP*20.,Vector3(3.92,.49,.98),IRON,.08)
+		for s: float in SIDES:
+			frame.plate(pad+Vector3(s*1.18,19.65,0),Vector3(.52,.81,.62),GOLD,.09)
 	for j in 9:
 		var z := j*12.-48.
 		# Keep the middle of the ceiling clear up to the winch height.
@@ -311,7 +341,7 @@ func _roof() -> void:
 					lamps.plate(Vector3(side*24.,22.98,z+s*.55),Vector3(8.64,.18,.39),LIGHT)
 
 func power(level: float) -> void:
-	for material in [coating,glow,draft]:
+	for material in [coating,glow,draft,haze]:
 		material.set_shader_parameter("night",level)
 	for signboard in signs:
 		var colour: Color = signboard.get_meta("lit")
@@ -323,6 +353,7 @@ func animate(dt: float, seconds: float, online: bool, load: float) -> void:
 	rpm = move_toward(rpm,load if online else 0.,dt*(.68 if online else .31))
 	rotor.rotation.z = fposmod(rotor.rotation.z+dt*rpm*.65,TAU)
 	heat = move_toward(heat,clampf(load-.82,0.,1.) if online else 0.,dt*.87)
+	haze.set_shader_parameter("clock",seconds)
 	draft.set_shader_parameter("clock",seconds)
 	draft.set_shader_parameter("heat",heat)
 	coating.set_shader_parameter("heat",heat)
