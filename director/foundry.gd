@@ -14,7 +14,6 @@ const BONUS := 2.
 const FEED := -39.
 const PERIOD := 69.
 const COUNT := 6
-const STOP := 5.
 const FALL := .40
 
 class Load:
@@ -46,7 +45,6 @@ var power := 0.
 var spare := false
 var installed := false
 var night := false
-var still := false
 signal splash(at: Vector3)
 signal pickup(at: Vector3, stored: bool)
 signal online(at: Vector3)
@@ -80,12 +78,6 @@ func strike(at: Vector3) -> void:
 	var i := belt_at(at)
 	if i>=0 and halted[i]<=0.: surge[i] = 2.6
 
-func stop_near(at: Vector3) -> void:
-	for i in 2:
-		if absf(at.z-LANES[i])<HALF+9. and at.x*SIGNS[i]<EDGE+9.:
-			halted[i] = STOP
-			surge[i] = 0.
-
 func set_phase(stage: int, restart := false) -> void:
 	if not restart and night==(stage==3): return
 	night = stage==3
@@ -99,7 +91,7 @@ func set_phase(stage: int, restart := false) -> void:
 func restored() -> bool:
 	return night and power>=REPAIR
 
-func advance(dt: float, driver: CharacterBody3D, holding: bool, speed_mps: float) -> void:
+func advance(dt: float, driver: CharacterBody3D, speed_mps: float) -> void:
 	time += dt
 	var on := belt_at(driver.position)
 	carried = Vector3.ZERO
@@ -120,7 +112,7 @@ func advance(dt: float, driver: CharacterBody3D, holding: bool, speed_mps: float
 				load.falling = 0.
 			if load.taken: continue
 			if load.along>=EDGE:
-				# After clearing the lip a part keeps falling even if F stops the drive.
+				# A part past the lip keeps falling if a crane impact trips the drive.
 				var last := load.falling
 				if previous<EDGE:
 					load.exit_speed = step/dt
@@ -140,8 +132,7 @@ func advance(dt: float, driver: CharacterBody3D, holding: bool, speed_mps: float
 	nearest = 0 if driver.position.distance_squared_to(PADS[0])<driver.position.distance_squared_to(PADS[1]) else 1
 	to_pad = PADS[nearest]-driver.position
 	range_m = to_pad.length()
-	still = absf(speed_mps)<1.25
-	working = night and not restored() and holding and still and range_m<RADIUS
+	working = night and not restored() and range_m<RADIUS and is_zero_approx(speed_mps)
 	if working:
 		if spare:
 			power += BONUS

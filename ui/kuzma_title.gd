@@ -113,18 +113,12 @@ func _factory(g: Ink, size: Vector2, fit: float) -> void:
 				var flow: Vector3 = cam.global_basis.inverse()*Vector3.RIGHT*Plant.SIGNS[i]
 				side = ("СПРАВА" if flow.x>0. else "СЛЕВА") if absf(flow.x)>absf(flow.z) else ("ВПЕРЕДИ" if flow.z<0. else "СЗАДИ")
 			var warning := "РАЗГОН" if plant.surge[i]>0. else "ЛЕНТА"
-			var hint := "F  СТОП"
-			if battle.reloads[1]>0.: hint = "F  %d с"%ceili(battle.reloads[1])
-			elif battle.systems.energy<battle.systems.COST[1]: hint = "МАЛО ЭНЕРГИИ"
-			caption = "%s   /   РАСПЛАВ %s   /   %s"%[warning,side,hint]
+			caption = "%s   /   РАСПЛАВ %s   /   СЪЕЗЖАЙТЕ"%[warning,side]
 			accent = g.RED if plant.surge[i]>0. else g.GOLD
 	elif plant.night and not plant.restored():
 		if plant.range_m<Plant.RADIUS:
-			if not plant.still: caption = "ЭЛЕКТРОЩИТ    /    ОСТАНОВИТЕСЬ"
-			elif plant.working: caption = "РЕМОНТ   /   УДЕРЖИВАЙТЕ E   /   %.1f с"%(Plant.REPAIR-plant.power)
-			else:
-				var left := maxf(0.,Plant.REPAIR-plant.power-(Plant.BONUS if plant.spare else 0.))
-				caption = "УДЕРЖИВАЙТЕ E   /   РЕМОНТ СВЕТА   /   %.1f с"%left
+			if plant.working: caption = "РЕМОНТ   /   ОСТАВАЙТЕСЬ В КРУГЕ   /   %.1f с"%(Plant.REPAIR-plant.power)
+			else: caption = "ЭЛЕКТРОЩИТ    /    ОСТАНОВИТЕСЬ В КРУГЕ"
 		else:
 			caption = "НЕТ СВЕТА   /   ЩИТ 0%d   /   %d м   /   %d%%"%[plant.nearest+1,ceili(plant.range_m),int(100.*plant.power/Plant.REPAIR)]
 			var cam := canvas.get_viewport().get_camera_3d()
@@ -155,9 +149,6 @@ func _riggers(g: Ink, size: Vector2, fit: float) -> void:
 				break
 	if i>=0:
 		caption = "%s   /   %s   /   %.1f с"%[Shop.LABELS[i],"УЕЗЖАЙТЕ" if warning else "ДО УДАРА",shop.timer[i]]
-	elif shop.target>=0:
-		caption = "G    /    %s"%("СБРОСИТЬ ГРУЗ" if shop.target==Shop.CRANE else "ВКЛЮЧИТЬ "+Shop.LABELS[shop.target])
-		accent = g.CYAN
 	else: return
 	canvas.draw_set_transform(Vector2(size.x*.5,size.y-190.*fit),0.,Vector2.ONE*fit)
 	g.polygon([-172,-19,172,-19,159,19,-159,19],g.INK,2,accent)

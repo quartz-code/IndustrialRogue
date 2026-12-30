@@ -12,7 +12,7 @@ const DESCENT := .73
 const RESET := 11.
 const HIT_TIME := .86
 const AUTO := 1.95
-const REMOTE := 1.26
+const SENSOR := 3.2
 const RELEASE := 1.66
 const LABELS := ["ПРЕСС 01","ПРЕСС 02","КРАН"]
 const DAMAGE := [125,125,94]
@@ -31,7 +31,6 @@ var delay: Array[float] = [0.,0.,0.]
 var cooldown: Array[float] = [0.,0.,0.]
 var contact: Array[float] = [.1,.1,1.5]
 var crossed: Array[bool] = [false,false]
-var target := -1
 var danger := -1
 signal warning(index: int, centre: Vector3)
 signal dropped(centre: Vector3)
@@ -48,7 +47,6 @@ func reset(online: bool) -> void:
 	crossed.fill(false)
 	contact.fill(.1)
 	contact[CRANE] = 1.5
-	target = -1
 	danger = -1
 	ride = 0.
 	x = HOME
@@ -75,21 +73,16 @@ func _arm(i: int, seconds: float) -> void:
 	if i==CRANE: origin = x
 	warning.emit(i,point(i))
 
-# The commander sees the same target as the driver's G prompt. A remote
-# strike locks the footprint, never the moving opponent.
-func order() -> bool:
-	if target<0 or not ready(target) or timer.max()>0.: return false
-	_arm(target,RELEASE if target==CRANE else REMOTE)
-	target = -1
-	return true
-
-func blocked(at: Vector3) -> String:
-	if not power: return "Нет питания   /   Восстановите свет"
-	if timer.max()>0.: return "Механизм уже запущен"
-	for i in 3:
-		if cooldown[i]>0. and covers(i,at,2.6):
-			return "%s   /   Готовность через %d с"%[LABELS[i],ceili(cooldown[i])]
-	return "Заманите Кузьму под пресс или груз"
+# Only the centre of a passing vehicle trips the photoeye. The impact
+# radius is wider, and is sampled again after the full warning interval.
+func _sense(driver: Vector3, boss: Vector3) -> void:
+	if not loaded or not ready(CRANE): return
+	# Keep the entire footprint clear of the loading gate and the melt.
+	if absf(x)>Plant.EDGE-DROP: return
+	var eye := Vector2(x,Plant.LANES[0])
+	if eye.distance_squared_to(Vector2(driver.x,driver.z))<=SENSOR*SENSOR \
+			or eye.distance_squared_to(Vector2(boss.x,boss.z))<=SENSOR*SENSOR:
+		_arm(CRANE,RELEASE)
 
 func shell(at: Vector3) -> void:
 	for i in 2:
@@ -142,7 +135,6 @@ func advance(dt: float, driver: Vector3, boss: Vector3, online: bool) -> void:
 	power = online
 	shatter = minf(shatter+dt,3.)
 	danger = -1
-	target = -1
 	for i in 3:
 		if not power and (i!=CRANE or loaded or cooldown[i]>0.):
 			# The spring return is mechanical. Do not leave a shoe down in the dark.
@@ -168,7 +160,7 @@ func advance(dt: float, driver: Vector3, boss: Vector3, online: bool) -> void:
 			if inside and not crossed[i] and ready(i): _arm(i,AUTO)
 			crossed[i] = inside
 	if power or shatter==0. or timer[CRANE]>0.: _trolley(dt)
+	if power: _sense(driver,boss)
 	for i in 3:
 		if timer[i]>0. and covers(i,driver): danger = i
-		if target<0 and ready(i) and covers(i,boss,2.6): target = i
 	_paint()

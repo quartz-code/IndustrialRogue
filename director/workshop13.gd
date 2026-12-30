@@ -155,7 +155,7 @@ func drive(dt: float, throttle: float, turn: float, brake: bool) -> void:
 	super.drive(dt,throttle,turn,brake)
 	var plant := battle.plant
 	plant.set_phase(battle.boss.stage)
-	plant.advance(dt,actor,Input.is_physical_key_pressed(KEY_E),speed)
+	plant.advance(dt,actor,speed)
 	if plant.molten:
 		var before := battle.hp
 		battle.damage(42,actor.position)
@@ -281,10 +281,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if finale>=0.:
 				finish(true)
 				return
-		if (event.physical_keycode==KEY_G or code==KEY_G) and mode==Mode.FIGHT and intro<0. and finale<0.:
-			if not battle.shop.order():
-				hud.note(battle.shop.blocked(battle.boss.position))
-			return
 		if code>=KEY_F1 and code<=KEY_F4 and mode==Mode.FIGHT and finale<0.:
 			if intro>=0.: _release()
 			battle.boss.drill(code-KEY_F1+1,actor.position)
@@ -294,10 +290,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			battle.hp = battle.max_hp
 			return
 	if intro<0. and finale<0.:
-		var ready := battle.reloads[1]<=0.
 		super._unhandled_input(event)
-		if ready and battle.reloads[1]>0. and battle.plant.halted.has(battle.plant.STOP):
-			hud.note("Волна   /   Остановка конвейера на 5 с")
 
 func _menu() -> void:
 	get_tree().change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))

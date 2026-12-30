@@ -48,11 +48,6 @@ func _apply_hit(origin: Vector3, hit: int) -> void:
 		evacuation.emit(boss.rig)
 	super.strike(boss,origin,hit)
 
-func use_ability(id: int, origin: Vector3) -> bool:
-	if not super.use_ability(id,origin): return false
-	if id==1: plant.stop_near(origin)
-	return true
-
 func tick(delta: float, player: Node3D) -> void:
 	# The guns predict the car's ground speed. Do not feed belt velocity back
 	# into the tyre model on the following tick.
