@@ -7,39 +7,50 @@ uniform float charge;
 uniform float service_radius;
 uniform bool blackout;
 
-vec3 melt(vec2 p) {
+vec3 melt(vec2 p, float aa) {
 	float t = plant_time;
-	vec2 flow = p + .28*vec2(sin(1.7*p.y+t),cos(1.41*p.x-1.6*t));
+	// Impact ripples propagate from the spout, with islands of cooled slag
+	// at the perimeter and bright exposed metal between them.
+	float d = length((p-vec2(31.9,0.))*vec2(1.,.79));
+	float ripple = sin(6.6*d-5.8*t+sin(p.y*2.+t));
+	vec2 flow = p+.28*vec2(sin(1.7*p.y+t),cos(1.41*p.x-1.6*t));
 	float curl = sin(flow.x*2.7+t)+cos(2.4*flow.y-t*1.12)+sin(dot(flow,vec2(4.5,2.1))+.71*t);
 	float hot = smoothstep(-1.6,2.,curl);
-	float line = 1.-smoothstep(.06,.27,abs(curl+.53));
-	vec3 lava = mix(vec3(.48,.037,.019),vec3(1.,.51,.045),hot);
-	return lava+vec3(1.,.74,.22)*line*.85 + vec3(.38,.16,.03)*pow(hot,4.);
+	float line = 1.-smoothstep(.06,.27+aa,abs(curl+.53));
+	float rim = smoothstep(3.,6.2,d);
+	vec3 lava = mix(vec3(.63,.078,.016),vec3(1.,.57,.087),hot);
+	lava *= 1.-rim*.66*(1.-smoothstep(-1.2,-.55,curl));
+	lava += vec3(.76,.52,.16)*(.76+.24*ripple)*(1.-rim);
+	return lava+vec3(1.,.74,.22)*line*.85+vec3(.38,.16,.03)*pow(hot,4.);
 }
 
-vec3 slats(vec2 p, vec2 belt, float grain, float light) {
+vec3 slats(vec2 p, vec2 belt, float grain, float light, float aa) {
 	float u = p.x-belt.x;
-	float tooth = fract(u/1.15);
+	float tooth = mod(u,1.15)-.575;
 	float side = abs(p.y);
-	vec3 steel = mix(vec3(.105,.145,.19),vec3(.23,.292,.35),grain);
-	steel *= .54+.46*smoothstep(.04,.11,tooth);
-	steel += vec3(.18,.22,.24)*step(.92,tooth);
-	steel *= 1.-.52*step(.979,tooth);
+	// The dark split and highlight travel together as one bevel.
+	float top = 1.-smoothstep(.485-aa,.485+aa,abs(tooth));
+	vec3 steel = vec3(.153,.213,.256)*(.81+.43*grain);
+	steel *= .19+.81*top;
+	steel += vec3(.18,.22,.24)*(1.-smoothstep(.058-aa,.058+aa,abs(tooth-.41)));
 	float track = abs(side-2.85);
-	steel += vec3(.075)*step(track,.12);
+	steel += vec3(.075)*(1.-smoothstep(.12-aa,.12+aa,track));
 	vec3 stripe = belt.y<.01 ? vec3(.17,.95,.81) : (belt.y>7. ? vec3(1.,.092,.17) : vec3(.94,.68,.22));
-	float arrow = 1.-smoothstep(.056,.09,abs(fract((u+.69*side)/3.45)-.5));
-	vec2 stud = vec2((tooth-.48)*1.15,side-3.63);
-	steel += vec3(.42)*step(length(stud),.12);
-	if (side<2.39) steel = mix(steel,stripe,arrow*.93);
+	float arrow = 1.-smoothstep(.24-aa,.24+aa,abs(mod(u+.69*side,3.45)-1.725));
+	float stud = length(vec2(tooth,side-3.63));
+	steel *= .54+.46*smoothstep(.15-aa,.15+aa,stud);
+	steel += vec3(.35)*(1.-smoothstep(.09-aa,.09+aa,stud));
+	steel = mix(steel,stripe,arrow*.93*top*(1.-smoothstep(2.39-aa,2.39+aa,side)));
 	if (side>3.97) {
-		steel = mix(vec3(.03,.055,.077),stripe,step(.49,fract((p.x+.85*side)/1.44)));
+		float stripe_dist = abs(mod(p.x+.85*side+.36,1.44)-.72);
+		steel = mix(stripe,vec3(.03,.055,.077),1.-smoothstep(.36-aa,.36+aa,stripe_dist));
 	}
-	if (abs(side-3.13)<.049) return stripe*(.6+.3*sin(plant_time*6.));
-	return steel*light + stripe*(.081*arrow*step(side,2.39));
+	float led = 1.-smoothstep(.054-aa,.054+aa,abs(side-3.13));
+	vec3 led_color = stripe*(.6+.3*sin(plant_time*6.));
+	return mix(steel*light+stripe*(.081*arrow*step(side,2.39)),led_color,led);
 }
 
-vec3 plant_floor(vec2 p, vec3 base, float grain, float darkness) {
+vec3 plant_floor(vec2 p, vec3 base, float grain, float darkness, float aa) {
 	for(int i=0; i<2; i++) {
 		vec4 belt = belts[i];
 		vec2 q = vec2(p.x*belt.y,p.y-belt.x);
@@ -48,12 +59,16 @@ vec3 plant_floor(vec2 p, vec3 base, float grain, float darkness) {
 		float glow = 1./(1.+dot(vec2(edge-4.,side)*vec2(.17,.145),vec2(edge-4.,side)*vec2(.17,.145)));
 		vec3 fire = vec3(1.,.288,.057)*glow*(.60+.054*sin(plant_time*5.7+side));
 		if(edge>=0. && side<limits.z) {
-			vec3 lava = melt(q);
-			lava += vec3(.76,.42,.13)*smoothstep(3.,7.,edge);
-			return lava;
+			float lip = min(edge,limits.z-side);
+			vec3 lava = melt(q,aa);
+			// Project the inner wall of the vat just inside the danger edge.
+			float rim = smoothstep(.44-aa,.44+aa,lip);
+			float ribs = smoothstep(.13-aa,.13+aa,abs(mod(q.x+side,1.32)-.66));
+			vec3 brick = vec3(.61,.124,.026)*(.53+.47*ribs)*(.44+lip);
+			return mix(brick,lava,rim);
 		}
 		if(edge<0. && side<limits.y)
-			return slats(q,belt.zw,grain,1.-.89*darkness)+fire*.88;
+			return slats(q,belt.zw,grain,1.-.89*darkness,aa)+fire*.88;
 		if(edge>=-.76 && side<limits.z+.76) {
 			base = mix(vec3(.054,.028,.018),vec3(1.,.45,.12),step(.51,fract((q.x-side)*.54)));
 		}

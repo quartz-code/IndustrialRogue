@@ -9,6 +9,7 @@ const DARK := Color("111923")
 const IRON := Color("344658")
 const GREY := Color("74889a")
 const PALE := Color("b1c7d2")
+const CREAM := Color("ded0ac")
 const PAINT := Color("e49f32")
 const HOT := Color("ff7137")
 const SIDES := [-1.,1.]
@@ -44,17 +45,90 @@ func build(art: Art, plant: Plant, floor_shader: ShaderMaterial) -> void:
 		loads.append(part)
 	animate(plant)
 
+# The pair of angled cheeks carries the main feed sprocket. The entire
+# assembly stays behind the loading gate except for the elevated drive.
+func _feed(frame: Node3D, art: Art, steel: MeshBatch, rotor: ArrayMesh, i: int) -> void:
+	steel.plate(Vector3(-39.6,7.8,0),Vector3(2.,15.6,18.),DARK,.3)
+	steel.plate(Vector3(-37.45,5.86,0),Vector3(4.,2.68,13.4),IRON,.26)
+	steel.plate(Vector3(-35.43,5.88,0),Vector3(.32,1.53,11.46),DARK,.12)
+	var label := art.sign3(frame,Vector3(-35.24,5.86,0),"ПОДАЧА   /   0%d"%(i+1),PALE,.018)
+	label.rotation.y = PI*.5
+	feed_signs.append(label)
+	for j in 8:
+		steel.plate(Vector3(-38.46,.21+j*.53,0),Vector3(.32,.23,10.),IRON)
+	var centre := Vector3(-35.5,11.25,0)
+	steel.rod(centre+Vector3.LEFT*4.,centre,4.62,IRON,20)
+	steel.rod(centre+Vector3.LEFT*.06,centre+Vector3.RIGHT*.24,4.26,DARK,20)
+	var wheel := Rig.part(frame,rotor,"Drive")
+	wheel.position = centre+Vector3.RIGHT*1.03
+	wheel.rotation.y = PI
+	wheels.append(wheel)
+	for s: float in SIDES:
+		steel.plate(Vector3(-38.69,2.38,s*5.79),Vector3(1.97,4.88,1.89),PAINT,.2)
+		steel.plate(Vector3(-38.7,2.42,s*8.01),Vector3(1.91,5.,2.19),IRON,.13)
+		steel.plate(Vector3(-36.84,8.1,s*7.26),Vector3(3.44,6.,3.19),CREAM,.34)
+		steel.plate(Vector3(-35.27,8.36,s*7.26),Vector3(.69,3.8,2.06),DARK,.21)
+		for j in 5:
+			steel.plate(Vector3(-34.82,6.99+j*.65,s*7.26),Vector3(.43,.21,1.68),GREY,.045,Vector3(0,0,-.38))
+		steel.plate(Vector3(-36.88,13.,s*5.98),Vector3(3.65,7.55,2.17),PAINT,.24,Vector3(-s*.48,0,0))
+		var axle := Vector3(-36.7,11.97,s*6.66)
+		steel.rod(axle,axle+Vector3.RIGHT*2.08,1.13,DARK,10)
+		steel.rod(axle,axle+Vector3.RIGHT*2.26,.66,GREY,8)
+		steel.rod(Vector3(-37.,9.,s*8.42),Vector3(-37.,19.,s*8.42),.74,IRON,10)
+		steel.rod(Vector3(-37.,18.5,s*8.42),Vector3(-41.,21.,s*8.42),.76,GREY,10)
+	steel.plate(Vector3(-36.5,16.18,0),Vector3(4.31,1.37,11.3),IRON,.31)
+
+# A tapered refractory crucible, segmented outer jacket and twin gas mains.
+# Leave the overhead crane a clear throat at the middle of the crown.
+func _kiln(frame: Node3D, art: Art, steel: MeshBatch, hot: MeshBatch, i: int) -> void:
+	var axis := Vector3(37.72,0,0)
+	steel.rod(axis+Vector3.UP*5.23,axis+Vector3.UP*9.3,3.61,DARK,20,6.17)
+	steel.rod(axis+Vector3.UP*9.,axis+Vector3.UP*14.23,6.,IRON,20)
+	steel.rod(axis+Vector3.UP*14.,axis+Vector3.UP*16.5,6.14,DARK,20,4.31)
+	steel.rod(axis+Vector3.UP*16.4,axis+Vector3.UP*22.,4.31,IRON,16,3.2)
+	for y: float in [9.,13.75]:
+		steel.rod(axis+Vector3.UP*y,axis+Vector3.UP*(y+.58),6.58,DARK,20)
+		steel.rod(axis+Vector3.UP*(y+.13),axis+Vector3.UP*(y+.34),6.7,GREY,20)
+	hot.rod(axis+Vector3.UP*7.64,axis+Vector3.UP*8.2,5.29,HOT,20,5.66)
+	hot.rod(axis+Vector3.UP*9.45,axis+Vector3.UP*13.85,6.04,HOT,20)
+	for j in range(-5,6):
+		var a := j*TAU/20.
+		var r := Vector3(-cos(a),0,sin(a))
+		var p := axis+r*6.08+Vector3.UP*11.63
+		steel.plate(p,Vector3(.83,4.08,1.62),DARK if j%2 else IRON,.18,Vector3(0,a,0))
+		steel.plate(p+r*.44,Vector3(.22,2.86,1.04),CREAM if abs(j)>=3 else PAINT,.095,Vector3(0,a,0))
+	steel.plate(Vector3(31.07,11.68,0),Vector3(.99,2.06,9.37),DARK,.21)
+	var signboard := art.sign3(frame,Vector3(30.52,11.66,0),"ПЛАВКА   /   0%d"%(i+1),Color("ffce79"),.019)
+	signboard.rotation.y = -PI*.5
+	steel.plate(Vector3(36.,5.8,0),Vector3(7.46,1.32,7.58),IRON,.32)
+	steel.plate(Vector3(33.34,5.37,0),Vector3(2.26,.48,6.06),DARK,.12)
+	hot.plate(Vector3(33.22,5.13,0),Vector3(1.79,.44,5.19),HOT,.08)
+	for s: float in SIDES:
+		var stack := Vector3(35.56,0,s*8.7)
+		steel.rod(stack+Vector3.UP*6.6,stack+Vector3.UP*21.84,1.75,IRON,12)
+		for y: float in [7.3,10.5,14.,18.5,20.72]:
+			steel.rod(stack+Vector3.UP*y,stack+Vector3.UP*(y+.49),1.99,PAINT if y==14. else DARK,12)
+		var knee := Vector3(32.8,16.84,s*7.84)
+		var inlet := Vector3(35.33,10.92,s*4.68)
+		steel.rod(inlet,knee,1.04,CREAM,12)
+		steel.rod(knee,stack+Vector3.UP*19.75,1.03,CREAM,12)
+		steel.rod(knee.lerp(inlet,.12),knee,1.28,DARK,12)
+		steel.rod(knee,knee.lerp(stack+Vector3.UP*19.75,.22),1.26,DARK,12)
+		steel.plate(Vector3(38.97,3.7,s*7.99),Vector3(2.39,7.85,5.06),DARK,.32)
+		steel.plate(Vector3(36.76,6.94,s*7.91),Vector3(6.47,1.17,5.81),IRON,.21)
+		steel.rod(Vector3(38.,4.17,s*7.88),Vector3(34.56,6.67,s*7.88),.51,GREY,8)
+		steel.plate(Vector3(35.6,6.16,s*3.47),Vector3(6.83,2.,1.16),PAINT,.23)
+		steel.plate(Vector3(38.51,2.95,s*4.74),Vector3(1.86,6.,1.43),IRON,.17)
+		hot.plate(Vector3(37.51,2.28,s*4.74),Vector3(.18,4.92,.56),HOT)
+		for j in 6:
+			steel.plate(Vector3(27.+j*1.95,.16,s*6.86),Vector3(1.86,.32,.49),IRON,.08)
+
 func _line(frame: Node3D, art: Art, rotor: ArrayMesh, i: int) -> void:
 	var steel := MeshBatch.new()
 	var hot := MeshBatch.new()
-	# Feed aperture and two ribbed columns stand outside the driving surface.
-	steel.plate(Vector3(-39.6,4.7,0),Vector3(2.,9.4,13.2),DARK,.23)
-	steel.plate(Vector3(-37.9,6.54,0),Vector3(3.2,3.54,12.),IRON,.45)
-	for j in 9:
-		steel.plate(Vector3(-38.46,.21+j*.53,0),Vector3(.32,.23,10.),IRON)
+	_feed(frame,art,steel,rotor,i)
+	_kiln(frame,art,steel,hot,i)
 	for s: float in SIDES:
-		steel.plate(Vector3(-38.4,3.42,s*5.45),Vector3(1.6,7.3,1.3),PAINT,.19)
-		hot.plate(Vector3(-37.59,2.4,s*5.45),Vector3(.08,3.12,.25),HOT)
 		for j in 3:
 			var x := -29.+j*23.
 			steel.plate(Vector3(x,.027,s*4.82),Vector3(22.84,.054,.21),GREY)
@@ -62,34 +136,9 @@ func _line(frame: Node3D, art: Art, rotor: ArrayMesh, i: int) -> void:
 			var x := -37.+1.92*j
 			steel.plate(Vector3(x,.061,s*5.08),Vector3(1.52,.12,.34),DARK,.04)
 			steel.plate(Vector3(x,.125,s*5.08),Vector3(.73,.057,.22),PAINT if j%3==0 else GREY)
-		# Twin kiln towers support a refractory spout and cooling manifolds.
-		steel.rod(Vector3(38.86,0,5.45*s),Vector3(38.86,18.,5.45*s),1.83,DARK,12)
-		for j in 8:
-			var y := 1.24+j*2.15
-			steel.rod(Vector3(38.86,y,s*5.45),Vector3(38.86,y+.43,s*5.45),2.02,IRON,12)
-			steel.plate(Vector3(37.09,y+.92,s*5.45),Vector3(.38,1.04,1.7),PAINT,.16)
-		steel.rod(Vector3(38.39,12.,s*5.45),Vector3(33.64,8.35,s*3.1),.68,GREY,10)
-		steel.rod(Vector3(33.64,8.35,s*3.1),Vector3(33.64,6.,s*3.1),.68,DARK,10)
-		steel.plate(Vector3(36.,5.9,s*3.12),Vector3(6.6,2.,.79),PAINT,.17)
-		hot.plate(Vector3(39.16,2.42,s*3.25),Vector3(.36,4.69,.55),HOT)
-		for j in 6:
-			steel.plate(Vector3(27.+j*1.95,.16,s*6.86),Vector3(1.86,.32,.49),IRON,.08)
-	# Behind the falling metal the mould turns on a horizontal axle.
-	steel.plate(Vector3(36.,5.71,0),Vector3(6.4,1.03,6.1),DARK,.23)
-	steel.plate(Vector3(33.34,5.28,0),Vector3(1.43,.46,5.77),GREY,.18)
-	hot.plate(Vector3(33.38,5.14,0),Vector3(1.55,.33,4.46),HOT)
-	var wheel := Rig.part(frame,rotor,"Drive")
-	wheel.position = Vector3(36.76,11.38,0)
-	wheels.append(wheel)
-	steel.plate(Vector3(35.62,16.,0),Vector3(7.5,2.15,13.54),DARK,.25)
-	var signboard := art.sign3(frame,Vector3(31.8,15.92,0),"ПЛАВКА   /   0%d"%(i+1),Color("ffc477"),.019)
-	signboard.rotation.y = -PI*.5
-	var label := art.sign3(frame,Vector3(-36.22,6.53,0),"ПОДАЧА   /   0%d"%(i+1),PALE,.019)
-	label.rotation.y = PI*.5
-	feed_signs.append(label)
 	Rig.part(frame,steel.bake(),"CastingLine")
 	Rig.part(frame,hot.bake(),"Tuyeres").material_override = Bot._glow(HOT)
-	var flow := art.box(frame,Vector3(33.22,2.57,0),Vector3(1.41,5.31,4.21),HOT)
+	var flow := art.box(frame,Vector3(33.22,2.57,0),Vector3(1.41,5.31,5.07),HOT)
 	var stream := flow.mesh as BoxMesh
 	stream.subdivide_height = 30
 	stream.subdivide_depth = 18
