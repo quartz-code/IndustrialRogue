@@ -1,6 +1,8 @@
 # Шустрик «Молния» · IndustrialRogue
 
-**[Новый трейлер «Без тормозов»](Bez-tormozov/)** · [Смотреть MP4](https://raw.githubusercontent.com/quartz-code/IndustrialRogue/media/shustrik/Bez-tormozov/IndustrialRogue-Shustrik-V3.mp4) · 25,33 секунды · без диктора
+**[Тема «Росчерк»](Roscherk/)** · [Слушать MP3](https://raw.githubusercontent.com/quartz-code/IndustrialRogue/media/shustrik/Roscherk/Shustrik-Roscherk.mp3) · [Трейлер с новой музыкой](https://raw.githubusercontent.com/quartz-code/IndustrialRogue/media/shustrik/Roscherk/IndustrialRogue-Shustrik-Roscherk.mp4)
+
+**[Трейлер «Без тормозов»](Bez-tormozov/)** · [Смотреть MP4](https://raw.githubusercontent.com/quartz-code/IndustrialRogue/media/shustrik/Bez-tormozov/IndustrialRogue-Shustrik-V3.mp4) · 25,33 секунды · без диктора
 
 **[Вторая версия «Ограничение снято»](Ogranichenie-snyato/)** · [Смотреть MP4](https://raw.githubusercontent.com/quartz-code/IndustrialRogue/media/shustrik/Ogranichenie-snyato/IndustrialRogue-Shustrik-V2.mp4) · 36 секунд
 
