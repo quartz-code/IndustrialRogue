@@ -1,0 +1,2 @@
+cd ../..
+XDG_DATA_HOME=$PWD/.local-test/shu/data XDG_CONFIG_HOME=$PWD/.local-test/shu/config XDG_CACHE_HOME=$PWD/.local-test/shu/cache godot --headless --path . --script res://.local-test/shu-film/export.gd >.local-test/shu-film/export.log

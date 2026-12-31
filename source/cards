@@ -1,0 +1,5 @@
+set -eu -o pipefail
+sed 's/run.cpp -o stage/poster.cpp -o poster/' make | bash
+./poster | ffmpeg -y -v error -filter_threads 1 -threads 1 -f rawvideo -s 2048x864 -pix_fmt rgb24 -framerate 24 -i - -vf "scale=1536:648:flags=lanczos+accurate_rnd:in_range=pc:out_range=pc" -c:v mjpeg -pix_fmt yuvj444p -q:v 1 -threads 1 -start_number 1 'title/extra%d.jpg'
+mv title/extra1.jpg title/hero.jpg
+mv title/extra2.jpg title/pilot.jpg

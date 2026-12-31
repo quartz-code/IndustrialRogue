@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+dest=${1:-deliver}
+python3 review.py "$dest/IndustrialRogue-Shustrik.mp4" --plan plan.csv --fps 24 --frames 1008 --srt "$dest/Shustrik.ru.srt" --out review

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+start=$1
+end=$2
+w=${3:-1536}
+h=${4:-648}
+dir=${5:-out}
+stride=${6:-1}
+mkdir -p "$dir"
+"${STAGE:-./stage}" "$w" "$h" $(seq "$start" "$stride" "$end") | ffmpeg -y -v error -filter_threads 1 -threads 1 -f rawvideo -s ${w}x${h} -pix_fmt rgb24 -framerate 24 -i - -vf "scale=$w:$h:flags=lanczos+accurate_rnd:in_range=pc:out_range=pc" -c:v mjpeg -pix_fmt yuvj444p -q:v 1 -threads 1 -start_number "$((start/stride))" "$dir/%04d.jpg"

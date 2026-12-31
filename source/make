@@ -1,0 +1,1 @@
+g++ -ffast-math -O3 -march=native -std=c++17 -fno-math-errno run.cpp -o stage
