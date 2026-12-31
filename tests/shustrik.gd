@@ -55,6 +55,12 @@ func exercise() -> void:
 	if not press(current_scene.hud.panel,"Шустрик «Молния»"): return
 	await scene_changed
 	await ready_lab()
+	for i in 3:
+		var cue := game.score.LIGHTNING[i] as AudioStreamOggVorbis
+		var offset := game.SHUSTRIK_INTRO if i==0 else 0.
+		var bars := 32 if i==2 else 16
+		check(cue.loop and is_equal_approx(cue.loop_offset,offset) and cue.bpm==172. and cue.bar_beats==4 and
+			absf(cue.get_length()-offset-bars*240./172.)<.01,"complete musical bars in phase "+str(i+1))
 	frames(52)
 	await capture("02-pilot")
 	frames(76)
@@ -67,9 +73,12 @@ func exercise() -> void:
 	await detail("05-buggy",cat.position+Vector3.UP*1.52,Vector3(6.,2.26,9.35))
 	await play(false)
 	check(game.ended and game.battle.hp==0 and not game.battle.completed,"stationary driver loses")
+	check(not game.score.current.playing and not game.score.outgoing.playing,"defeat stops both music players")
 	if not await retry(): return
 	await play(true)
 	check(game.shutdown and game.battle.completed and game.battle.kills==1 and not game.battle.director,"stock PT-7 victory")
+	check(not game.score.active and game.score.current.stream==preload("res://assets/audio/sh_stop.ogg")
+		and not game.score.current.stream.loop,"victory chord only once")
 	check(not FileAccess.file_exists(game.profile.path),"no profile settlement")
 	if not game.shutdown:
 		quit(1)
@@ -79,6 +88,7 @@ func exercise() -> void:
 	check(game.shutdown.rig.warning.visible and game.shutdown.camera.current,"shutdown indicator")
 	frames(101)
 	check(game.ended,"automatic end")
+	check(not game.score.current.playing and not game.score.outgoing.playing,"no music in results")
 	if not await retry(): return
 	await drills()
 	await counter()
@@ -107,6 +117,7 @@ func retry() -> bool:
 	if not OS.get_cmdline_user_args().is_empty():
 		for i in 15: await process_frame
 	key(game,KEY_SPACE)
+	check(game.score.current.stream==game.score.LIGHTNING[0] and not game.score.outgoing.playing,"retry uses first music cue")
 	return check(game.intro<0. and cat.hp==cat.HULL and cat.stage==1 and cat.charge==2 and
 		cat.position==START and cat.special.move==Move.NONE and cat.special.pin_hp[0]==0 and game.battle.kills==0,"clean restart")
 
@@ -133,6 +144,16 @@ func play(moving: bool) -> void:
 				if gas!=KEY_NONE: pedal(gas,false)
 				gas = code
 				pedal(gas,true)
+		if not (stages & (1<<(cat.stage-1))):
+			check(game.score.current.stream==game.score.LIGHTNING[cat.stage-1] and game.score.current.playing,
+				"music follows hull phase "+str(cat.stage))
+			if cat.stage==2:
+				var blend := game.score.fade
+				key(game,KEY_ESCAPE)
+				frames(3)
+				check(blend>0. and game.score.fade==blend and game.score.current.stream_paused and
+					game.score.outgoing.stream_paused,"pause preserves the crossfade")
+				key(game,KEY_ESCAPE)
 		stages |= 1<<(cat.stage-1)
 		attacks |= 1<<cat.special.move
 		game._physics_process(DT)

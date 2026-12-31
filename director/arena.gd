@@ -80,6 +80,7 @@ func _ready() -> void:
 			rotor_audio.volume_db = -60.
 			rotor_audio.play()
 			battle.opponent.special.gunshot.connect(_vector_shot)
+		elif battle.opponent is Field.Shustrik: score.sprint()
 		else: score.duel()
 		titles.regent = battle.opponent is Field.Regent
 		titles.kuzina = battle.opponent is Field.Kuzina
@@ -301,6 +302,7 @@ func _evacuate_pilot() -> void:
 		hud.hide()
 		titles.hide()
 		score.stop()
+		score.sprint_win()
 		sound.cue("cutoff",-12.,"Engine")
 		return
 	if battle.opponent is Field.Kuzina:
@@ -430,6 +432,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				finish(true)
 				return
 			if titles.kuzina: score.current.seek(KUZINA_INTRO)
+			if titles.shustrik: score.current.seek(SHUSTRIK_INTRO)
 			if battle.director:
 				battle.director.position.z = -28.
 				score.current.seek(11.)

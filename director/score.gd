@@ -6,7 +6,11 @@ const HUNT := preload("res://assets/audio/pursuit.ogg")
 const RUSH := preload("res://assets/audio/overdrive.ogg")
 const VECTOR := [preload("res://assets/audio/kv_roll.ogg"),preload("res://assets/audio/kv_flight.ogg"),
 	preload("res://assets/audio/kv_touch.ogg")]
-var kasatka := false
+const LIGHTNING := [preload("res://assets/audio/sh_step.ogg"),preload("res://assets/audio/sh_sling.ogg"),
+	preload("res://assets/audio/sh_bolt.ogg")]
+const LIGHTNING_DB := [-9.5,-10.5,-11.2]
+enum Setlist { STANDARD, VECTOR, LIGHTNING }
+var setlist := Setlist.STANDARD
 const BLEND := .48
 var current := AudioStreamPlayer.new()
 var outgoing := AudioStreamPlayer.new()
@@ -22,15 +26,22 @@ func _ready() -> void:
 		voice.finished.connect(_finished.bind(voice))
 
 func runway() -> void:
-	kasatka = true
+	setlist = Setlist.VECTOR
 	active = true
 	_change(VECTOR[0],-10.)
 
+func sprint() -> void:
+	setlist = Setlist.LIGHTNING
+	active = true
+	_change(LIGHTNING[0],LIGHTNING_DB[0])
+
 func duel() -> void:
+	setlist = Setlist.STANDARD
 	active = true
 	_change(HUNT,-6.)
 
 func start() -> void:
+	setlist = Setlist.STANDARD
 	active = true
 	_change(OPENING,-11.)
 
@@ -38,7 +49,7 @@ func _finished(voice: AudioStreamPlayer) -> void:
 	if active and voice==current and voice.stream==OPENING:
 		_change(HUNT,-6.)
 
-func _change(track: AudioStream, db: float) -> void:
+func _change(track: AudioStream, db: float, start_at := 0.) -> void:
 	if current.stream==track and current.playing: return
 	outgoing.stop()
 	var old := current
@@ -49,14 +60,21 @@ func _change(track: AudioStream, db: float) -> void:
 	fade = BLEND if outgoing.playing else 0.
 	current.stream = track
 	current.volume_linear = .001 if fade>0. else gain
-	current.play()
+	current.play(start_at)
 
 func advance(dt: float, stage: int, paused: bool) -> void:
 	if not active: return
 	current.stream_paused = paused
 	outgoing.stream_paused = paused
 	if paused: return
-	if kasatka:
+	if setlist==Setlist.LIGHTNING:
+		if current.stream!=LIGHTNING[stage-1]:
+			# Keep both drum parts on the same beat during the crossfade.
+			var source := current.stream as AudioStreamOggVorbis
+			var elapsed := maxf(0.,current.get_playback_position()-source.loop_offset)
+			var bar := source.bar_beats*60./source.bpm
+			_change(LIGHTNING[stage-1],LIGHTNING_DB[stage-1],fmod(elapsed,bar))
+	elif setlist==Setlist.VECTOR:
 		_change(VECTOR[stage-1],[-10.,-11.,-12.][stage-1])
 	elif stage==3: _change(RUSH,-11.5)
 	elif stage==2: _change(HUNT,-6.)
@@ -76,3 +94,6 @@ func stop() -> void:
 func runway_win() -> void:
 	# A single coda. The loop controller is already stopped at settlement.
 	_change(preload("res://assets/audio/kv_win.ogg"),-12.)
+
+func sprint_win() -> void:
+	_change(preload("res://assets/audio/sh_stop.ogg"),-9.)
