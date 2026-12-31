@@ -15,6 +15,10 @@ func supplies(_plan: bool, _outings: int) -> void:
 	boss.crash.connect(func(p: Vector3,_radius: float):
 		plant.strike(p)
 		shop.shell(p))
+	# A live torch can overdrive a belt or trip a press under its contact.
+	boss.cut.contact.connect(func(_a: Vector3,b: Vector3,_index: int):
+		plant.strike(b)
+		shop.shell(b))
 	add_child(boss)
 	boss.position = Vector3(0,Kuzma.FLOOR,-9)
 	boss.deploy(art,3,1)

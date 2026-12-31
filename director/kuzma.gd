@@ -3,6 +3,8 @@ extends "res://models/thistle.gd"
 const Rig = preload("res://models/kuzma.gd")
 const Mill = preload("res://models/mill_shell.gd")
 const Pattern = preload("res://director/pattern.gd")
+const Cut = preload("res://director/kuzma_cut.gd")
+const Rounds = preload("res://director/kuzma_rounds.gd")
 const Modules = preload("res://director/modules.gd")
 const HULL := 1120
 const FLOOR := 6.35
@@ -10,6 +12,8 @@ const ROOF := 11.8
 const HEIGHT := Vector3.UP*FLOOR
 const WIDTHS := [4.4,5.6,6.1,4.7]
 const BURST_GAP := .22
+const GROUND_LOCK := 1.13
+const GROUND_FIRE := 2.04
 const LISTEN := 1.55
 const CUT := LISTEN+1.38
 const ECHO_START := CUT+.39
@@ -28,6 +32,9 @@ const LOCK := AABB(Vector3(-1.3,-1.3,-1.3),Vector3.ONE*2.6)
 var rig := Rig.new()
 var modules := Modules.new()
 var markers := Pattern.new()
+var cut := Cut.new()
+var rounds := Rounds.new()
+var pending := -1
 var beams: Array[MeshInstance3D] = []
 var dots: Array[MeshInstance3D] = []
 var tracks: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
@@ -81,6 +88,9 @@ func deploy(art: Art, _level: int, _players: int) -> void:
 	plating.append(rig.armour)
 	add_child(markers)
 	markers.build(art)
+	markers.add_child(cut)
+	cut.build(markers)
+	rounds.build(markers,WIDTHS[0])
 	markers.add_child(socket)
 	socket.hide()
 	art.box(socket,Vector3.ZERO,LOCK.size,Rig.DARK)
@@ -128,6 +138,8 @@ func _select(next: int, target: Vector3) -> void:
 	markers.cue.emit("wall" if next==3 else "march",position,-12.)
 
 func drill(next: int, target: Vector3) -> void:
+	# Training reset, unlike a health transition, clears rounds in flight.
+	for i in 4: rounds.hide(i)
 	stagger = 0.
 	recoil_time = 0.
 	hp = int(HULL*LEVEL[next-1])
@@ -151,9 +163,12 @@ func damage_at(point: Vector3, amount: int) -> int:
 		tether.hide()
 		rail_hit = true
 		jam = 3.2
+		_reset_attack()
 		markers.cue.emit("shear",point,-6.)
 		return 52
-	if modules.damage(point,amount): return maxi(1,roundi(amount*.62))
+	if modules.damage(point,amount):
+		if cut.drawing and modules.gun_count()==0: _reset_attack()
+		return maxi(1,roundi(amount*.62))
 	if jam>0. or stagger>0. or exposed: return roundi(amount*1.55)
 	if stage==4 and (winding_up or sliding): return maxi(1,roundi(amount*.60))
 	if lift>.98: return maxi(1,roundi(amount*.58))
@@ -171,6 +186,8 @@ func push_away(_from: Vector3) -> void:
 	stun = 2.
 
 func _reset_attack() -> void:
+	pending = -1
+	cut.reset()
 	tether.hide()
 	socket.hide()
 	winding_up = false
@@ -190,26 +207,32 @@ func _reset_attack() -> void:
 	sweep.reset()
 	hook.hide()
 
-func _fire(i: int, player: Vector3, damage: int, radius: float) -> void:
-	var p := tracks[i]
-	rig.recoil[i] = 1.08
-	salvo.emit(rig.muzzle(i),p)
-	markers.cue.emit("salvo",rig.muzzle(i),-10.)
-	crash.emit(p,radius)
-	if player.distance_to(p)<=radius: markers.harm.emit(damage,p+Vector3.UP)
+# Capture the transform only after the bridge, slides, recoil and barrels
+# have reached their pose for this tick. No hit is emitted at the muzzle.
+func _emit_round() -> void:
+	var gun := pending%2
+	var start := rig.muzzle(gun)
+	var at := salvo_points[pending]
+	rounds.launch(pending,start,at)
+	salvo.emit(start,at)
+	markers.cue.emit("salvo",start,-9.)
+	pending = -1
 
-# The floor guns walk a burst down the current driving line. From the
-# rails the guns fork outwards, leaving the inside bend clear. Lock the
-# entire pattern together: late shells never chase a driver who turned.
+func _flight(dt: float, p: Vector3) -> void:
+	for i in 4:
+		if not rounds.shots[i].visible or not rounds.arrive(i,dt): continue
+		var point := rounds.ends[i]
+		crash.emit(point,WIDTHS[0])
+		markers.cue.emit("mine_blast",point,-12.)
+		if p.distance_to(point)<=WIDTHS[0]: markers.harm.emit(33,point+Vector3.UP)
+
+# Ground fire walks down a single lane. All four marks commit together.
 func _rake(p: Vector3, v: Vector3, radius: float) -> void:
 	var side := 1. if strikes%2==0 else -1.
 	var axis := v.normalized() if v.length_squared()>4. else Vector3.RIGHT*side
 	var gap := radius*1.72
-	var spread := axis.cross(Vector3.UP)*gap*.84*side
 	for i in 4:
 		var at := p+axis*gap*i
-		if stage==2 and i>=2:
-			at = p+axis*gap*1.8+spread*(1. if i==2 else -1.)
 		# Project onto the real octagonal floor, including the bevels.
 		var bounds := Vector3(Mill.WIDTH-1.,0.,Mill.LENGTH-1.)
 		at = at.clamp(-bounds,bounds)
@@ -220,9 +243,32 @@ func _rake(p: Vector3, v: Vector3, radius: float) -> void:
 	# covers the car before sweeping. Never move a committed target.
 	if not rig.guns[0].visible: salvo_points[1] = salvo_points[0]
 
+func _cut(dt: float, p: Vector3) -> void:
+	var old := cycle
+	cycle += dt
+	in_zone = cut.advance(dt,old,cycle,p,rig)
+	for i in 2:
+		tracks[i] = cut.tips[i]
+	winding_up = cycle>=Cut.LOCK and cycle<Cut.OFF
+	pulse = clampf((cycle-Cut.LOCK)/(Cut.FIRE-Cut.LOCK),0.,1.)
+	press = pulse*(1.-smoothstep(Cut.OFF,Cut.OFF+.35,cycle))
+	if cycle<Cut.LOCK: notice = "Резаки  /  Сбейте замок"
+	elif cycle<Cut.FIRE: notice = "Крест  /  Уходите с линий"
+	elif cycle<Cut.OFF: notice = "Плазма  /  Не пересекайте шов"
+	elif cycle<Cut.COLD: notice = "Горячий пол  /  Сбейте замок"
+	else: notice = "Швы остыли  /  Бейте по замку"
+	if cycle>=Cut.RESET:
+		cut.reset()
+		cycle = 0.
+		strikes += 1
+
 func _track(dt: float, p: Vector3, v: Vector3) -> void:
-	var delay := 1.13
-	var duration := .91
+	if cycle==0.: blade = modules.gun_count()==0
+	if stage==2 and not blade:
+		_cut(dt,p)
+		return
+	var delay := GROUND_LOCK
+	var duration := GROUND_FIRE-GROUND_LOCK
 	var radius: float = WIDTHS[stage-1]
 	var end := delay+duration
 	var before := cycle
@@ -230,7 +276,6 @@ func _track(dt: float, p: Vector3, v: Vector3) -> void:
 	if before==0.:
 		# Destroying the second cannon cancels pending shots. The knife
 		# only gets a turn after its own full telegraph on the next cycle.
-		blade = modules.gun_count()==0
 		markers.cue.emit("feint",position+Vector3.RIGHT*9.*(-1 if strikes%2 else 1),-8.)
 	if before<delay:
 		_rake(p,v,radius)
@@ -243,7 +288,7 @@ func _track(dt: float, p: Vector3, v: Vector3) -> void:
 	pulse = clampf((cycle-delay)/duration,0.,1.)
 	brace = move_toward(brace,float(stage==1 and cycle>=delay and cycle<last+.23),dt*5.)
 	press = pulse*(1.-smoothstep(last,last+.44,cycle))
-	notice = "Огневая дорожка  /  Смените курс" if stage==1 else "Развилка  /  Сбейте бирюзовый замок"
+	notice = "Огневая дорожка  /  Смените курс"
 	if blade: notice = "Клинок  /  Покиньте круг"
 	if winding_up: notice = "Захват  /  Уходите с меток"
 	if cycle>=last:
@@ -266,15 +311,15 @@ func _track(dt: float, p: Vector3, v: Vector3) -> void:
 				markers.cue.emit("press",at,-6.)
 				if p.distance_to(at)<=radius: markers.harm.emit(44,at+Vector3.UP)
 			else:
-				tracks[gun] = at
-				_fire(gun,p,33,radius)
-	for i in 2:
-		var next := i if dots[i].visible else i+2
-		if dots[next].visible:
-			tracks[i] = salvo_points[next]
-			var start := tracks[i]+Vector3.UP*Rig.DECK if blade else rig.muzzle(i)
-			markers.span(beams[i],start,dots[next].position,.065,.065)
-		else: beams[i].hide()
+				rig.recoil[gun] = 1.08
+				pending = i
+	# Give the barrel time to return from recoil and traverse. Never point
+	# a targeting ray at the next mark while still firing at the first one.
+	if not blade:
+		for i in 2:
+			var first := end+i*BURST_GAP
+			var turn := smoothstep(first+.075,first+2.*BURST_GAP-.045,cycle)
+			tracks[i] = salvo_points[i].lerp(salvo_points[i+2],turn)
 	if blade and cycle<end+.6:
 		hook.show()
 		var down := smoothstep(end-.38,end,cycle)-smoothstep(end+.13,end+.6,cycle)
@@ -283,6 +328,23 @@ func _track(dt: float, p: Vector3, v: Vector3) -> void:
 	if cycle>last+1.:
 		cycle = 0.
 		strikes += 1
+
+func _sights() -> void:
+	if cut.drawing: cut.emit_beams(rig)
+	for i in 2:
+		beams[i].hide()
+		if cycle<=0. or stage>2: continue
+		if blade:
+			if i==0 and dots[0].visible:
+				markers.span(beams[0],tracks[0]+Vector3.UP*Rig.DECK,tracks[0],.065,.065)
+			continue
+		if not rig.guns[i].visible: continue
+		if stage==2:
+			if cycle>=Cut.FIRE: continue
+		else:
+			var first := GROUND_FIRE+i*BURST_GAP
+			if cycle>=first and (cycle<first+2.*BURST_GAP-.045 or cycle>=first+2.*BURST_GAP): continue
+		markers.span(beams[i],rig.muzzle(i),tracks[i],.065,.065)
 
 # The first target is the last sighting before blackout. Only sound can
 # update it, including while the hook is reeling in. A locked cut never turns.
@@ -425,6 +487,7 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 	rig.stage = stage
 	recoil_time = maxf(0.,recoil_time-dt)
 	rig.hit_reaction = recoil_time
+	_flight(dt,p)
 	if stun>0. and stagger<=0.:
 		if cycle>0. or socket.visible: _reset_attack()
 		notice = "Импульс  /  Приводы отключены"
@@ -463,7 +526,7 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 		_lunge(dt,p,Pattern.flat(velocity))
 	else:
 		var aim := heard if stage==3 else p
-		var speed := 8. if up else 4.5
+		var speed := 13. if stage==2 else (8. if up else 4.5)
 		if not winding_up and brace<=0.:
 			var dir := 1. if aim.z>=position.z else -1.
 			position.z = move_toward(position.z,clampf(aim.z-21.*dir,-35.,35.),dt*speed)
@@ -482,7 +545,10 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 	var dash := stage==4 and sliding
 	rig.danger = pulse if winding_up else 0.
 	if stage==4: rig.danger = 1. if exposed else press
-	rig.pose(dt,clock,lift,press,brace,tracks,winding_up,dash)
+	var direct := stage<=2 and not blade and cycle>0.
+	rig.pose(dt,clock,lift,press,brace,tracks,winding_up,dash,direct)
+	_sights()
+	if pending>=0: _emit_round()
 	_contacts(dt)
 	return false
 

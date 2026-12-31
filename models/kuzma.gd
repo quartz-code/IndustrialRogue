@@ -15,6 +15,7 @@ const RED := Color("ff3451")
 const SIDES := [-1.,1.]
 const DECK := 19.
 const GUN := AABB(Vector3(-1.78,-1.76,-2.99),Vector3(3.56,3.54,12.76))
+const MUZZLE := 9.88
 var steel := ShaderMaterial.new()
 var pilot := Pilot.new()
 var pod := Node3D.new()
@@ -25,6 +26,8 @@ var upper: Array[MeshInstance3D] = []
 var shins: Array[MeshInstance3D] = []
 var anchors: Array[MeshInstance3D] = []
 var guns: Array[MeshInstance3D] = []
+var slides: Array[MeshInstance3D] = []
+var deployment := 0.
 var lamps: Array[MeshInstance3D] = []
 var pins: Array[MeshInstance3D] = []
 var feet: Array[Vector3] = []
@@ -147,6 +150,7 @@ func build(art: Art) -> void:
 	spool.scale = Vector3(1.83,1.8,1.8)
 	cockpit(art)
 	var weapon := Armour.new().siege_gun()
+	var slide := Armour.new().gun_slide()
 	var thigh := linkage()
 	var blade := claw()
 	var barrel := Armour.new().ram_barrel()
@@ -160,6 +164,10 @@ func build(art: Art) -> void:
 		var vent := part(fin,grille,"RadiatorSlots")
 		vent.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		vents.append(vent)
+		var journal := part(bridge,slide,"GunSlide")
+		journal.material_override = steel
+		journal.rotation.y = s*PI*.5
+		slides.append(journal)
 		var gun := part(bridge,weapon,"Autocannon")
 		guns.append(gun)
 		var lens := art.drum(gun,Vector3(0,0,8.16),1.085,.06,DARK)
@@ -254,7 +262,7 @@ static func claw() -> ArrayMesh:
 	return b.bake()
 
 func muzzle(i: int) -> Vector3:
-	return guns[i].to_global(Vector3.BACK*9.88)
+	return guns[i].to_global(Vector3.BACK*MUZZLE)
 
 func _cooling(dt: float, lift: float, power_level: float, dash: bool) -> void:
 	# Flush against the tank when stalking. On a charge the paired heat
@@ -282,11 +290,26 @@ func _charge(i: int, power_level: float) -> void:
 		var tint := EDGE if firing else (RED if live else Color("481d39"))
 		bores[i*3+row].material_override = Bot._glow(tint)
 
-func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims: Array[Vector3], charged: bool, dash := false) -> void:
+func _point_gun(i: int, delta: Vector3) -> void:
+	var gun := guns[i]
+	var axis := delta.normalized() if delta.length_squared()>.0001 else Vector3.DOWN
+	# Stabilise about the lateral shaft. Unlike a world-up look-at this
+	# stays continuous when the cutter sweeps through straight down.
+	var axle := Vector3.RIGHT.slide(axis).normalized()
+	if axle.length_squared()<.5:
+		axle = Vector3.UP.cross(axis).normalized()
+	gun.basis = Basis(axle,axis.cross(axle),axis)
+	# For a near shot slide the breech back on its recoil cylinders.
+	# Even at point blank the trace starts in front of the brake.
+	var retreat := maxf(0.,MUZZLE+1.35-delta.length())
+	gun.position -= axis*retreat
+
+func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims: Array[Vector3], charged: bool, dash := false, direct := false) -> void:
 	gait.tick(dt,global_position,lift,dash)
-	var direction := to_local(aims[0])
+	var direction := to_local(aims[0].lerp(aims[1],.5) if direct else aims[0])
 	var yaw := atan2(direction.x,direction.z)
-	heading = rotate_toward(heading,yaw,dt*3.4)
+	if not direct or direction.x*direction.x+direction.z*direction.z>.01:
+		heading = rotate_toward(heading,yaw,dt*3.4)
 	# Tilt the sprung deck under load while the pod stays level on its gimbal.
 	var turn := Basis(Vector3.UP,heading)
 	var kick := recoil[0]-recoil[1]
@@ -302,16 +325,26 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 	pilot.watch(clock,wrapf(yaw-heading,-PI,PI),coil,stage,hit_reaction,kick)
 	_cooling(dt,lift,load_level,dash)
 	spool.rotation.x = lift*TAU*1.8
+	deployment = move_toward(deployment,float(direct),dt*3.2)
+	var travel := smoothstep(0.,1.,deployment)
 	for i in 2:
 		var s: float = SIDES[i]
 		var gun := guns[i]
 		recoil[i] = move_toward(recoil[i],0.,dt*2.8)
-		gun.position = Vector3(s*6.82,1.68,1.11)
+		# Deploy the trunnion outboard so the muzzle can depress past the cheek.
+		gun.position = Vector3(s*(6.82+2.55*travel),1.68,1.11)
+		slides[i].position = gun.position
+		slides[i].visible = travel>0.
 		var d := bridge.to_local(aims[i])-gun.position
-		var ready := clampf(maxf(brace,coil*2.),0.,1.)*(1.-hit_reaction)
-		d = Vector3(s*.239,.126,1.).lerp(d.normalized(),ready)
-		gun.rotation = Vector3(minf(.74,-atan2(d.y,Vector2(d.x,d.z).length())),clampf(atan2(d.x,d.z),-.29,.29),0.)
-		gun.rotation.x += hit_reaction*.42+shudder*.062*s
+		if direct:
+			_point_gun(i,d)
+		else:
+			var previous := gun.basis
+			var ready := clampf(maxf(brace,coil*2.),0.,1.)*(1.-hit_reaction)
+			d = Vector3(s*.239,.126,1.).lerp(d.normalized(),ready)
+			gun.rotation = Vector3(minf(.74,-atan2(d.y,Vector2(d.x,d.z).length())),clampf(atan2(d.x,d.z),-.29,.29),0.)
+			gun.rotation.x += hit_reaction*.42+shudder*.062*s
+			if travel>0.: gun.basis = previous.slerp(gun.basis,1.-travel)
 		gun.position -= gun.basis.z*recoil[i]
 		_charge(i,load_level)
 		var hinge := bridge.transform*Vector3(4.4*s,-1.4,-3.14)

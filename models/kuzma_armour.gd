@@ -83,6 +83,15 @@ func chassis() -> ArrayMesh:
 			rod(Vector3(s*6.18,-1.68,z),Vector3(s*6.55,-1.68,z),.84,BLUE,12)
 	return bake()
 
+# The sliding journal nests inside the armoured cheek when the gun is parked.
+func gun_slide() -> ArrayMesh:
+	rod(Vector3.FORWARD*2.85,Vector3.ZERO,1.02,INK,16)
+	rod(Vector3.FORWARD*2.84,Vector3.FORWARD*2.56,1.18,RIM,16)
+	rod(Vector3.FORWARD*2.51,Vector3.FORWARD*2.39,1.04,JADE,16)
+	for s: float in SIDES:
+		plate(Vector3(0,s*.98,-1.47),Vector3(.64,.22,2.4),LIGHT,.06)
+	return bake()
+
 func siege_gun() -> ArrayMesh:
 	# Block breech, armoured recoil cylinders, eight vents on both sides.
 	plate(Vector3(0,0,-.51),Vector3(3.41,3.51,5.16),RIM,.72)

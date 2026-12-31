@@ -52,8 +52,10 @@ func exercise() -> void:
 	await capture("03-guns")
 	check(k.winding_up and k.brace>.8,"spades planted")
 	step(43)
-	check(f.hp<f.max_hp,"parked driver hit")
-	step(47)
+	check(f.hp==f.max_hp and k.rounds.shots[0].visible,"no damage while first shot is airborne")
+	step(11)
+	check(f.hp<f.max_hp,"parked driver hit on impact")
+	step(36)
 	check(landed==locks,"entire rake follows the four locked positions")
 	k.salvo.disconnect(record)
 	game.view.outside = false
@@ -61,8 +63,7 @@ func exercise() -> void:
 	transfer()
 	check(k.lift==1. and k.socket.visible,"rail lock exposed")
 	await capture("04-rail")
-	k._rake(Vector3.ZERO,Vector3.FORWARD*9.,k.WIDTHS[1])
-	check(k.salvo_points[2].x*k.salvo_points[3].x<0. and k.salvo_points[2].z==k.salvo_points[3].z,"rail volley forks across the driving line")
+	check(not k.cut.striking and k.beams.all(func(b: MeshInstance3D): return not b.visible),"no fire during transfer")
 	var pose := game.camera.global_transform
 	game.camera.look_at(k.socket.global_position)
 	check(game.titles.lock_direction(game.camera)==Vector2.ZERO,"no prompt over a centred lock")
@@ -173,6 +174,7 @@ func exercise() -> void:
 	unload_current_scene()
 	await create_timer(.48).timeout
 	suspension()
+	await weapons()
 	await journeys()
 	print("KUZMA checks=",checks," failed=",failures)
 	quit(int(failures>0))
@@ -262,6 +264,90 @@ func journeys() -> void:
 			check(game.ended and f.hp==0 and not f.completed,"stationary driver loses")
 		unload_current_scene()
 		await create_timer(.48).timeout
+
+# Inspect the actual muzzle axes in world space, not just stored aim points.
+func weapons() -> void:
+	var boss := Trial.Field.Kuzma.new()
+	root.add_child(boss)
+	boss.position = Vector3(0,boss.FLOOR,-15.)
+	boss.deploy(Trial.Rig.Art.new(),3,1)
+	var hits: Array[int] = []
+	var shots: Array[Vector3] = []
+	var marks: Array[Vector3] = []
+	boss.markers.harm.connect(func(n: int,_at: Vector3): hits.append(n))
+	boss.salvo.connect(func(a: Vector3,_b: Vector3): shots.append(a))
+	boss.crash.connect(func(p: Vector3,_r: float): marks.append(p))
+	var driver := Vector3(-2,0,-12)
+	var aligned := true
+	var previous := 0
+	var last_launch := 0
+	for frame in 226:
+		boss.advance(DT,driver,Vector3.RIGHT*8.,0.)
+		if shots.size()>previous:
+			var gun := previous%2
+			var axis := boss.rig.guns[gun].global_basis.z.normalized()
+			var muzzle := boss.rig.muzzle(gun)
+			var forward := muzzle.direction_to(boss.salvo_points[previous])
+			aligned = aligned and shots.back().is_equal_approx(muzzle) and axis.dot(forward)>.99998
+			aligned = aligned and marks.size()==previous and boss.rounds.shots[previous].visible
+			previous += 1
+			last_launch = frame
+		if shots.size()>marks.size() and frame-last_launch>0:
+			var i := marks.size()
+			var at := boss.rounds.shots[i].position
+			var line := Geometry3D.get_closest_point_to_segment(at,shots[i],boss.salvo_points[i])
+			aligned = aligned and at.distance_to(line)<.001
+	check(aligned and previous==4,"bore, moving projectile and committed mark agree on all four shots")
+	check(marks==boss.salvo_points and hits==[33],"damage at arrival, no instant hitscan")
+	boss.drill(1,driver)
+	for i in 180:
+		boss.advance(DT,driver,Vector3.ZERO,0.)
+		if boss.rounds.shots[0].visible: break
+	boss.hp = boss.hull*3/4
+	boss.advance(DT,driver,Vector3.ZERO,0.)
+	check(boss.stage==2 and boss.rounds.marks[0].visible,"flight and warning survive an HP transition")
+	for i in 12: boss.advance(DT,driver,Vector3.ZERO,0.)
+	check(marks.size()==5 and not boss.rounds.marks[0].visible,"last shell lands during transfer")
+	boss.drill(2,Vector3.ZERO)
+	for i in 300:
+		boss.advance(DT,Vector3.ZERO,Vector3.ZERO,0.)
+		if boss.cycle>1.1: break
+	check(boss.lift==1. and boss.cut.drawing and not boss.cut.burning,"both diagonals telegraphed on rails")
+	aligned = true
+	hits.clear()
+	for i in 90:
+		boss.advance(DT,Vector3(0,0,9),Vector3.ZERO,0.)
+		if boss.cut.striking:
+			for j in 2:
+				var gun := boss.rig.guns[j]
+				var axis := gun.global_basis.z.normalized()
+				var tip := boss.cut.tips[j]
+				aligned = aligned and axis.dot(boss.rig.muzzle(j).direction_to(tip))>.99998
+	check(aligned and boss.cut.striking and boss.cut.centre==Vector3.ZERO and hits.is_empty(),"dodge between cutters, both beams follow their bores")
+	for i in 20: boss.advance(DT,Vector3.ZERO,Vector3.ZERO,0.)
+	check(hits==[35],"crossing cannot double damage")
+	boss.damage_at(boss.rig.guns[0].to_global(Vector3.BACK*3.),100)
+	for i in 52: boss.advance(DT,boss.cut.starts[0],Vector3.ZERO,0.)
+	check(not boss.cut.tracks[0].visible and boss.cut.burning and not boss.cut.striking and hits==[35],"broken torch frees a lane while steel stays hot")
+	boss.advance(DT,boss.cut.starts[1],Vector3.ZERO,0.)
+	check(hits==[35,17],"returning over a hot seam hurts after both beams shut down")
+	for i in 90: boss.advance(DT,driver,Vector3.ZERO,0.)
+	check(not boss.cut.burning and hits==[35,17],"cooled floor safe")
+	for i in 200:
+		boss.advance(DT,driver,Vector3.ZERO,0.)
+		if boss.cut.striking: break
+	check(boss.cut.striking and boss.cut.core[1].visible and not boss.cut.core[0].visible,"one working cutter on next pass")
+	boss.damage_at(boss.socket.position,1)
+	check(not boss.cut.burning and not boss.cut.core[1].visible and not boss.cut.visible,"shooting the lock cuts power immediately")
+	boss.drill(2,driver)
+	for i in 100:
+		boss.advance(DT,driver,Vector3.ZERO,0.)
+		if boss.cut.drawing: break
+	boss.damage_at(boss.rig.guns[1].to_global(Vector3.BACK*3.),100)
+	boss.advance(DT,driver,Vector3.ZERO,0.)
+	check(not boss.cut.drawing and boss.blade and boss.cycle<.02 and boss.dots[0].visible,"last gun cancels cut and grants full knife warning")
+	boss.queue_free()
+	await process_frame
 
 # Follow individual shoes across several strides, a stop and the rail transfer.
 func suspension() -> void:

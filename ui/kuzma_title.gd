@@ -98,7 +98,7 @@ func _paint() -> void:
 		var heard := "СЛЫШНО" if boss.audible() else "ТИХО"
 		g.polygon([-138,-10,138,-10,125,24,-125,24],g.INK)
 		g.text(-118,13,sound+"  /  "+heard,16,g.RED if boss.audible() else g.CYAN,236,g.CENTER,g.heavy)
-	if boss.stage>=3 and boss.cycle>0.: _threat(g,size,fit)
+	if (boss.stage>=3 or boss.cut.drawing) and boss.cycle>0.: _threat(g,size,fit)
 
 # The floor can disappear under the bonnet. Keep a second warning in view
 # and use the same countdown as the blade, skates and vulnerability window.
@@ -106,7 +106,16 @@ func _threat(g: Ink, size: Vector2, fit: float) -> void:
 	var danger := boss.in_zone
 	var label := ""
 	var left := 1.-boss.pulse
-	if boss.stage==3:
+	if boss.stage==2:
+		if boss.cycle<Kuzma.Cut.LOCK: return
+		if boss.cycle<Kuzma.Cut.FIRE:
+			label = "КРЕСТ   /   СМЕНИТЕ КУРС" if danger else "ВНЕ ЛИНИЙ"
+		elif boss.cut.burning:
+			left = (Kuzma.Cut.COLD-boss.cycle)/(Kuzma.Cut.COLD-Kuzma.Cut.FIRE)
+			if boss.cut.touched: label = "ВЫЕЗЖАЙТЕ ИЗ ОГНЯ"
+			elif boss.cut.striking: label = "НА ЛИНИИ РЕЗА" if danger else "ВНЕ ЛИНИЙ"
+			else: label = "ОСТЫВАНИЕ ШВОВ"
+	elif boss.stage==3:
 		if boss.cycle<Kuzma.LISTEN:
 			label = "СЛУШАЕТ"
 			left = 1.-boss.cycle/Kuzma.LISTEN

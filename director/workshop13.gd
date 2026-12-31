@@ -43,6 +43,7 @@ func _ready() -> void:
 	k.modules.hit.connect(effects.damage_part)
 	k.modules.broken.connect(func(_i: int): hud.note("Пушка сорвана"))
 	k.salvo.connect(effects.volley)
+	k.cut.contact.connect(effects.cutting)
 	k.markers.harm.connect(_contact)
 	k.crash.connect(_impact)
 	battle.shop.warning.connect(func(i: int,p: Vector3):
