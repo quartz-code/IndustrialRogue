@@ -91,3 +91,19 @@ func watch(clock: float, turn: float, coil: float, stage := 1, hit := 0., kick :
 		arms[1-i].position = elbow.lerp(paw.position,.45)
 		arms[1-i].rotation.x = atan2(reach.y,-reach.z)
 		arms[1-i].scale.z = clampf(reach.length()*.94,.65,1.38)
+
+# Applied after watch() so lid and ear motion never accumulates.
+func spot(t: float) -> void:
+	var alert := smoothstep(.44,.59,t)
+	var follow := 1.-smoothstep(.04,.5,t)
+	var pounce := smoothstep(.82,1.14,t)
+	if t>1.5: return
+	var squint := .82*(1.-alert)+.27*pounce
+	_head.rotation.z += .19*sin(PI*smoothstep(.46,1.1,t))
+	for i in 2:
+		var side: float = SIDES[i]
+		var release := 1.-smoothstep(1.14,1.5,t)
+		_ears[i].rotation.z += side*(.31*sin(TAU*smoothstep(.37+i*.09,.75+i*.09,t))-.19*pounce)*release
+		_eyes[i].rotation.y += (.27*follow+.15*side*alert)*release
+		_upper[i].rotation.x = lerpf(_upper[i].rotation.x,-.073,squint*release)
+		_lower[i].rotation.x = lerpf(_lower[i].rotation.x,-.066,squint*release)

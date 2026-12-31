@@ -4,6 +4,7 @@ render_mode specular_disabled;
 // The mesh batches use the blue channel for the value of the steel,
 // with green dominant only on coolant indicators. Preserve the painted marks.
 uniform sampler2D grit : filter_linear_mipmap,repeat_enable;
+uniform bool knife = false;
 uniform float night = 0.;
 uniform int detail = 2;
 varying vec3 local;
@@ -41,6 +42,10 @@ void fragment() {
 	vec3 ice = mix(vec3(.63,.86,1.),vec3(.31,.67,1.),night);
 	vec3 reflection = ice*((strip*.68+panel*.23)*gloss*(1.-.73*night)+rim*shell*.19);
 	EMISSION = reflection + indicator*vec3(.12,.55,.44);
+	if (knife) {
+		float wedge = smoothstep(.32,.98,local.z);
+		EMISSION += vec3(.24,.71,1.) * wedge * (.26+.65*alloy+.34*rim);
+	}
 	ALBEDO = mix(base,vec3(.42,.54,.67),wear*.63);
 	ROUGHNESS = 1.-gloss;
 }

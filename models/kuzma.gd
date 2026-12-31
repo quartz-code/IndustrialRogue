@@ -295,7 +295,7 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 	var crush := smoothstep(.5,.92,hit_reaction)-.23*(smoothstep(.2,.41,hit_reaction)-smoothstep(.41,.57,hit_reaction))
 	var shudder := sin((1.-hit_reaction)*TAU*2.)*hit_reaction*hit_reaction
 	var pitch := gait.pitch-.045*maxf(recoil[0],recoil[1])+.11*crush
-	bridge.basis = turn*Basis.from_euler(Vector3(pitch,0.,gait.roll+.029*kick+.16*shudder))
+	bridge.basis = Basis(Vector3.RIGHT,gait.twist)*turn*Basis.from_euler(Vector3(pitch,0.,gait.roll+.029*kick+.16*shudder))
 	bridge.position.y = gait.heave+.088*sin(clock*2.7)-1.14*coil*(1.-hit_reaction)-1.24*crush
 	pod.basis = (bridge.basis.transposed()*turn).scaled_local(Vector3.ONE*1.52)
 	var load_level := maxf(danger,.23 if charged else 0.)
@@ -322,15 +322,26 @@ func pose(dt: float, clock: float, lift: float, coil: float, brace: float, aims:
 		var s: float = SIDES[i/4]
 		var j := i%4
 		var hip := Vector3(s*5.46,bridge.position.y-1.6,(1.5-j)*2.34)
+		hip = Basis(Vector3.RIGHT,gait.twist)*hip
 		var x := 12.4 if j in [0,3] else 17.4
 		var foot := Vector3(s*x,DECK*lift-global_position.y,(1.5-j)*7.08)+gait.legs[i].offset
-		foot.x += s*2.1*sin(PI*lift)
+		var flip := lift
+		if gait.climbing and gait.time>=0.:
+			var ground := Vector3(s*x,0.,gait.WALL_Z+(1.5-j)*7.08)
+			foot = to_local(gait.grip(i,ground,ground+Vector3.UP*DECK))
+			flip = gait.bend_fraction(i)
+		elif gait.dropping:
+			var fold := gait.release(i)
+			foot.y = -global_position.y
+			foot = (gait.released[i]-Vector3.UP*global_position.y).lerp(foot,fold)
+			foot.x += s*1.25*sin(PI*fold)
+			flip = gait.bends[i]*(1.-fold)
 		feet[i] = foot
 		# Two-link IK. Rotate the bend around the hip-to-tip axis as the hooks flip.
 		var axis := (foot-hip).normalized()
 		# The front elbows fold outboard, leaving the full recoil path clear.
 		var cant := [-1.12,-.31,.31,1.12][j] as float
-		var bend := axis.cross(Vector3.UP).cross(axis).normalized().rotated(axis,(PI*lift+cant*(1.-lift))*s)
+		var bend := axis.cross(Vector3.UP).cross(axis).normalized().rotated(axis,lerpf(cant,signf(cant)*PI,flip)*s)
 		var reach := hip.distance_to(foot)
 		var along := (reach*reach+6.65*6.65-9.5*9.5)/(2.*reach)
 		var knee := hip+axis*along+bend*sqrt(maxf(.01,6.65*6.65-along*along))

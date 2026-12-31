@@ -1,6 +1,7 @@
 extends "res://models/thistle.gd"
 ## Reserved boss. All telegraphs, recoil and damage use the same simulation clock.
 const Rig = preload("res://models/kuzma.gd")
+const Mill = preload("res://models/mill_shell.gd")
 const Pattern = preload("res://director/pattern.gd")
 const Modules = preload("res://director/modules.gd")
 const HULL := 1120
@@ -8,6 +9,7 @@ const FLOOR := 6.35
 const ROOF := 11.8
 const HEIGHT := Vector3.UP*FLOOR
 const WIDTHS := [4.4,5.6,6.1,4.7]
+const BURST_GAP := .22
 const LISTEN := 1.55
 const CUT := LISTEN+1.38
 const ECHO_START := CUT+.39
@@ -29,6 +31,8 @@ var markers := Pattern.new()
 var beams: Array[MeshInstance3D] = []
 var dots: Array[MeshInstance3D] = []
 var tracks: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO]
+var salvo_points: Array[Vector3] = [Vector3.ZERO,Vector3.ZERO,Vector3.ZERO,Vector3.ZERO]
+var blade := false
 var socket := Node3D.new()
 var tether: MeshInstance3D
 var hook: MeshInstance3D
@@ -90,7 +94,10 @@ func deploy(art: Art, _level: int, _players: int) -> void:
 	markers.add_child(sweep)
 	sweep.build(art)
 	hook = Rig.part(markers,Rig.claw(),"DropKnife")
-	hook.material_override = rig.steel
+	# Give the cutting edge a cold glint even during a total blackout.
+	var blade_steel := rig.steel.duplicate() as ShaderMaterial
+	blade_steel.set_shader_parameter("knife",true)
+	hook.material_override = blade_steel
 	hook.hide()
 	_select(1,Vector3(0,0,22))
 
@@ -114,6 +121,7 @@ func _select(next: int, target: Vector3) -> void:
 	for i in 2:
 		tracks[i] = heard
 		beams[i].hide()
+	for i in (4 if stage<=2 else 0):
 		var dot := markers.disc(Vector3.ZERO,WIDTHS[stage-1])
 		dot.hide()
 		dots.append(dot)
@@ -190,6 +198,28 @@ func _fire(i: int, player: Vector3, damage: int, radius: float) -> void:
 	crash.emit(p,radius)
 	if player.distance_to(p)<=radius: markers.harm.emit(damage,p+Vector3.UP)
 
+# The floor guns walk a burst down the current driving line. From the
+# rails the guns fork outwards, leaving the inside bend clear. Lock the
+# entire pattern together: late shells never chase a driver who turned.
+func _rake(p: Vector3, v: Vector3, radius: float) -> void:
+	var side := 1. if strikes%2==0 else -1.
+	var axis := v.normalized() if v.length_squared()>4. else Vector3.RIGHT*side
+	var gap := radius*1.72
+	var spread := axis.cross(Vector3.UP)*gap*.84*side
+	for i in 4:
+		var at := p+axis*gap*i
+		if stage==2 and i>=2:
+			at = p+axis*gap*1.8+spread*(1. if i==2 else -1.)
+		# Project onto the real octagonal floor, including the bevels.
+		var bounds := Vector3(Mill.WIDTH-1.,0.,Mill.LENGTH-1.)
+		at = at.clamp(-bounds,bounds)
+		var limit := Mill.WIDTH+Mill.LENGTH-Mill.CUT-1.
+		var excess := maxf(0.,absf(at.x)+absf(at.z)-limit)
+		salvo_points[i] = at-at.sign()*(excess*.5)
+	# If the left cannon was already lost during tracking, the right
+	# covers the car before sweeping. Never move a committed target.
+	if not rig.guns[0].visible: salvo_points[1] = salvo_points[0]
+
 func _track(dt: float, p: Vector3, v: Vector3) -> void:
 	var delay := 1.13
 	var duration := .91
@@ -197,49 +227,60 @@ func _track(dt: float, p: Vector3, v: Vector3) -> void:
 	var end := delay+duration
 	var before := cycle
 	cycle += dt
-	var blade := modules.gun_count()==0
-	var count := 1 if blade else 2
 	if before==0.:
+		# Destroying the second cannon cancels pending shots. The knife
+		# only gets a turn after its own full telegraph on the next cycle.
+		blade = modules.gun_count()==0
 		markers.cue.emit("feint",position+Vector3.RIGHT*9.*(-1 if strikes%2 else 1),-8.)
 	if before<delay:
-		tracks[0] = p
-		tracks[1] = p+v.limit_length(12.)*.67
-		if stage==2: tracks[1] += Vector3.RIGHT*(6. if strikes%2==0 else -6.)
-		tracks[1] = tracks[1].clamp(Vector3(-37.,0.,-53.),Vector3(37.,0.,53.))
+		_rake(p,v,radius)
+		tracks[0] = salvo_points[0]
+		tracks[1] = salvo_points[1]
 	if before<delay and cycle>=delay:
 		markers.cue.emit("press_lock",tracks[0],-9.)
-		winding_up = true
+	var last := end if blade else end+BURST_GAP*3.
+	winding_up = cycle>=delay and cycle<last
 	pulse = clampf((cycle-delay)/duration,0.,1.)
-	brace = move_toward(brace,float(stage==1 and cycle>=delay and cycle<end+.32),dt*5.)
-	press = pulse*(1.-smoothstep(end,end+.44,cycle))
-	notice = "Двойной залп  /  Смените курс" if stage==1 else "Стреляйте по бирюзовому замку"
-	in_zone = p.distance_to(tracks[0])<=radius
-	if winding_up: notice = "Захват  /  Покиньте круг"
-	if cycle>=end:
+	brace = move_toward(brace,float(stage==1 and cycle>=delay and cycle<last+.23),dt*5.)
+	press = pulse*(1.-smoothstep(last,last+.44,cycle))
+	notice = "Огневая дорожка  /  Смените курс" if stage==1 else "Развилка  /  Сбейте бирюзовый замок"
+	if blade: notice = "Клинок  /  Покиньте круг"
+	if winding_up: notice = "Захват  /  Уходите с меток"
+	if cycle>=last:
 		notice = "Перезарядка  /  Бейте по корпусу" if stage==1 else "Броня  /  Сбейте бирюзовый замок"
-	for i in 2:
-		var active := i<count and (blade or rig.guns[i].visible)
-		var fire_at := end+i*.33
+	in_zone = false
+	for i in 4:
+		var gun := i%2
+		var active := i==0 if blade else rig.guns[gun].visible
+		var fire_at := end+i*BURST_GAP
 		dots[i].visible = active and cycle<fire_at
-		dots[i].position = tracks[i]+Vector3.UP*.14
-		Pattern.charge(dots[i],pulse)
+		if not active: continue
+		var at := salvo_points[i]
 		if dots[i].visible:
-			var start := tracks[i]+Vector3.UP*Rig.DECK if blade else rig.muzzle(i)
-			markers.span(beams[i],start,dots[i].position,.065,.065)
-		else: beams[i].hide()
-		if active and before<fire_at and cycle>=fire_at:
+			dots[i].position = at+Vector3.UP*(.14+i*.004)
+			Pattern.charge(dots[i],(cycle-delay)/(fire_at-delay))
+			if p.distance_to(at)<=radius: in_zone = true
+		elif before<fire_at:
 			if blade:
-				crash.emit(tracks[i],radius)
-				markers.cue.emit("press",tracks[i],-6.)
-				if p.distance_to(tracks[i])<=radius: markers.harm.emit(44,tracks[i]+Vector3.UP)
-			else: _fire(i,p,33,radius)
+				crash.emit(at,radius)
+				markers.cue.emit("press",at,-6.)
+				if p.distance_to(at)<=radius: markers.harm.emit(44,at+Vector3.UP)
+			else:
+				tracks[gun] = at
+				_fire(gun,p,33,radius)
+	for i in 2:
+		var next := i if dots[i].visible else i+2
+		if dots[next].visible:
+			tracks[i] = salvo_points[next]
+			var start := tracks[i]+Vector3.UP*Rig.DECK if blade else rig.muzzle(i)
+			markers.span(beams[i],start,dots[next].position,.065,.065)
+		else: beams[i].hide()
 	if blade and cycle<end+.6:
 		hook.show()
 		var down := smoothstep(end-.38,end,cycle)-smoothstep(end+.13,end+.6,cycle)
 		Rig.segment(hook,tracks[0]+Vector3.UP*(Rig.DECK+.8),tracks[0]+Vector3.UP*lerpf(15.,.12,down))
 	else: hook.hide()
-	if cycle>end+.38: winding_up = false
-	if cycle>end+1.23:
+	if cycle>last+1.:
 		cycle = 0.
 		strikes += 1
 
@@ -390,21 +431,31 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 		return false
 	age += dt
 	var up := stage in [2,3] and jam<=0. and stagger<=0.
-	if up: position.x = move_toward(position.x,0.,dt*24.)
+	var gait := rig.gait
 	var old := lift
-	lift = move_toward(lift,1. if up else 0.,dt*(2.25 if jam>0. else .89))
-	position.y = lerpf(FLOOR,ROOF,smoothstep(0.,1.,lift))
+	if up and lift<1. and not gait.dropping:
+		if not gait.climbing: gait.begin(position)
+		position = gait.ascend(dt,FLOOR,ROOF)
+		lift = clampf(gait.time/gait.CROSSING,0.,1.)
+		if lift==1.: gait.climbing = false
+	elif (not up and lift>0.) or gait.dropping:
+		if not gait.dropping: gait.let_go(position,rig.feet)
+		position.y = gait.fall(dt,FLOOR,jam>0. or stagger>0.)
+		lift = minf(old,1.-gait.drop)
+	else:
+		gait.climbing = false
+		position.y = ROOF if up else FLOOR
 	if stage==4 and age<.64:
 		position.z = move_toward(position.z,landing.z,dt*40.)
 	if lift==0. and old>0.:
 		crash.emit(Pattern.flat(position),7.)
 		markers.cue.emit("land",position,-7.)
-	if jam>0. or stagger>0. or lift!=old or age<.64:
+	if jam>0. or stagger>0. or gait.climbing or gait.dropping or lift!=old or age<.64:
 		_reset_attack()
 		jam = maxf(0.,jam-dt)
 		tracks[0] = heard if stage==3 else p
 		tracks[1] = tracks[0]
-		notice = "Срыв с рельса  /  Урон ×1,55" if jam>0. else "Смена позиции"
+		notice = "Срыв с рельса  /  Урон ×1,55" if jam>0. else ("Захват рельсов" if gait.climbing else "Смена позиции")
 		if stagger>0.:
 			stagger = maxf(0.,stagger-dt)
 			notice = "Приводы смяты  /  Урон ×1,55"
@@ -425,7 +476,7 @@ func advance(dt: float,target: Vector3,velocity: Vector3,_pressure: float,_car: 
 	else: tether.hide()
 	# Spring over a car underneath the turntable. Contact damage follows
 	# the marked track, the overhead mechanism stays clear of the camera.
-	if lift==0. and stagger<=0.:
+	if lift==0. and stagger<=0. and not gait.climbing:
 		var gap := p.distance_to(Pattern.flat(position))
 		position.y += (1.-smoothstep(6.,15.,gap))*4.2
 	var dash := stage==4 and sliding
@@ -448,6 +499,6 @@ func _contacts(dt: float) -> void:
 		var point := rig.to_global(rig.feet[i])
 		footfall.emit(point,gait.travel,gait.sliding)
 		if not gait.sliding and gait.planted!=255 and clank_in==0.:
-			markers.cue.emit("claw",point,-13.)
+			markers.cue.emit("relay" if gait.climbing else "claw",point,-10. if gait.climbing else -13.)
 			clank_in = .16
 	if gait.sliding: scrape_in = .064

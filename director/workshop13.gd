@@ -10,8 +10,9 @@ var hall := preload("res://models/workshop13.gd").new()
 var score := preload("res://director/workshop13_score.gd").new()
 var titles := preload("res://ui/kuzma_title.gd").new()
 var foley := preload("res://director/foley.gd").new()
-var effects := preload("res://director/machine_fx.gd").new()
+var effects := preload("res://director/kuzma_fx.gd").new()
 var shot := Camera3D.new()
+var opener := preload("res://director/kuzma_intro.gd").new()
 var intro := 0.
 var finale := -1.
 var wreck: Rig
@@ -41,7 +42,8 @@ func _ready() -> void:
 	k.markers.cue.connect(foley.at)
 	k.modules.hit.connect(effects.damage_part)
 	k.modules.broken.connect(func(_i: int): hud.note("Пушка сорвана"))
-	k.salvo.connect(_fire)
+	k.salvo.connect(effects.volley)
+	k.markers.harm.connect(_contact)
 	k.crash.connect(_impact)
 	battle.shop.warning.connect(func(i: int,p: Vector3):
 		foley.at("relay" if i==Shop.CRANE else "press_lock",p,-8.))
@@ -70,6 +72,8 @@ func _ready() -> void:
 	view.center(battle.guns)
 	shot.make_current()
 	shot.fov = 52.
+	world.add_child(opener)
+	opener.setup(k)
 	score.start()
 	_intro(0.)
 
@@ -114,15 +118,14 @@ func _shop_hit(index: int, centre: Vector3, on_player: bool, on_boss: bool) -> v
 
 func _intro(dt: float) -> void:
 	var k := battle.boss
-	var move := smoothstep(.5,2.85,intro)
-	k.rig.pose(dt,intro,0.,.08*(1.-move),0.,[actor.position,actor.position],intro>2.25)
-	hall.lighting(env,sun,.18,k.rig)
-	shot.position = k.position+Vector3(-1.1,1.82,14.49).lerp(Vector3(10.,1.5,30.1),move)
-	shot.look_at(k.position+Vector3(0,1.88,5.25).lerp(Vector3(-3.4,.74,2.),move))
+	opener.compose(dt,intro,k,shot,foley,actor.position)
+	hall.lighting(env,sun,.44-.33*smoothstep(1.39,1.7,intro),k.rig)
 	titles.intro = intro
 	titles.canvas.queue_redraw()
 
 func _release() -> void:
+	opener.hide()
+	battle.boss.rig.danger = 0.
 	actor.show()
 	intro = -1.
 	titles.intro = intro
@@ -134,15 +137,16 @@ func _release() -> void:
 	hud.fade = 0.
 	hud.note("Кузьма   /   F1–F4  выбор фазы")
 
-func _fire(a: Vector3,b: Vector3) -> void:
-	var count := ceili(a.distance_to(b)/4.8)
-	for i in count:
-		effects._stream(a.lerp(b,float(i)/count),a.lerp(b,float(i+1)/count),.23,Rig.RED,.17)
-	effects._burst(a,12,8.)
+func _contact(_amount: int, _from: Vector3) -> void:
+	var k := battle.boss
+	if not k.sliding: return
+	effects.ram_contact(actor.position,k.origin.direction_to(k.tracks[0]))
+	foley.at("shear",actor.position,-8.)
+	view.impact = maxf(view.impact,.32)
 
 func _impact(p: Vector3, radius: float) -> void:
-	effects._shockwave(p,radius,Rig.RED)
-	effects._burst(p,22,12.)
+	var k := battle.boss
+	effects.hit_floor(p,radius,k.stage>=3 or k.blade or k.jam>0.)
 	hall.strobe.position = p+Vector3.UP*2.
 	hall.strobe.light_energy = 5.
 	view.impact = maxf(view.impact,.24*(1.-smoothstep(3.,25.,actor.position.distance_to(p))))

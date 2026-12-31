@@ -43,16 +43,26 @@ func exercise() -> void:
 	await capture("02-title")
 	step(55)
 	check(game.camera.current and game.intro<0.,"automatic handoff")
+	var landed: Array[Vector3] = []
+	var record := func(_a: Vector3,b: Vector3): landed.append(b)
+	k.salvo.connect(record)
 	step(116)
+	var locks := k.salvo_points.duplicate()
+	check(k.dots.size()==4 and k.dots.all(func(d: MeshInstance3D): return d.visible),"four warnings before the first shot")
 	await capture("03-guns")
 	check(k.winding_up and k.brace>.8,"spades planted")
 	step(43)
 	check(f.hp<f.max_hp,"parked driver hit")
+	step(47)
+	check(landed==locks,"entire rake follows the four locked positions")
+	k.salvo.disconnect(record)
 	game.view.outside = false
 	tap(KEY_F2)
-	step(84)
+	transfer()
 	check(k.lift==1. and k.socket.visible,"rail lock exposed")
 	await capture("04-rail")
+	k._rake(Vector3.ZERO,Vector3.FORWARD*9.,k.WIDTHS[1])
+	check(k.salvo_points[2].x*k.salvo_points[3].x<0. and k.salvo_points[2].z==k.salvo_points[3].z,"rail volley forks across the driving line")
 	var pose := game.camera.global_transform
 	game.camera.look_at(k.socket.global_position)
 	check(game.titles.lock_direction(game.camera)==Vector2.ZERO,"no prompt over a centred lock")
@@ -69,6 +79,14 @@ func exercise() -> void:
 	game.camera.global_position += k.socket.global_position-near_edge
 	check(game.titles.lock_direction(game.camera)==Vector2.RIGHT,"warn when the near face is clipped")
 	game.camera.global_transform = pose
+	# Climbing now takes the walker to the far end of the mill, beyond
+	# the starter gun's 32 m range. Close the distance before aiming.
+	pedal(KEY_W,true)
+	for j in 160:
+		step(1)
+		if game.actor.position.distance_to(k.socket.position)<27.: break
+	pedal(KEY_W,false)
+	check(game.actor.position.distance_to(k.socket.position)<27.,"drive within PT-7 range")
 	for i in 16:
 		shoot(k.socket.position)
 		if k.jam>0.: break
@@ -81,7 +99,9 @@ func exercise() -> void:
 	var sounds: Array[String] = []
 	var listen := func(id: String): sounds.append(id)
 	game.foley.played.connect(listen)
-	step(72)
+	for i in 270:
+		step(1)
+		if k.cycle>0.: break
 	check(sounds.count("claw")==1,"rail landing preserves a single directional warning")
 	game.foley.played.disconnect(listen)
 	step(13)
@@ -123,6 +143,9 @@ func exercise() -> void:
 	step(5)
 	f.strike(k,k.rig.guns[0].to_global(Vector3(0,0,3)),80)
 	check(not k.rig.guns[0].visible and k.modules.gun_count()==1,"detachable cannon")
+	k._rake(Vector3(23.,0.,48.),Vector3.RIGHT*12.,k.WIDTHS[0])
+	check(k.salvo_points[1]==Vector3(23.,0.,48.),"remaining cannon covers the driver")
+	check(k.salvo_points.all(func(p: Vector3): return absf(p.x)+absf(p.z)<=75.),"all locks inside the chamfered walls")
 	f.strike(k,k.position,9999)
 	step(97)
 	check(game.finale>0. and game.pod.position.y>game.wreck.position.y+7.,"winch rescue")
@@ -142,6 +165,7 @@ func exercise() -> void:
 	await physics_frame
 	tap(KEY_SPACE)
 	check(game.camera.current and game.battle.boss.modules.gun_count()==2,"fresh retry")
+	interrupt_transfer()
 	tap(KEY_ESCAPE)
 	if not press(game.hud.panel,"Главное меню"): return
 	await scene_changed
@@ -152,6 +176,56 @@ func exercise() -> void:
 	await journeys()
 	print("KUZMA checks=",checks," failed=",failures)
 	quit(int(failures>0))
+
+# Inspect world contacts, not just the normalized animation timer. The
+# back four must still hold the wall when the front hooks take the load.
+func transfer() -> void:
+	var k := game.battle.boss
+	var rig := k.rig
+	var wall: Dictionary[int,Vector3] = {}
+	var rails := 0
+	var seated := false
+	var supported := true
+	var wall_frames := 0
+	var rail_frames := 0
+	for frame in 270:
+		step(1)
+		var contacts := rig.gait.planted
+		if contacts:
+			for i in 8:
+				if not (contacts & (1<<i)): continue
+				var tip := rig.to_global(rig.feet[i])
+				if tip.z< -52.5 and tip.y>7. and tip.y<15.:
+					wall[i] = tip
+					wall_frames += 1
+				elif is_equal_approx(tip.y,Trial.Rig.DECK):
+					var track := 12.4 if i%4 in [0,3] else 17.4
+					if is_equal_approx(absf(tip.x),track): rails |= 1<<i
+			if rails: rail_frames += 1
+		if k.position.y>k.FLOOR and wall.size()<2: supported = false
+		if wall.size()==4 and rails==0:
+			for i: int in wall:
+				if rig.to_global(rig.feet[i]).distance_to(wall[i])>.001: supported = false
+		if wall.size()==4 and (rails & 17)==17 and k.position.y>k.FLOOR+4.: seated = true
+		if k.lift==1.: break
+	check(wall_frames==4 and wall.size()==4 and supported,"rear claws hold extractor uprights throughout the pull")
+	check(seated and rails==255 and rail_frames>=4,"both front hooks catch before the staggered transfer of all eight shoes")
+
+func interrupt_transfer() -> void:
+	var k := game.battle.boss
+	tap(KEY_F2)
+	for frame in 270:
+		step(1)
+		if k.rig.to_global(k.rig.feet[0]).y>=Trial.Rig.DECK-.001: break
+	check(k.lift>0. and k.lift<1. and k.rig.to_global(k.rig.feet[3]).z< -52.5,"mixed wall and rail support before interruption")
+	k.crush()
+	step(1)
+	check(k.rig.gait.dropping and not k.socket.visible,"interrupt releases hooks instead of completing the transfer")
+	step(40)
+	var grounded := true
+	for tip: Vector3 in k.rig.feet:
+		if absf(k.rig.to_global(tip).y)>.001: grounded = false
+	check(grounded and k.stagger>0. and k.lift==0. and k.cycle==0.,"all eight shoes land and no shot leaks from the abandoned climb")
 
 # Same aim in both drives. Only the second driver dodges after the lock.
 func journeys() -> void:

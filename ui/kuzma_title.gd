@@ -54,17 +54,28 @@ func _paint() -> void:
 	var fit := minf(size.x/1280.,size.y/720.)
 	if intro>=0. or escaped:
 		if intro<2.1 and not escaped: return
-		var slide := smoothstep(2.1,2.38,intro) if not escaped else 1.
-		canvas.draw_set_transform(Vector2(47.-490.*(1.-slide),size.y*.73),-.079,Vector2.ONE*fit)
-		g.polygon([-120,-81,330,-81,302,-42,-120,-42],g.CYAN,5)
-		g.text(0,-54,"ЦЕХ № 13   /   НОЧНАЯ СМЕНА",21,g.INK,302,g.LEFT,g.heavy)
-		g.polygon([-120,-43,467,-43,410,62,-120,62],g.INK,4)
-		g.text(-4,40,"КУЗЬМА",91,g.MILK,408,g.LEFT,g.slant)
-		g.polygon([-120,62,414,62,390,104,-120,104],g.CYAN,4)
-		g.text(1,92,"ПИЛОТ ЭВАКУИРОВАН" if escaped else "ОХОТНИК ЗА ПЯТКАМИ",26,g.INK,376,g.LEFT,g.slant)
+		var exit := smoothstep(3.96,4.2,intro)
+		var slide := smoothstep(2.1,2.34,intro)-exit if not escaped else 1.
+		var role := smoothstep(2.26,2.55,intro)-exit if not escaped else 1.
+		var anchor := Vector2((42.-640.*(1.-slide))*fit,size.y*.73)
+		if not escaped:
+			var bar := 27.*slide*fit
+			g.box(0,0,size.x,bar,g.INK)
+			g.box(0,size.y-bar,size.x,bar,g.INK)
+		canvas.draw_set_transform(anchor,-.089,Vector2.ONE*fit)
+		g.polygon([-120,-58,554,-60,494,63,-120,92],g.CYAN,4)
+		g.polygon([-120,-49,537,-52,487,61,-120,79],g.INK,4)
+		g.polygon([-120,-95,350,-95,324,-48,-120,-46],g.GOLD,4)
+		g.text(0,-62,"ХОЗЯИН ЦЕХА № 13",24,g.INK,302,g.LEFT,g.heavy)
+		g.stripes(352,-92,5,39,g.GOLD)
+		g.text(3,46,"КУЗЬМА",111,Color("155674"),465,g.LEFT,g.slant)
+		g.text(-1,41,"КУЗЬМА",111,g.MILK,465,g.LEFT,g.slant)
 		for j in 3:
-			var x := 469.+j*23.
-			g.line(x,-40,x-51,57,g.CYAN,11)
+			var x := 504.+j*23.
+			g.polygon([x,-26,x+20,-35,x-54,96],g.CYAN)
+		canvas.draw_set_transform(Vector2((42.-520.*(1.-role))*fit,anchor.y),-.066,Vector2.ONE*fit)
+		g.polygon([-120,62,436,53,407,104,-120,112],g.CYAN,4)
+		g.text(1,93,"ПИЛОТ ЭВАКУИРОВАН" if escaped else "ОХОТНИК ЗА ПЯТКАМИ",27,g.INK,389,g.LEFT,g.slant)
 		return
 	if not is_instance_valid(boss): return
 	_lock(g,size,fit)
