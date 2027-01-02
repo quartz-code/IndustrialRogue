@@ -110,7 +110,8 @@ func update(dt:float,guns,r,body:Node3D,g:Dictionary,eye:Vector3,axis:Vector3) -
 		if g.lock_progress>=1. and clear_path and r.systems.phase!=4 and not r.systems.depleted and r.systems.energy>=SPEC.energy:
 			g.lock_state=State.READY
 			if fire and r.hp>0 and r.systems.weapon_load(SPEC.energy,SPEC.thermal):
-				guns.projectile(r,4,muzzle,muzzle.direction_to(goal),SPEC,3,target)
+				var launch_axis:=body.global_basis*Turret.launch_direction(g.code,g.yaw,g.pitch)
+				guns.projectile(r,4,muzzle,launch_axis.normalized(),SPEC,3,target)
 				g.missiles-=1
 				g.missile_delay=SPEC.reload
 				clear(g)

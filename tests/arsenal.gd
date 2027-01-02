@@ -271,17 +271,46 @@ func combined_modules() -> void:
 		check(roof.lock_state==Sight.State.READY and roof.missiles==Parts.ATGM.rounds,"early tap ignored")
 		guns.atgm_command(true)
 		check(roof.lock_state==Sight.State.IDLE and roof.lock_id==0,"cancel")
+		# The original 18 m target is inside the straight leg. Offset the
+		# launcher from a distant target so a direct-to-target launch fails.
+		bot.position=Vector3(0,0,-55)
+		guns.look=Vector2(.075,.025)
 		guns.atgm_command(false)
 		for i in 70: guns.step(1./60.,r,body)
+		var origin:Vector3=Parts.MOUNTS[40].pos+Game.Turret.optic(code,roof.yaw)
+		var optic:=Basis.from_euler(Vector3(roof.optic_pitch,roof.optic_yaw,0))*Vector3.FORWARD
+		var launch:=Basis.from_euler(Vector3(roof.pitch if code==23 else 0.,roof.yaw,0))*Vector3.FORWARD
+		check(roof.lock_state==Sight.State.READY and optic.angle_to(origin.direction_to(guns.center(bot)))<.001 and optic.angle_to(launch)>.05,"sight tracks independently")
 		guns.atgm_command(false)
 		guns.step(1./60.,r,body)
 		check(roof.missiles==Parts.ATGM.rounds-1 and roof.lock_state==Sight.State.RELOAD,"confirmed launch")
+		if guns.rockets.size()!=1:
+			check(false,"expected a single guided round")
+			r.free()
+			body.free()
+			continue
+		var missile:=guns.rockets[0]
+		var start:Vector3=missile.pos
 		guns.atgm_command(true)
 		guns.look.x=1.
-		bot.position.x+=2.
 		var hp:int=r.bots[0].hp
-		for i in 55: guns.step(1./60.,r,body)
-		check(r.bots[0].hp<hp and guns.rockets.is_empty(),"guided hit after changing aim")
+		var straight:=true
+		for i in 60:
+			bot.position.x+=.025
+			guns.step(1./60.,r,body)
+			var expected:Vector3=start+launch*Parts.ATGM.velocity*((i+1)/60.)
+			straight=straight and missile.dir.is_equal_approx(launch) and missile.pos.distance_to(expected)<.001
+		check(straight and guns.rockets.size()==1,"one second on original launch axis at full speed")
+		var smooth:=true
+		for i in 75:
+			if guns.rockets.is_empty(): break
+			bot.position.x+=.025
+			var previous:Vector3=missile.dir
+			guns.step(1./60.,r,body)
+			var turn:=previous.angle_to(missile.dir)
+			if i==0: check(turn>0. and missile.dir.angle_to(missile.pos.direction_to(guns.center(bot)))>.01,"first turn is partial")
+			smooth=smooth and turn<=guns.ATGM_TURN_RATE/60.+.00001 and missile.dir.is_normalized()
+		check(smooth and r.bots[0].hp<hp and guns.rockets.is_empty(),"smooth pursuit of moving target after changing aim")
 		roof.missile_delay=0.
 		guns.look.x=0.
 		guns.step(1./60.,r,body)

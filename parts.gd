@@ -35,7 +35,7 @@ const TYPES := [
 	{kind="gun",title=NAMES[22],buy=22,mesh="berezhok",mass=255,damage=9,period=.115,reach=47.,spread=.009,slew=3.25,energy=0.,thermal=.54,auto=false,pellets=1,pierce=1,velocity=0.,blast=0.,
 		label="Автопушка",magazine=36,reload=2.1,description="Автопушка, АГС и ПТУР",
 		secondary={label="АГС",damage=18,period=.32,magazine=6,reload=2.8,energy=1.,thermal=1.45,velocity=24.,reach=36.,blast=3.1}}]
-const ATGM:={rounds=4,lock_time=.65,search_time=2.,reload=6.,reach=60.,damage=120,blast=3.6,velocity=31.,energy=5.,thermal=6.}
+const ATGM:={rounds=4,straight_time=1.,lock_time=.65,search_time=2.,reload=6.,reach=60.,damage=120,blast=3.6,velocity=31.,energy=5.,thermal=6.}
 const GUN_CODES:=[18,19,20,21,23,24]
 const MODULES:=[23,24]
 const INSTANCES := [0,1,2,3,4,5,6,7,8,9,9,9,9,10,10,10,10,11,12,13,14,15,16,17,18]

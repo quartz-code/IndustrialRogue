@@ -148,46 +148,72 @@ func projectile(r,slot:int,start:Vector3,dir:Vector3,spec:Dictionary,kind:int,ta
 	var power:=maxi(1,roundi(spec.damage*r.power*.1))
 	rockets.append({pos=start,dir=dir,speed=spec.velocity,left=spec.reach*(1.25 if kind==3 else 1.),power=power,
 		radius=spec.blast,kind=kind,target=target})
+	if kind==3: rockets.back().straight_left=spec.straight_time
 	peak_rockets=maxi(peak_rockets,rockets.size())
 	shots+=1
 	shot.emit(slot,start,start+dir*spec.reach)
 
+const ATGM_TURN_RATE:=4.0 # radians per second
+const ATGM_RESPONSE:=10.0
+
+static func _guided_direction(current:Vector3,desired:Vector3,dt:float) -> Vector3:
+	if desired.is_zero_approx(): return current
+	var angle:=current.angle_to(desired)
+	if angle<.00001: return desired
+	# Ease small corrections and bound the turn even when the target passes behind.
+	var turn:=minf(ATGM_TURN_RATE*dt,angle*(1.-exp(-ATGM_RESPONSE*dt)))
+	var axis:=current.cross(desired)
+	if axis.is_zero_approx():
+		axis=current.cross(Vector3.UP if absf(current.y)<.99 else Vector3.RIGHT)
+	return current.rotated(axis.normalized(),turn).normalized()
+
 func missiles(dt:float,r,body:Node3D) -> void:
 	for m in rockets.duplicate():
 		var kind:int=m.get("kind",0)
-		var remaining:=INF
+		var step_time:=dt
 		if kind==3:
 			# The round retains its own target even if the player changes aim.
 			if not is_instance_valid(m.target) or m.target.is_queued_for_deletion() or m.target.hp<=0 or not r.bots.has(m.target):
 				rockets.erase(m)
 				continue
-			var goal:=center(m.target)
-			remaining=m.pos.distance_to(goal)
-			m.dir=m.pos.direction_to(goal)
+			# Split a tick crossing the phase boundary. Both segments can hit cover.
+			if m.straight_left>0.:
+				var straight:=minf(dt,m.straight_left)
+				m.straight_left-=straight
+				if not _advance_round(m,kind,straight,r,body): continue
+				step_time-=straight
+				if step_time<=1.e-8: continue
+			var pos:Vector3=m.pos
+			m.dir=_guided_direction(m.dir,pos.direction_to(center(m.target)),step_time)
 		elif kind==2:
 			var velocity:Vector3=m.dir*m.speed
 			velocity.y-=dt*m.gravity
 			m.speed=velocity.length()
 			m.dir=velocity.normalized()
-		var length:=minf(dt*m.speed,minf(m.left,remaining))
-		var end:Vector3=m.pos+m.dir*length
-		var stop:=wall(body,m.pos,end)
-		var hits:=contacts(r.bots,m.pos,stop)
-		m.left-=length
-		if not hits.is_empty():
-			stop=Geometry3D.get_closest_point_to_segment(hits[0][2],m.pos,stop)
-		elif m.left>.001 and stop.is_equal_approx(end):
-			var ground:float=r.Yard.height(end.x,end.z) if kind!=0 and r.yard else 0.
-			if end.y>ground+.02 and length<remaining:
-				m.pos=end
-				continue
-		rockets.erase(m)
-		explosion.emit(stop)
-		for bot in r.bots.duplicate():
-			var d:=center(bot).distance_to(stop)
-			if (bot is Director or kind!=0) and not hits.is_empty() and bot==hits[0][1]: d=0.
-			if d<m.radius and wall(body,stop-m.dir*.04,center(bot)).is_equal_approx(center(bot)):
-				hit(r,bot,maxi(1,roundi(m.power*(1.-d/m.radius))),stop)
+		_advance_round(m,kind,step_time,r,body)
+
+# Only a contact along the actual path, terrain or exhausted range ends the flight.
+func _advance_round(m:Dictionary,kind:int,dt:float,r,body:Node3D) -> bool:
+	var length:=minf(dt*m.speed,m.left)
+	var end:Vector3=m.pos+m.dir*length
+	var stop:=wall(body,m.pos,end)
+	var hits:=contacts(r.bots,m.pos,stop)
+	m.left-=length
+	if not hits.is_empty():
+		stop=Geometry3D.get_closest_point_to_segment(hits[0][2],m.pos,stop)
+	elif m.left>.001 and stop.is_equal_approx(end):
+		var ground:float=r.Yard.height(end.x,end.z) if kind!=0 and r.yard else 0.
+		if end.y>ground+.02:
+			m.pos=end
+			return true
+	rockets.erase(m)
+	explosion.emit(stop)
+	for bot in r.bots.duplicate():
+		var d:=center(bot).distance_to(stop)
+		if (bot is Director or kind!=0) and not hits.is_empty() and bot==hits[0][1]: d=0.
+		if d<m.radius and wall(body,stop-m.dir*.04,center(bot)).is_equal_approx(center(bot)):
+			hit(r,bot,maxi(1,roundi(m.power*(1.-d/m.radius))),stop)
+	return false
 
 func _magazines(dt:float,g:Dictionary,spec:Dictionary) -> void:
 	g.delay=maxf(0.,g.delay-dt)

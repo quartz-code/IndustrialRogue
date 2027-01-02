@@ -38,6 +38,11 @@ static func optic(code:int,yaw:float) -> Vector3:
 	var center:=Vector3(.144,.486,-.1152) if code==23 else Vector3(-.1376,.3776,.128)
 	return center.rotated(Vector3.UP,yaw)
 
+static func launch_direction(code:int,yaw:float,pitch:float) -> Vector3:
+	# Bakhcha fires through Elevation. Berezhok's side pods sit on Traverse.
+	var axis:=Vector3.FORWARD.rotated(Vector3.RIGHT,pitch) if code==23 else Vector3.FORWARD
+	return axis.rotated(Vector3.UP,yaw)
+
 static func muzzle(code:int,channel:int,yaw:float,pitch:float) -> Vector3:
 	# Channels 0, 1, 2 are the primary, secondary and guided-round effects.
 	var tip:Vector3
