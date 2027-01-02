@@ -39,10 +39,13 @@ func spent_round(g:Dictionary) -> void:
 
 func advance_reload(dt:float,g:Dictionary) -> void:
 	if g.lock_state!=State.RELOAD: return
+	if g.missiles==0:
+		# The final handoff belongs to the supply queue.
+		g.missile_delay=maxf(SPEC.service,g.missile_delay-dt)
+		return
 	g.missile_delay=maxf(0.,g.missile_delay-dt)
 	if g.missile_delay>1.e-8: return
 	g.missile_delay=0.
-	if g.missiles==0: g.missiles=SPEC.rounds
 	clear(g)
 
 func command(g:Dictionary,cancel:bool) -> void:

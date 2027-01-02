@@ -10,7 +10,7 @@ static func write(p) -> bool:
 	var temp:String=p.path+".tmp"
 	var file:=FileAccess.open(temp,FileAccess.WRITE)
 	if not file: return false
-	file.store_var({v=p.VERSION,hulls=p.hulls,credits=p.credits,outings=p.outings,blueprint=p.blueprint,
+	file.store_var({v=p.VERSION,drones=p.drones,hulls=p.hulls,credits=p.credits,outings=p.outings,blueprint=p.blueprint,
 		controls=p.controls,automatic=p.automatic,receipts=p.receipts.keys(),globals=p.globals,inventory=inventory,cars=p.cars.values(),active=p.active})
 	file.flush()
 	var ok:=file.get_error()==OK and file.get_position()<=MAX_BYTES
@@ -29,6 +29,9 @@ static func load_profile(p) -> bool:
 	if not data.get("blueprint") is bool: return false
 	if not Chassis.valid_hulls(data.get("hulls",["zenit"])): return false
 	p.hulls=data.get("hulls",["zenit"])
+	var count:Variant=data.get("drones",1)
+	if not count is int or count<1 or count>Parts.DRONE_PRICES.size()+1: return false
+	p.drones=count
 	p.credits=data.credits
 	p.outings=data.outings
 	p.blueprint=data.blueprint

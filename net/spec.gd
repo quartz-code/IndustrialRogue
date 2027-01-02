@@ -13,14 +13,16 @@ static func snapshot(p,cabin:=false) -> Dictionary:
 	var car:Dictionary=p.current
 	var style:=Coat.resolved(car.style,p.chassis)
 	style.decals=[]
-	return {linked=p.controls.has(p.held),modes=p.fire_modes(),perks=p.globals.duplicate(),id=car.id,model=car.model,title=car.title,style=style,hood=car.hood,
+	return {drones=p.drones,linked=p.controls.has(p.held),modes=p.fire_modes(),perks=p.globals.duplicate(),id=car.id,model=car.model,title=car.title,style=style,hood=car.hood,
 		mounted=p.resolve(car.mounted),held=p.catalog(p.held) if p.held>=0 else -1,cabin=cabin}
 
 static func code(v:Variant) -> bool:
 	return v is int and v>=-1 and v<Parts.INSTANCES.size()
 
 static func valid(c:Variant) -> bool:
-	if not c is Dictionary or c.size()!=11 or not c.get("linked") is bool or not c.get("modes") is int or c.modes<0 or c.modes>7 or not c.get("id") is int or c.id<=0 or c.id>2147483647: return false
+	if not c is Dictionary or c.size()!=12: return false
+	if not c.get("drones") is int or c.drones<1 or c.drones>Parts.DRONE_PRICES.size()+1: return false
+	if not c.get("linked") is bool or not c.get("modes") is int or c.modes<0 or c.modes>7 or not c.get("id") is int or c.id<=0 or c.id>2147483647: return false
 	if not c.get("perks") is Array or c.perks.size()!=2 or not c.perks[0] is bool or not c.perks[1] is bool: return false
 	if not c.get("model") is String or not Chassis.TYPES.has(c.model) or not title(c.get("title")): return false
 	if not c.get("hood") is bool or not c.get("cabin") is bool or not code(c.get("held")): return false
@@ -46,6 +48,7 @@ static func available(c:Dictionary) -> bool:
 	return c.held<0 and Chassis.missing(c).is_empty()
 
 static func transition(old:Dictionary,c:Dictionary,pos:Vector3) -> bool:
+	if c.drones!=old.drones: return false
 	if old.cabin: return c==old or c==old.merged({cabin=false},true)
 	if c!=old and (absf(pos.x)>7 or absf(pos.z)>7) and not (old.held>=0 and c.held<0 and old.mounted==c.mounted): return false
 	if c.id!=old.id: return old.held<0 and c.held<0 and not c.cabin

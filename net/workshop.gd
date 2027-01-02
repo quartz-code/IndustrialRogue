@@ -129,7 +129,7 @@ func seat() -> void:
 		before=game.camera.transform
 		game.car.hide()
 		game.camera.global_transform=Transform3D(Basis.IDENTITY,game.profile.chassis.eye)
-		game.art.cockpit(game.camera)
+		game.art.cockpit(game.camera,game.profile.chassis.id)
 		Spec.Coat.apply(game.camera,game.profile.chassis,game.profile.current.style)
 		game.resume(game.Mode.SEATED)
 		game.hud.note("E   Выйти из кабины   /   Совместная мастерская")

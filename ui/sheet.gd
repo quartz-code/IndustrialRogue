@@ -33,7 +33,7 @@ const BRIEF := [
 	"Притягивает добычу","Базовый двигатель","Комплект из четырёх колёс",
 	"Базовый аккумулятор","Охлаждает двигатель","Скорострельный пулемёт",
 	"Пушка с пробитием","Дробовик для ближнего боя","Ракеты с уроном по площади",
-	"Включает автоогонь","30 мм  ·  100 мм  ·  ПТУР","Автопушка  ·  АГС  ·  ПТУР","Тяжёлый навесной удар","Серия из трёх мин"]
+	"Включает автоогонь","30 мм  ·  100 мм  ·  ПТУР","Автопушка  ·  АГС  ·  ПТУР","Тяжёлый навесной удар","Серия из трёх мин","Сменный пулемётный короб","Автоподача боезапаса"]
 
 func setup_card(run: Run, index:int) -> void:
 	key_id = index+1
@@ -56,10 +56,11 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	product_id=id
 	paired=id>=10
 	key_id = Parts.SHOP[Parts.shop_page(id)].find(id)+1
-	item_id = [5,3,4,7,1,9,3,7,1,2,7,1,9,7,18,19,20,21,22,23,24,25,26][id-2]
+	item_id = [5,3,4,7,1,9,3,7,1,2,7,1,9,7,18,19,20,21,22,23,24,25,26,27,-1][id-2]
 	name_line = Parts.NAMES[id]
 	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
-	serial = "%d КР." % Parts.PRICE[id]
+	var cost:int=profile.price(id)
+	serial = "%d КР."%cost if cost>0 else "Макс."
 	match id:
 		2:
 			var part:=Parts.spec(2)
@@ -143,7 +144,14 @@ func setup_product(profile:RefCounted, id:int) -> void:
 			left="40 кг"
 			right="5 °C/с"
 			units="масса и отвод тепла"
-	if id>=16:
+	if id==Parts.DRONE_PRODUCT:
+		quantity="В парке %d   ·   Свободно %d"%[profile.drones,profile.drones]
+		body="Один дрон на установку. Два ускоряют замену на %d%%. Остальные работают параллельно."%roundi(100*(Parts.PAIR_RATE-1.))
+		left=str(profile.drones)
+		right=str(mini(profile.drones+1,Parts.DRONE_PRICES.size()+1))
+		paired=false
+		units="дронов снабжения"
+	elif id>=16:
 		var part:=Parts.spec(Parts.PRODUCTS[id])
 		body=part.description+" • %d кг"%part.mass
 		if Parts.PRODUCTS[id] in Parts.MORTARS:
@@ -161,23 +169,26 @@ func setup_product(profile:RefCounted, id:int) -> void:
 			right="1 °C/с"
 			units="энергия и нагрев в авторежиме"
 		else:
-			body+=". "+("Крыша и борта" if id in [16,18] else "Крыша")+". "+("%.2f ед. • %.1f °C/выстрел"%[part.energy,part.thermal]).replace(".",",")
+			body+=". %d выстр. "%part.magazine+("Крыша и борта" if id in [16,18] else "Крыша")+". "+("%.2f ед. • %.1f °C/выстрел"%[part.energy,part.thermal]).replace(".",",")
 			left=("8 × " if id==18 else "")+str(part.damage)
 			right=("%.1f / с"%(1./part.period)).replace(".",",")
 			units="урон и темп   •   %d м"%part.reach
-	if id not in [3,4]:
+	if id not in [3,4,Parts.DRONE_PRODUCT]:
 		var counts:Dictionary=profile.counts(Parts.PRODUCTS[id])
 		free_count=counts.free
 		quantity="Всего %d  ·  Занято %d  ·  Свободно %d"%[counts.total,counts.installed,counts.free]
 	available = false
-	if id in [3,4] and profile.owned[id]:
+	if cost==0:
+		synergy="Парк укомплектован"
+		disabled=true
+	elif id in [3,4] and profile.owned[id]:
 		synergy = "Уже приобретено"
 		disabled = true
 	elif id==4 and not profile.blueprint:
 		synergy = "Найдите чертёж в карьере"
 		disabled = true
-	elif profile.credits<Parts.PRICE[id]:
-		synergy = "Не хватает %d кр."%(Parts.PRICE[id]-profile.credits)
+	elif profile.credits<cost:
+		synergy = "Не хватает %d кр."%(cost-profile.credits)
 	else:
 		synergy = "Купить за "+serial.to_lower()
 		available = true
@@ -198,7 +209,7 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	purchase_button.pressed.connect(pressed.emit)
 
 func _ready() -> void:
-	if product and item_id in Parts.MORTARS:
+	if product and (item_id in Parts.MORTARS or item_id in Parts.MODULES or item_id in [27,-1]):
 		sample=SubViewport.new()
 		sample.size=Vector2i(530,380)
 		sample.transparent_bg=true
@@ -207,20 +218,35 @@ func _ready() -> void:
 		add_child(sample)
 		var stage:=Node3D.new()
 		sample.add_child(stage)
-		preload("res://models/turret.gd").create(stage,item_id)
+		if item_id==-1:
+			var bot:=preload("res://models/supply.gd").drone()
+			stage.add_child(bot)
+			bot.position.y=.12
+			bot.get_node("Yoke").hide()
+			for s in [-1,1]: bot.get_node("Jaw%d"%s).position.x=s*.15
+		else: preload("res://models/turret.gd").create(stage,item_id)
 		var camera:=Camera3D.new()
 		stage.add_child(camera)
 		camera.fov=31.
 		camera.position=Vector3(3.47,2.38,-2.36)
-		camera.look_at(Vector3(0,.863,-.17))
+		if item_id in Parts.MORTARS: camera.look_at(Vector3(0,.863,-.17))
+		else:
+			var focus:=Vector3.ZERO if item_id==-1 else Vector3(0,.38,-.31)
+			camera.position=focus+Vector3(1,.55,-.91)*(1.13 if item_id==-1 else (1.95 if item_id==27 else 2.45))
+			camera.look_at(focus)
 		camera.environment=Environment.new()
 		camera.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 		camera.environment.ambient_light_color=Color("e1e9fa")
-		camera.environment.ambient_light_energy=.75
+		camera.environment.ambient_light_energy=1.33 if item_id in [23,24,27] else .75
 		var light:=DirectionalLight3D.new()
 		stage.add_child(light)
 		light.rotation_degrees=Vector3(-46,136,0)
 		light.light_energy=1.35
+		if item_id in [23,24,27]:
+			var fill:=DirectionalLight3D.new()
+			stage.add_child(fill)
+			fill.rotation_degrees=Vector3(-32,-52,0)
+			fill.light_energy=1.28
 	flat = true
 	focus_mode = Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if disabled else Control.CURSOR_POINTING_HAND
@@ -251,15 +277,18 @@ func draw_product(g:Print) -> void:
 	else: g.paint(item_id,Vector2(148,height*.5),tint,.65 if detailed else .93)
 	if detailed:
 		g.text(16,159,name_line,21,g.MILK,264,g.LEFT,g.heavy)
-		g.text(16,185,Parts.spec(item_id).maker if sample else (quantity if quantity else "Для всех машин"),15,g.PALE,264)
+		g.text(16,185,Parts.spec(item_id).get("maker","ВЕКТОР") if sample and item_id>=0 else (quantity if quantity else "Для всех машин"),15,g.PALE,264)
 		canvas_text(body,209)
 		g.box(16,282,264,1,Color("394556"))
 		g.text(16,314,left+("    /    " if paired else "    →    ")+right,21,g.MILK,264,g.CENTER,g.heavy)
 		g.text(16,340,units,15,g.PALE,264,g.CENTER)
 	else:
 		g.text(18,238,name_line,22,g.MILK,260,g.LEFT,g.heavy)
-		g.text(18,269,BRIEF[product_id-2],17,g.PALE,260)
-		if sample: g.text(18,298,Parts.spec(item_id).maker,15,g.GOLD,264,g.LEFT,g.heavy)
+		g.text(18,269,("Короб · %d патронов"%Parts.spec(27).magazine if item_id==27 else BRIEF[product_id-2]),17,g.PALE,260)
+		if item_id==-1:
+			g.text(18,298,quantity,15,g.CYAN,264)
+			g.text(18,328,"Один +%d%%   ·   Пара +%d%%"%[roundi(100*(Parts.SERVICE_RATE-1.)),roundi(100*(Parts.SERVICE_RATE*Parts.PAIR_RATE-1.))],15,g.GOLD,264)
+		elif sample: g.text(18,298,Parts.spec(item_id).get("maker","ВЕКТОР"),15,g.GOLD,264,g.LEFT,g.heavy)
 		if free_count>0: g.text(18,332,"На полке  ×%d"%free_count,16,g.CYAN,260)
 	if available:
 		g.box(18,366,260,48,g.PAPER if over else g.GOLD)

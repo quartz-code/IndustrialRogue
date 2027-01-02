@@ -6,8 +6,8 @@ const YELLOW := Color("ffce55")
 const HOT := Color("fff3c1")
 const ORANGE := Color("f46529")
 const SHIELD := Color("66dacc")
-enum Kind { STREAK, CLOUD, SHARD, TRACK, RING, TRACE }
-const BUDGET := [96,72,48,184,5,32]
+enum Kind { STREAK, CLOUD, SHARD, TRACK, RING, TRACE, CARGO }
+const BUDGET := [96,72,48,184,5,32,36]
 
 class Particle:
 	var kind: int
@@ -18,6 +18,8 @@ class Particle:
 	var color: Color
 	var life: float
 	var age := 0.0
+	var prop:MeshInstance3D
+	var resting:=false
 
 var _batches: Array[MultiMesh] = []
 var _active: Array[Particle] = []
@@ -42,7 +44,7 @@ func _ready() -> void:
 	hoop.ring_segments = 5
 	hoop.inner_radius = .975
 	hoop.outer_radius = 1.025
-	for k in BUDGET.size():
+	for k in Kind.CARGO:
 		var mesh: PrimitiveMesh = [BoxMesh.new(),sphere,shard,BoxMesh.new(),hoop,BoxMesh.new()][k]
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -188,6 +190,44 @@ func _wheels(delta: float, actor: Node3D, speed: float) -> void:
 			var drift := actor.global_basis.z*speed*.185+Vector3.UP*.86+right*side*.769
 			_add(Kind.CLOUD,start,drift,Vector3.ONE*_rng.randf_range(.86,1.44),Color("eac28c6b"),.64)
 
+# Cosmetics only. Sweep against the same fixed world as projectiles,
+# never create a body that could push a vehicle or absorb a shot.
+func discard(box:MeshInstance3D,origin:Vector3,velocity:Vector3) -> void:
+	if _remaining[Kind.CARGO]<=0:
+		box.free()
+		return
+	add_child(box)
+	box.global_position=origin
+	_add(Kind.CARGO,origin,velocity,box.mesh.get_aabb().size*.5,Color.WHITE,4.2)
+	var p:=_active.back() as Particle
+	p.prop=box
+	p.resting=false
+
+func _fall(p:Particle,dt:float) -> void:
+	if p.resting: return
+	var yard:=get_parent().has_meta("scrapyard")
+	while dt>0. and not p.resting:
+		var step:=minf(dt,1./60.)
+		dt-=step
+		p.velocity.y-=18.*step
+		var dest:=p.point+p.velocity*step
+		var floor_y:=Yard.height(dest.x,dest.z) if yard else 0.
+		var query:=PhysicsRayQueryParameters3D.create(p.point,dest-Vector3.UP*p.size.y,1|4)
+		var hit:=get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			if hit.normal.y>.55: floor_y=maxf(floor_y,hit.position.y)
+			else:
+				dest=p.point+hit.normal*.035
+				p.velocity=p.velocity.bounce(hit.normal)*.42
+		p.frame=p.frame.rotated(Vector3(1,.31,.52).normalized(),step*8.6)
+		if dest.y<=floor_y+p.size.y and p.velocity.y<=0.:
+			dest.y=floor_y+p.size.y
+			p.velocity*=Vector3(.49,-.29,.49)
+			p.frame=Basis(Vector3.UP,p.frame.get_euler().y)
+			p.resting=p.velocity.y<1.
+		p.point=dest
+	p.prop.global_transform=Transform3D(p.frame,p.point)
+
 func tick(delta: float, actor: Node3D, speed: float) -> void:
 	trail(delta)
 	if _active.is_empty() and _shield<=0.0 and absf(speed)<.1:
@@ -200,10 +240,16 @@ func tick(delta: float, actor: Node3D, speed: float) -> void:
 		var k := p.kind
 		p.age += delta
 		if p.age>=p.life:
+			if p.prop:
+				p.prop.queue_free()
+				p.prop=null
 			_active[i] = _active.back()
 			_active.pop_back()
 			_store.append(p)
 			_remaining[k] += 1
+			continue
+		if k==Kind.CARGO:
+			_fall(p,delta)
 			continue
 		var t := p.age/p.life
 		p.point += p.velocity*delta

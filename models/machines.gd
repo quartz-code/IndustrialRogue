@@ -206,6 +206,60 @@ func dash() -> void:
 		for j in 6:
 			var p := Vector3((.804+.021*j)*s,.341-.111*j,-.627)
 			rod(p,p+Vector3.BACK*.015,.016,IRON,6)
+	dials()
+
+func armored_dash(model:String) -> void:
+	var scout:=model=="br04"
+	var tracked:=model=="gk06"
+	var paint:=Color("596152") if scout else (Color("525b60") if tracked else Color("968667"))
+	var sill:=-.224 if tracked else (-.271 if scout else -.307)
+	var top:=.243 if tracked else (.325 if scout else .413)
+	var width:=.524 if tracked else (.69 if scout else .817)
+	var slope:=.026 if tracked else (.285 if scout else .14)
+	plate(Vector3(0,-.55,-.75),Vector3(2.42,.51,.28),DARK,.03)
+	plate(Vector3(0,sill-.067,-.856),Vector3(2.24,.134,.45),paint,.024)
+	plate(Vector3(0,top+.128,-.742),Vector3(2.54,.257,.388),paint,.027)
+	plate(Vector3(0,top,-.74),Vector3(2.27,.048,.193),RUBBER,.009)
+	plate(Vector3(0,-.376,-.648),Vector3(.585,.253,.086),RUBBER,.024)
+	for s:float in [-1,1]:
+		var x:=s*width
+		var thick:=.135 if tracked else .089
+		plate(Vector3(x,.022,-.761),Vector3(thick,1.12,.127),paint,.019,Vector3(0,0,s*slope))
+		plate(Vector3(x-s*.048,.022,-.739),Vector3(.033,1.12,.13),RUBBER,.008,Vector3(0,0,s*slope))
+		for y in range(-2,3):
+			var a:=Vector3(x-s*slope*y*.097,y*.097,-.694)
+			rod(a,a+Vector3.BACK*.014,.012,EDGE,6)
+		plate(Vector3(s*.503,-.408,-.62),Vector3(.416,.291,.071),paint,.024)
+		plate(Vector3(s*.458,-.382,-.582),Vector3(.30,.107,.029),RUBBER,.009)
+		for j in 5:
+			var p:=Vector3((.357+j*.05)*s,-.388,-.561)
+			if tracked:
+				plate(p,Vector3(.031,.077,.028),IRON,.004)
+				plate(p+Vector3(0,.01,.021),Vector3(.022,.037,.021),TRIM if j==2 else EDGE,.004)
+			else:
+				rod(p,p+Vector3.BACK*.022,.018,EDGE if j!=4 else VERMILION,10)
+		if tracked:
+			plate(Vector3(s*.856,.006,-.795),Vector3(.55,.727,.08),DARK,.027)
+			plate(Vector3(s*.757,.015,-.736),Vector3(.285,.52,.094),paint,.032)
+			for j in 6: plate(Vector3(s*.757,.145-j*.052,-.68),Vector3(.21,.024,.021),RUBBER,.005)
+		elif scout:
+			plate(Vector3(s*.88,.04,-.73),Vector3(.26,.884,.1),DARK,.028)
+			plate(Vector3(s*.405,top-.026,-.668),Vector3(.35,.113,.11),IRON,.012)
+			plate(Vector3(s*.405,top-.038,-.601),Vector3(.29,.061,.041),GLASS,.007)
+		else:
+			rod(Vector3(s*.747,.314,-.63),Vector3(s*.775,.12,-.63),.016,RUBBER)
+			for k in 6: plate(Vector3(s*(.384+.036*k),-.275,-.86),Vector3(.02,.015,.187),DARK,.003)
+	if tracked:
+		plate(Vector3(0,top+.038,-.641),Vector3(.675,.078,.099),IRON,.013)
+		for j in 3: plate(Vector3((j-1)*.193,top+.025,-.587),Vector3(.153,.043,.012),RUBBER,.005)
+	elif scout:
+		plate(Vector3(0,sill-.018,-.798),Vector3(1.43,.05,.22),DARK,.006)
+	else:
+		plate(Vector3(-.337,.302,-.6),Vector3(.318,.125,.061),RUBBER,.013)
+		plate(Vector3(-.337,.302,-.565),Vector3(.284,.096,.011),GLASS,.005)
+	dials()
+
+func dials() -> void:
 	for i in 3:
 		var p := Vector3((i-1)*.178,-.374 if i!=1 else -.356,-.592)
 		var r := .103 if i==1 else .068

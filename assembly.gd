@@ -64,7 +64,7 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 		moving.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var extent:Vector3=moving.get_aabb().size
 		var code:int=game.profile.catalog(id)
-		if code in Parts.MODULES or code in Parts.MORTARS: extent=preload("res://models/turret.gd").bounds(code).size
+		if code in Parts.MODULES or code in Parts.MORTARS or code==27: extent=preload("res://models/turret.gd").bounds(code).size
 		var angle:=Vector3(.32,-.32,-.08)
 		var span:=.73
 		center=Vector2(1.03,-.62)
@@ -230,9 +230,9 @@ func aim(game) -> int:
 						if code not in Parts.MORTARS and eye.y<p.y+.45 and ray.y>.18: continue
 					p.y+=.14
 					size=Vector3(.85 if site.side=="roof" else .49,.4,.7)
-					if site.side=="roof" and game.profile.catalog(game.profile.at(idx)) in Parts.MODULES:
+					if site.side=="roof" and code in [23,24,27]:
 						p.y+=.05
-						size=Vector3(1.05,.51,.89)
+						size=Vector3(1.19,.74,1.01)
 					elif code in Parts.MORTARS:
 						p=Parts.mount_point(site,code)+Vector3.UP*.81
 						size=Vector3(1.66,1.71,1.55)

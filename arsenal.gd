@@ -30,6 +30,8 @@ signal explosion(point:Vector3)
 const Mortar=preload("res://mortar.gd")
 var mortars:Dictionary[int,Mortar]={}
 var active_set:=1
+const Supply=preload("res://supply.gd")
+var supply:=Supply.new()
 
 func select_set(group:int) -> void:
 	if active_set==group or mortars.is_empty() or group not in [1,2]: return
@@ -46,7 +48,9 @@ var layout:Dictionary=Parts.MOUNTS
 var driver_eye:Vector3=Chassis.ZENIT.eye
 var envelope:AABB
 
-func configure(config:Dictionary,modes:=0,model:Dictionary=Chassis.ZENIT) -> void:
+func configure(config:Dictionary,modes:=0,model:Dictionary=Chassis.ZENIT,drones:=1) -> void:
+	if is_instance_valid(supply.rig.root): supply.rig.root.queue_free()
+	supply=Supply.new(drones)
 	layout=model.mounts
 	driver_eye=model.eye
 	var size:Vector3=model.bounds
@@ -61,6 +65,7 @@ func configure(config:Dictionary,modes:=0,model:Dictionary=Chassis.ZENIT) -> voi
 		var chip:bool=config.get(Parts.CONTROLS[i],-1)==22
 		var active:=chip and bool(modes&(1<<i))
 		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,burst=0,flash=0.,request=0.,pressed=false})
+		if code>=0 and code not in Parts.MORTARS: stations[i].ammo=Parts.spec(code).magazine
 		if code>=0 and stations[selected].code<0: selected=i
 	active_set=1
 	mortars.clear()
@@ -127,8 +132,12 @@ static func sector(i:int,v:Vector3) -> bool:
 const CAB:=AABB(Vector3(-.999,0,-1.415),Vector3(1.998,2.25,1.82))
 const BODY:=AABB(Vector3(-1.35,0,-2.015),Vector3(2.7,1.416,4.03))
 
+func pivot_offset(code:int) -> Vector3:
+	if code in Parts.MODULES: return Turret.pivot(code)
+	return Vector3.UP*(.576 if code==27 else .225)
+
 func clear_path(i:int,ray:Vector3) -> bool:
-	var start:Vector3=layout[40+i].pos+Vector3.UP*.225
+	var start:Vector3=layout[40+i].pos+pivot_offset(stations[i].code)
 	var end:=start+ray.normalized()*5.
 	if envelope.has_volume(): return not envelope.intersects_segment(start,end)
 	return not CAB.intersects_segment(start,end) and not BODY.intersects_segment(start,end)
@@ -271,11 +280,9 @@ func _advance_round(m:Dictionary,kind:int,dt:float,r,body:Node3D) -> bool:
 			hit(r,bot,maxi(1,roundi(m.power*(1.-d/m.radius))),stop)
 	return false
 
-func _magazines(dt:float,g:Dictionary,spec:Dictionary) -> void:
-	g.delay=maxf(0.,g.delay-dt)
-	g.secondary_delay=maxf(0.,g.secondary_delay-dt)
-	if g.ammo<=0 and g.delay<=0.: g.ammo=spec.magazine
-	if g.secondary_ammo<=0 and g.secondary_delay<=0.: g.secondary_ammo=spec.secondary.magazine
+func _magazines(dt:float,g:Dictionary) -> void:
+	if g.ammo>0: g.delay=maxf(0.,g.delay-dt)
+	if g.secondary_ammo>0: g.secondary_delay=maxf(0.,g.secondary_delay-dt)
 	var down:=active_set==1 and bool(trigger&2)
 	g.secondary_request=maxf(0.,g.secondary_request-dt)
 	if down and not g.secondary_pressed and g.secondary_delay<=.09: g.secondary_request=.16
@@ -325,14 +332,23 @@ func step(dt:float,r,body:Node3D) -> void:
 		eye=wall(body,pivot_eye,pivot_eye-axis*boom)
 	var aim:=eye+axis*100.
 	var module:=has_module()
+	if r.hp>0: supply.step(dt,self,body)
 	if module:
-		_magazines(dt,stations[0],Parts.spec(stations[0].code))
-		if r.hp>0: sight.update(dt,self,r,body,stations[0],eye,axis)
-		else: clear_lock()
+		_magazines(dt,stations[0])
+		if r.hp>0 and not supply.busy(0):
+			sight.update(dt,self,r,body,stations[0],eye,axis)
+		else:
+			if not supply.jobs.has(4): sight.advance_reload(dt,stations[0])
+			clear_lock()
 	var manual:=false
 	for i in stations.size():
 		var g:=stations[i]
 		if g.code<0: continue
+		if supply.busy(i):
+			g.request=0.
+			g.pressed=false
+			if mortars.has(i): mortars[i].recoil=maxf(0.,mortars[i].recoil-dt)
+			continue
 		if mortars.has(i):
 			if active_set==2 and not manual:
 				aim=reticle(body,r.bots,eye,aim)
@@ -341,16 +357,16 @@ func step(dt:float,r,body:Node3D) -> void:
 			continue
 		var twin:=module and i==0
 		if active_set==2:
-			if not twin: g.delay=maxf(0.,g.delay-dt)
+			if not twin and g.ammo>0: g.delay=maxf(0.,g.delay-dt)
 			continue
 		var pressed:=bool(trigger & (1 if i==0 else (4 if special_roof() else 2)))
 		# A brief click can finish traversing, but never queues a second round.
 		g.request=maxf(0.,g.request-dt)
 		if pressed and not g.pressed and (not g.auto or twin) and g.delay<=.09: g.request=.16 if twin else .095
 		g.pressed=pressed
-		if not twin: g.delay=maxf(0.,g.delay-dt)
+		if not twin and g.ammo>0: g.delay=maxf(0.,g.delay-dt)
 		var spec:=Parts.spec(g.code)
-		var offset:Vector3=Turret.pivot(g.code) if twin else Vector3.UP*.225
+		var offset:=pivot_offset(g.code)
 		var pivot:Vector3=body.to_global(layout[40+i].pos+offset)
 		var reach:float=spec.reach+r.reach-19.
 		var goal:=aim
@@ -397,7 +413,8 @@ func step(dt:float,r,body:Node3D) -> void:
 			if not (pressed or automatic or g.request>0.) or g.ammo<=0: continue
 			muzzle=body.to_global(layout[40].pos+Turret.muzzle(g.code,0,g.yaw,g.pitch))
 		else:
-			muzzle=pivot+dir*MUZZLE[g.code-18]
+			if g.ammo<=0: continue
+			muzzle=pivot+dir*(1.12 if g.code==27 else MUZZLE[g.code-18])
 		if g.code==21:
 			muzzle+=body.basis*Basis.from_euler(Vector3(g.pitch,g.yaw,0))*Vector3(.133 if g.cycle%2 else -.133,.22 if g.cycle%4>=2 else 0.,0)
 		if not clear_path(i,body.basis.inverse()*dir) or not wall(body,pivot,muzzle).is_equal_approx(muzzle) or (automatic and not wall(body,muzzle,goal).is_equal_approx(goal)):
@@ -419,9 +436,8 @@ func step(dt:float,r,body:Node3D) -> void:
 			g.burst=(g.burst+1)%spec.burst
 			interval=spec.gap if g.burst else spec.period*spec.burst-spec.gap*(spec.burst-1)
 		g.delay=_interval(r,interval)
-		if twin:
-			g.ammo-=1
-			if g.ammo==0: g.delay=spec.reload
+		g.ammo-=1
+		if g.ammo==0: g.delay=spec.reload
 		g.request=0.
 		g.cycle+=1
 		shots+=1
@@ -462,6 +478,10 @@ func pose(body:Node3D,dt:float) -> void:
 			g.secondary_flash=maxf(0.,g.secondary_flash-dt)
 			Turret.pose(node,g,dt)
 			continue
+		if g.code==27:
+			node.get_node("Traverse").rotation.y=g.yaw-PI/2
+			node.get_node("Traverse/Elevation").rotation.z=-g.pitch
+			continue
 		var pivot:=Vector3.UP*.225
 		var frame:=Basis.from_euler(Vector3(g.pitch,g.yaw,0))
 		var ring:=node.get_node("Ring") as Node3D
@@ -473,3 +493,4 @@ func pose(body:Node3D,dt:float) -> void:
 			if chip:
 				chip.basis=frame
 				chip.position=node.position+frame*Parts.adapter(g.code)
+	if body.has_node("Suspension"): supply.rig.pose(body,self,dt)

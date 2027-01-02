@@ -19,6 +19,8 @@ var remaining:=0
 var cycle:=0
 var fired:=0
 var recoil:=0.
+var tray_origin:=Transform3D.IDENTITY
+const RELEASE:=.68
 var last_fx:=-1
 var last_sound:=-1
 
@@ -89,8 +91,14 @@ func step(dt:float,guns,r,body:Node3D,g:Dictionary,aim:Vector3,pressed:bool) -> 
 		g.pitch=lerpf(1.23,.81,clampf(distance/spec.reach,0.,1.))
 		g.status=1 if blocked or distance<spec.minimum else 0
 		if pressed and phase==Phase.READY and g.status==0: prepare(r,goal)
-	if phase==Phase.READY: return
+	if phase in [Phase.READY,Phase.RELOAD]: return
+	var before:=progress()
 	timer=maxf(0.,timer-dt)
+	if phase==Phase.EJECT and before<RELEASE and progress()>=RELEASE:
+		var origin:=tray_origin*(TRAY+tray_offset(RELEASE))
+		var velocity:Vector3=tray_origin.basis*((tray_offset(RELEASE+.01)-tray_offset(RELEASE))/(.01*spec.eject))
+		guns.supply.serial+=1
+		guns.supply.discarded.emit(guns.supply.serial,5+slot,origin,velocity)
 	if timer>.00001: return
 	match phase:
 		Phase.PREPARE,Phase.SALVO:
@@ -105,12 +113,15 @@ func step(dt:float,guns,r,body:Node3D,g:Dictionary,aim:Vector3,pressed:bool) -> 
 			guns.launch_mine(slot,r,start,destination,spec)
 			if remaining>0: phase=Phase.SALVO
 			elif ammo>0: phase=Phase.READY
-			else: phase=Phase.RELOAD if heavy else Phase.EJECT
+			else:
+				phase=Phase.RELOAD if heavy else Phase.EJECT
+				if not heavy: tray_origin=body.global_transform*Transform3D(Basis(Vector3.UP,g.yaw),mount)
 		Phase.EJECT: phase=Phase.RELOAD
-		Phase.RELOAD:
-			ammo=spec.magazine
-			phase=Phase.READY
 	timer=duration()
+
+func tray_offset(t:float) -> Vector3:
+	if slot==1: return Vector3(.34*t,7.2*t-8.5*t*t,3.1*t)
+	return Vector3(2.85*t,4.7*t-6.5*t*t,1.15*t)
 
 static func arc(start:Vector3,goal:Vector3,peak:float,t:float) -> Vector3:
 	return start.lerp(goal,t)+Vector3.UP*(4.*peak*t*(1.-t))
@@ -140,15 +151,12 @@ func pose(node:Node3D,g:Dictionary) -> void:
 	for i in 3:
 		tray.get_node("Cell%d"%i).visible=i<ammo or phase==Phase.RELOAD
 	if phase==Phase.EJECT:
-		tray.visible=true
+		tray.visible=t<RELEASE
 		if tray.get_meta("cycle",-1)!=cycle:
 			tray.set_meta("cycle",cycle)
 			tray.set_meta("origin",head.global_transform)
 		var origin:Transform3D=tray.get_meta("origin")
-		var separation:=Vector3(2.85*t,4.7*t-6.5*t*t,1.15*t)
-		if slot==1:
-			# Clear the left guard vertically before throwing the tray aft.
-			separation=Vector3(.34*t,7.2*t-8.5*t*t,3.1*t)
+		var separation:=tray_offset(t)
 		tray.global_transform=origin*Transform3D(Basis.from_euler(Vector3(t*4.,t*2.,-t*7.)),TRAY+separation)
 	else:
 		var slide:=1.-smoothstep(.37,.95,t) if phase==Phase.RELOAD else 0.

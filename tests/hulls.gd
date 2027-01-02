@@ -180,7 +180,7 @@ func network() -> void:
 	var client:=endpoint("Client")
 	var guest:=Profile.new()
 	guest.path="user://hulls-guest.save"
-	guest.credits=400
+	guest.credits=400+Spec.Parts.drone_cost(1)
 	var port:=31000+OS.get_process_id()%10000
 	host.start("Host",Spec.snapshot(profile),port,"","Test")
 	host.bind_hulls(profile)
@@ -190,6 +190,14 @@ func network() -> void:
 	if joined:
 		client.bind_hulls(guest)
 		var id:=client.local_id
+		var fake:=Spec.snapshot(guest)
+		fake.drones=6
+		check(not host.hull_orders.permits(id,host.members[id].car,fake,Vector3.ZERO),"unpaid crew blocked")
+		client.request_hull("drone",false)
+		check(await until(func(): return client.order.is_empty()),"drone purchase reply")
+		client.submit(Spec.snapshot(guest))
+		check(await until(func(): return host.members[id].car.drones==2),"crew replicated")
+		check(guest.credits==400 and host.hull_orders.accounts[id].drones==2,"host purchase")
 		client.request_hull("ba07",false)
 		check(await until(func(): return client.order.is_empty()),"host reply")
 		check(guest.hulls==["zenit","ba07"] and guest.credits==80 and guest.current.model=="zenit","host price")
@@ -204,7 +212,7 @@ func network() -> void:
 		client.request_hull("ba07",true)
 		await until(func(): return client.order.is_empty())
 		client.submit(Spec.snapshot(guest))
-		check(await until(func(): return client.members[id].rev==1),"install acknowledged")
+		check(await until(func(): return client.members[id].rev==2),"install acknowledged")
 		check(host.members[id].car.model=="ba07" and host.members[id].car==client.members[id].car and guest.current.model=="ba07","replication")
 		var old:Dictionary=host.members[id].car
 		check(not host.hull_orders.permits(id,old,old.merged({model="gk06"},true),Vector3.ZERO),"unapproved swap")
@@ -235,6 +243,9 @@ func mortar_network(host:Session,client:Session,id:int,guest:Profile) -> void:
 		link.own.setup(world,id,{slot=1,nick="Guest",car=car},false)
 		link.own.body.position=Vector3.ZERO
 		link.crew[id]=link.own
+		link.game={fx=preload("res://fx.gd").new()}
+		world.add_child(link.game.fx)
+		if link.host: link.own.run.guns.supply.discarded.connect(link._discard.bind(id))
 	var src:=host.sortie.own.run
 	var dst:=client.sortie.own.run
 	var m:=src.guns.mortars[1]
@@ -257,5 +268,21 @@ func mortar_network(host:Session,client:Session,id:int,guest:Profile) -> void:
 	check(dst.guns.mortars[1].ammo==0 and dst.guns.mortars[1].fired==3,"replicated salvo")
 	check(m.cycle==1 and src.guns.active_set==2,"ignore stale command")
 	check(dst.guns.stations[0].missiles==4,"ATGM snapshot intact")
+	for i in 95: src.guns.step(1./60.,src,host.sortie.own.body)
+	host.sortie.tick+=1
+	host.sortie.broadcast()
+	check(await until(func(): return dst.guns.supply.last_drop==2 and dst.guns.supply.jobs.has(1)),"service event and frame")
+	if dst.guns.supply.jobs.has(1):
+		check(dst.guns.supply.jobs[1].team==src.guns.supply.jobs[1].team and dst.guns.supply.jobs[1].team.size()==2,"same crew")
+		check(absf(dst.guns.supply.jobs[1].progress-src.guns.supply.jobs[1].progress)<.001,"phase")
+		var fx=link.game.fx
+		var nodes:int=fx.get_child_count()
+		check(nodes==fx._batches.size()+2,"one tray and one crate")
+		host.sortie.send("drop_cargo",[link.uid,id,2,1,Vector3.ZERO,Vector3.ZERO])
+		for i in 90: src.guns.step(1./60.,src,host.sortie.own.body)
+		host.sortie.tick+=1
+		host.sortie.broadcast()
+		check(await until(func(): return dst.guns.mortars[1].ammo==3),"host completion")
+		check(fx.get_child_count()==nodes and dst.guns.supply.jobs.is_empty(),"duplicate drop ignored")
 	for peer:Session in [host,client]: peer.sortie.phase=peer.sortie.Phase.WORKSHOP
 	world.free()

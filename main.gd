@@ -527,7 +527,7 @@ func board() -> void:
 	camera.set_cull_mask_value(2,false)
 	handling.reset(actor)
 	hud.transition()
-	art.cockpit(camera)
+	art.cockpit(camera,profile.chassis.id)
 	Livery.apply(camera,profile.chassis,profile.current.style)
 	fx = Fx.new()
 	world.add_child(fx)
@@ -591,6 +591,7 @@ func launch() -> void:
 	run.spark.connect(weapon_hit)
 	run.hurt.connect(enemy_hit)
 	run.destroyed.connect(fx.blast)
+	run.guns.supply.discarded.connect(run.guns.supply.receive_drop.bind(run.guns.stations,fx))
 	run.struck.connect(fx.strike)
 	run.collected.connect(hud.note)
 	actor.position = Vector3(0,0,20)
@@ -711,7 +712,12 @@ func purchase(id: int) -> void:
 	last_frame=Engine.get_process_frames()
 	if profile.buying:
 		return
-	if profile.credits<Parts.PRICE[id]:
+	if id==Parts.DRONE_PRODUCT and session:
+		if session.order.is_empty():
+			session.hull_result.connect(_drone_order,CONNECT_ONE_SHOT)
+			session.request_hull("drone",false)
+		return
+	if profile.credits<profile.price(id):
 		terminal("Недостаточно кредитов")
 	elif profile.buy(id):
 		refresh()
@@ -724,6 +730,11 @@ func purchase(id: int) -> void:
 		terminal("Куплено   ·   "+Parts.NAMES[id]+"    →    "+destination)
 	else:
 		terminal("Ошибка записи. Оплата отменена.")
+
+func _drone_order(saved:bool) -> void:
+	if mode!=Mode.STORE: return
+	if saved: sound.cue("buy")
+	terminal("Куплено   ·   Дрон снабжения" if saved else "Покупка не выполнена")
 
 var closing := false
 
@@ -872,9 +883,9 @@ func fire_visual(i:int,a:Vector3,b:Vector3,r:Run,local:bool) -> void:
 		return
 	var g:=r.guns.stations[i]
 	if g.code<0: return
-	var kind:int=g.code-18
+	var kind:int=0 if g.code==27 else g.code-18
 	g.flash=r.guns.RECOVERY[kind]
-	var clip:String=Parts.spec(g.code).mesh
+	var clip:String="hornet" if g.code==27 else Parts.spec(g.code).mesh
 	if local:
 		sound.cue(clip,[-13.,-8.,-11.,-10.][kind],"SFX")
 		view.recoil=maxf(view.recoil,r.guns.STROKE[kind])

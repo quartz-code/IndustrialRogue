@@ -169,8 +169,8 @@ func garage(root: Node3D) -> void:
 	Depot.garage(self,root)
 	preload("res://models/complex.gd").equipment(self,root,7)
 
-func cockpit(camera: Camera3D) -> void:
-	Vehicle.cockpit(self,camera)
+func cockpit(camera: Camera3D,model_id:="zenit") -> void:
+	Vehicle.cockpit(self,camera,model_id)
 
 static var grit: ImageTexture
 

@@ -10,6 +10,7 @@ var automatic:Dictionary={}
 var path:="user://profile.save"
 var blocked:=false
 var credits:=0
+var drones:=1
 var outings:=0
 var receipts:Dictionary={}
 var blueprint:=false
@@ -176,7 +177,7 @@ func restore() -> bool:
 	var candidate:=new()
 	candidate.path=path
 	if not Codec.load_profile(candidate): return false
-	for key in ["hulls","credits","outings","blueprint","globals","active","cars","stock","receipts","controls","automatic"]:
+	for key in ["hulls","drones","credits","outings","blueprint","globals","active","cars","stock","receipts","controls","automatic"]:
 		set(key,candidate.get(key))
 	held=-1
 	blocked=false
@@ -195,6 +196,7 @@ func _pay(price:int,grant:Callable) -> bool:
 	var old_hulls:=hulls.duplicate()
 	var old_stock:=stock.duplicate()
 	var old_cars:=cars.duplicate()
+	var old_drones:=drones
 	var old_globals:=globals.duplicate()
 	credits-=price
 	grant.call()
@@ -205,10 +207,16 @@ func _pay(price:int,grant:Callable) -> bool:
 		stock=old_stock
 		cars=old_cars
 		globals=old_globals
+		drones=old_drones
 	buying=false
 	return ok
 
+func price(id:int) -> int:
+	return Parts.drone_cost(drones) if id==Parts.DRONE_PRODUCT else Parts.PRICE[id]
+
 func buy(id:int) -> bool:
+	if id==Parts.DRONE_PRODUCT:
+		return _pay(price(id),func(): drones+=1)
 	if id<2 or id>=Parts.PRICE.size() or (id==4 and not blueprint): return false
 	if id in [3,4] and globals[id-3]: return false
 	return _pay(Parts.PRICE[id],func():

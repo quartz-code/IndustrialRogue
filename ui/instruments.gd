@@ -138,7 +138,28 @@ func ability(g:Ink,x:float,y:float,id:int,buff:float,name_line:String) -> void:
 		g.text(12,-5,info,15,g.INK,194,g.LEFT,g.heavy)
 	draw_set_transform(Vector2.ZERO)
 
+func supply_panel(g:Ink) -> void:
+	var a:=run.guns
+	var service:=a.supply
+	var free:=service.free_ids().size()
+	var y:=182
+	g.box(22,y,252,27,g.INK)
+	g.text(34,y+19,"ДРОНЫ",15,g.GOLD,96,g.LEFT,g.heavy)
+	g.text(110,y+19,"Свободно  %d / %d"%[free,service.count],15,g.CYAN if free else g.PALE,152,g.RIGHT)
+	for key:int in service.jobs.keys()+service.waiting:
+		y+=29
+		var j:Dictionary=service.jobs.get(key,{})
+		var code:int=a.stations[service.site(key)].code
+		var label:String=service.TAGS[key]+" · "+a.Parts.spec(code).title.split(" ")[0]
+		g.box(22,y,252,27,g.INK)
+		g.text(32,y+18,label,14,g.MILK,142)
+		if j.is_empty(): g.text(171,y+18,"В очереди",13,g.PALE,94,g.RIGHT)
+		else:
+			g.text(170,y+18,"×%d   +%d%%"%[j.team.size(),roundi(100.*(service.rate(j)-1.))],14,g.GOLD,94,g.RIGHT)
+			g.box(24,y+24,248*j.progress,3,g.CYAN)
+
 func weapons(g:Ink) -> void:
+	supply_panel(g)
 	var a:=run.guns
 	var top:=135
 	var x:=size.x-315
@@ -172,7 +193,11 @@ func weapons(g:Ink) -> void:
 		var tint:=g.GOLD if a.selected==i else g.PALE
 		var state:String=a.STATUS[clampi(gun.status,0,6)]
 		if i>0 and not a.mortars.is_empty() and gun.status==0: state=prefs.binding_label("flanks")
-		if gun.delay>.01 and gun.code not in a.Parts.MODULES: state="%.1f с"%gun.delay
+		if a.supply.busy(i): state="ЗАМЕНА" if gun.code in a.Parts.MODULES else "ЗАМЕНА · 0"
+		elif gun.code not in a.Parts.MODULES:
+			if gun.ammo==0: state="ОЧЕРЕДЬ"
+			elif gun.status==0: state="%d/%d"%[gun.ammo,spec.magazine]
+			else: state+=" · %d"%gun.ammo
 		g.box(x,y,294,30,g.INK)
 		draw_set_transform(Vector2(x+19,y+15),0,Vector2.ONE*.17)
 		preload("res://ui/stamps.gd").new(self).weapon(gun.code)
@@ -189,7 +214,7 @@ func weapons(g:Ink) -> void:
 		x-=34
 		y+=32+(119 if i==0 and a.has_module() else 0)
 		if a.selected!=i and (not a.has_module() or i!=0 or a.stations[a.selected].code>=0): continue
-		reticle(g,gun.status,gun.delay,spec.spread,gun.flash)
+		reticle(g,2 if a.supply.busy(i) else gun.status,gun.delay,spec.spread,gun.flash)
 
 func reticle(g:Ink,status:int,delay:float,spread:float,flash:float) -> void:
 	var c:=size*.5
@@ -288,7 +313,10 @@ func mortar_panel(g:Ink,x:float,y:float,m:Mortar,status:int) -> void:
 	var ready:=m.phase==Mortar.Phase.READY
 	var tint:=g.CYAN if ready else g.GOLD
 	var label:String=Mortar.LABELS[m.phase]
-	if not ready: label+="  %.1f с"%m.timer
+	if m.phase==Mortar.Phase.RELOAD:
+		var job:Dictionary=run.guns.supply.jobs.get(m.slot,{})
+		label="В ОЧЕРЕДИ" if job.is_empty() else "ЗАРЯДКА  %.1f с"%(m.timer/run.guns.supply.rate(job))
+	elif not ready: label+="  %.1f с"%m.timer
 	elif status==1:
 		label="ВНЕ СЕКТОРА"
 		tint=g.RED

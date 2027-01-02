@@ -202,6 +202,12 @@ func dragon(head:Node3D) -> void:
 			b.plate(Vector3(s*.147,-.028,-.176+i*.045),Vector3(.011,.035,.021),GRAPHITE,.003,Vector3(.29,0,0))
 		for y in [-.076,.164]:
 			for z in [-.256,.151]: bolt(Vector3(s*.14,y,z),n,.01)
+		# Recessed lifting grip and two steel end stops on each service door.
+		for z in [-.226,.095]:
+			b.rod(Vector3(s*.112,.17,z),Vector3(s*.112,.229,z),.014,IRON,10)
+			b.plate(Vector3(s*.113,.163,z),Vector3(.048,.019,.053),SAND,.005)
+		b.rod(Vector3(s*.112,.229,-.226),Vector3(s*.112,.229,.095),.014,STEEL,10)
+		b.rod(Vector3(s*.112,.229,-.176),Vector3(s*.112,.229,.048),.018,GRAPHITE,12)
 		b.plate(Vector3(.012*s,.201,-.066),Vector3(.094,.018,.403),WHITE,.005)
 		b.plate(Vector3(.01*s,.212,-.113),Vector3(.061,.007,.229),OCHRE,.002)
 		b.plate(Vector3(.064*s,.014,.329),Vector3(.086,.203,.016),GRAPHITE,.004)
@@ -218,7 +224,8 @@ func dragon(head:Node3D) -> void:
 		b.rod(Vector3(.164*s,.02,0),Vector3(.164*s,-.328,0),.029,STEEL,16)
 		b.plate(Vector3(s*.146,.125,0),Vector3(.051,.018,.117),OCHRE,.004)
 		bolt(Vector3(s*.159,-.071,.122),Vector3.BACK,.008)
-	piece(head,"Lift",Vector3(0,.39,.411))
+	var lift:=piece(head,"Lift",Vector3(0,.39,.411))
+	label(lift,"DF   /   01",Vector3(0,.088,.128),0.,.00058)
 
 func cassette(head:Node3D) -> void:
 	# Folded graphite covers, replaceable side plate and raised seam flanges.
@@ -241,7 +248,16 @@ func cassette(head:Node3D) -> void:
 	for s in [-1,1]:
 		b.plate(Vector3(.13*s,.232,.365),Vector3(.068,.117,.165),IRON,.01)
 		bolt(Vector3(.13*s,.24,.448),Vector3.BACK,.013)
+	# Protected latch and a painted inspection strip above the cassette guide.
+	for x in [-.397,-.183]:
+		b.plate(Vector3(x,.365,.454),Vector3(.041,.122,.034),IRON,.008)
+		b.rod(Vector3(x,.403,.464),Vector3(x,.403,.482),.012,EDGE,8)
+		b.plate(Vector3(x,.353,.474),Vector3(.026,.046,.017),YELLOW,.003)
+	b.plate(Vector3(-.29,.437,.454),Vector3(.159,.06,.021),BLACK,.005)
+	b.rod(Vector3(-.437,.526,.16),Vector3(-.437,.526,.396),.013,STEEL,10)
+	for z in [.16,.396]: b.rod(Vector3(-.437,.526,z),Vector3(-.388,.482,z),.014,IRON,8)
 	var rack:=piece(head,"Rack")
+	label(rack,"ВК   /   03",Vector3(-.29,.437,.466),0.,.00049)
 	label(rack,"ВЕКТОР",Vector3(-.432,.381,.269),-PI/2,.00089)
 	for s in [-1,1]:
 		b.plate(Vector3(0,0,s*.119),Vector3(.368,.181,.031),GRAPHITE,.008)

@@ -1,5 +1,6 @@
 extends Control
 const Ink=preload("res://ui/ink.gd")
+const Supply=preload("res://supply.gd")
 const Spec=preload("res://net/spec.gd")
 var battle
 var results:=false
@@ -28,7 +29,7 @@ func _draw() -> void:
 	for d in battle.crew.values():
 		if d==own: continue
 		var color:Color=Spec.COLORS[d.slot]
-		var y:=182+row*45
+		var y:=crew_top()+row*45
 		row+=1
 		g.box(22,y,226,41,Color("141927e3"))
 		g.box(22,y,5,41,color)
@@ -48,6 +49,11 @@ func _draw() -> void:
 		g.box(mid-293,size.y-84,586,42,g.INK)
 		g.text(mid-284,size.y-56,help,19,g.GOLD,568,g.CENTER,g.heavy)
 
+func crew_top() -> int:
+	if not battle.own.active(): return 182
+	var supply:Supply=battle.own.run.guns.supply
+	return 214+29*(supply.jobs.size()+supply.waiting.size())
+
 func marker(g:Ink,d,color:Color) -> void:
 	var cam:Camera3D=battle.game.camera
 	var p:Vector3=d.body.position+Vector3.UP*2.7
@@ -56,7 +62,7 @@ func marker(g:Ink,d,color:Color) -> void:
 	var off:=not Rect2(86,92,size.x-172,size.y-214).has_point(point)
 	if off:
 		point=Vector2(94 if rel.x<0 else size.x-94,size.y*.53+minf(92.,rel.z*2))
-	if point.x<340 and point.y<333: point.y=337
+	if point.x<360: point.y=maxf(point.y,crew_top()+45*(battle.crew.size()-1)+23)
 	for i in 3:
 		if not overlaps(point): break
 		point.y+=-38 if point.y>size.y*.68 else 38

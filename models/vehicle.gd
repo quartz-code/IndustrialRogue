@@ -129,11 +129,16 @@ static func lamp(parent: Node3D, base: MeshInstance3D, color: Color) -> void:
 	base.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.set_meta("enamel",enamel)
 
-static func cockpit(art, camera: Camera3D) -> void:
+static func cockpit(art, camera: Camera3D,model_id:="zenit") -> void:
 	var panel: Node3D = art.group(camera)
 	panel.name = "InstrumentBinnacle"
 	var builder := EngineParts.new()
-	builder.dash()
+	panel.set_meta("hull",model_id)
+	if model_id=="zenit": builder.dash()
+	else:
+		builder.armored_dash(model_id)
+		var badge:String={"ba07":"ЗУБР    /    БА-07","br04":"ВОЛК    /    БР-04","gk06":"ВОЛК    /    ГК-06"}[model_id]
+		art.sign3(panel,Vector3(.442,-.293,-.571),badge,IVORY,.00045).outline_size=0
 	mesh_node(art,panel,builder.bake(),"dash")
 	# Existing trim primitives close the rear bulkhead and window frames.
 	art.box(panel,Vector3(0,-.23,.74),Vector3(1.94,1.58,.08),Color("26303b"))

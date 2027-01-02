@@ -74,7 +74,7 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 		for mesh:GeometryInstance3D in body.find_children("*","GeometryInstance3D",true,false):
 			mesh.layers=2
 	drive.eye=model.eye
-	run.guns.configure(car.mounted,car.modes,model)
+	run.guns.configure(car.mounted,car.modes,model,car.drones)
 	run.configure(Run.Engineering.calculate(car.mounted,[true,true,false,car.perks[0],car.perks[1]],model),slots)
 
 func active() -> bool:
@@ -139,7 +139,10 @@ const STRIDE:=72
 func pack() -> PackedFloat32Array:
 	var sys=run.systems
 	var data:=PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,picking,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
-	for g in run.guns.stations: data.append_array(PackedFloat32Array([g.yaw,g.pitch,g.delay,g.status+8*int(g.auto)]))
+	for index in 3:
+		var g:=run.guns.stations[index]
+		var status:int=g.status+8*int(g.auto)+16*run.guns.supply.pack(index)
+		data.append_array(PackedFloat32Array([g.yaw,g.pitch,g.delay,status]))
 	data.append(run.guns.hit_time)
 	if run.guns.has_module():
 		var roof:=run.guns.stations[0]
@@ -151,7 +154,10 @@ func pack() -> PackedFloat32Array:
 			point.x,point.y,point.z,roof.optic_yaw,roof.optic_pitch,roof.get("arc_pitch",0.),
 			target & 65535,target >> 16]))
 	data.resize(STRIDE)
-	for slot:int in run.guns.mortars: run.guns.mortars[slot].pack(data,MORTAR_OFFSET+5*slot)
+	for index in 3:
+		var offset:=MORTAR_OFFSET+5*index
+		if run.guns.mortars.has(index): run.guns.mortars[index].pack(data,offset)
+		elif run.guns.stations[index].code not in Spec.Parts.MODULES: data[offset]=run.guns.stations[index].get("ammo",0)
 	data[STRIDE-1]=run.guns.active_set
 	return data
 
@@ -163,7 +169,9 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 		g.pitch=a[j+1]
 		g.delay=a[j+2]
 		g.status=int(a[j+3])&7
-		g.auto=a[j+3]>=8
+		g.auto=bool(int(a[j+3])&8)
+		run.guns.supply.unpack(n,int(a[j+3])>>4)
+		if g.has("ammo") and g.code not in Spec.Parts.MODULES: g.ammo=int(a[i+MORTAR_OFFSET+n*5])
 	run.guns.hit_time=a[i+40]
 	if not local: run.guns.select_set(int(a[i+STRIDE-1]))
 	for slot:int in run.guns.mortars: run.guns.mortars[slot].unpack(a,i+MORTAR_OFFSET+5*slot)
@@ -181,6 +189,8 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 		roof.optic_pitch=a[i+52]
 		roof.arc_pitch=a[i+53]
 		roof.lock_id=int(a[i+54]) | (int(a[i+55]) << 16)
+	run.guns.supply.waiting.clear()
+	run.guns.supply.collect(run.guns)
 	seq=int(a[i+1])
 	destination=Yard.on_ground(Vector3(a[i+2],0,a[i+3]))
 	yaw=a[i+4]

@@ -22,7 +22,7 @@ func paint(id:int,at:Vector2,tint:Color,scale := 1.0) -> void:
 		9: capacitor()
 		10: plow()
 		11: dish()
-		18,19,20,21,22,23,24,25,26: weapon(id)
+		18,19,20,21,22,23,24,25,26,27: weapon(id)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func stud(x:float,y:float) -> void:
@@ -192,6 +192,7 @@ func rod_line(x:float,y:float,x2:float,y2:float) -> void:
 	line(x,y,x2,y2,STEEL,11)
 
 func weapon(code:int) -> void:
+	if code==27: code=18
 	if code==22:
 		polygon([-42,-27,-29,-38,37,-38,46,-28,46,26,34,36,-42,36],MILK,6)
 		box(-39,-17,82,44,GUN)

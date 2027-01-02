@@ -25,6 +25,16 @@ mesh = ExtResource("4_fn4eh")
 mesh = ExtResource("5_f0rom")
 
 [node name="Label3D" type="Label3D" parent="Traverse/Rack" unique_id=495436371]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.435, 0.6555, 0.699)
+visibility_range_end = 16.0
+pixel_size = 0.000735
+double_sided = false
+modulate = Color(0.9490196, 0.9372549, 0.8666667, 1)
+text = "ВК   /   03"
+font_size = 64
+outline_size = 0
+
+[node name="Label3D2" type="Label3D" parent="Traverse/Rack" unique_id=120027599]
 transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -0.648, 0.5715, 0.4035)
 visibility_range_end = 16.0
 pixel_size = 0.001335

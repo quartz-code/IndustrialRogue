@@ -24,7 +24,7 @@ const GREEN := Color("82ed84")
 static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 	var info := Parts.spec(serial)
 	var part:MeshInstance3D
-	var module:=serial in Parts.MODULES or serial in Parts.MORTARS
+	var module:=serial in Parts.MODULES or serial in Parts.MORTARS or serial==27
 	if module:
 		part=Turret.create(root,serial)
 	elif info.kind=="aux":
@@ -176,7 +176,10 @@ static func shelves(art,world:Node3D) -> void:
 	art.solid(world,Vector3(0,.54,5.62),Vector3(ARMORY_WIDTH,1.08,1.06),art.INK)
 	b.plate(Vector3(0,1.1,5.62),Vector3(ARMORY_WIDTH,.08,1.1),b.IRON)
 	b.plate(Vector3(0,1.57,6.094),Vector3(ARMORY_WIDTH,1.21,.07),b.DARK)
+	b.plate(Vector3(0,2.01,5.62),Vector3(1.02,.08,.91),b.IRON)
+	for s in [-1,1]: b.plate(Vector3(.486*s,1.56,5.86),Vector3(.05,.87,.09),b.IRON)
 	for code in range(18,Parts.INSTANCES.size()):
+		if code==27: continue
 		var x:=Parts.shelf(code).x
 		b.plate(Vector3(x,1.01,5.06),Vector3(.994,.188,.055),b.DARK)
 		b.plate(Vector3(x,.66,5.08),Vector3(.93,.46,.046),Color("435367"))
@@ -218,7 +221,7 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			if available[id].size()>1: text+="  ×%d"%available[id].size()
 			part.position=pos
 			part.rotation.y=shelf_yaw(id)
-			if id>=18: part.scale=Vector3.ONE*(.36 if id in Parts.MORTARS else (.53 if id in Parts.MODULES else .65))
+			if id>=18: part.scale=Vector3.ONE*(.36 if id in Parts.MORTARS else (.53 if id in Parts.MODULES or id==27 else .65))
 			if id==22: part.position.y+=.034
 			if id==8:
 				part.scale=Vector3.ONE*.63

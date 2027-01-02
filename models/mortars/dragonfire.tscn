@@ -52,3 +52,13 @@ outline_size = 0
 [node name="Lift" type="MeshInstance3D" parent="Traverse" unique_id=1523956384]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.585, 0.6165)
 mesh = ExtResource("7_4dftf")
+
+[node name="Label3D" type="Label3D" parent="Traverse/Lift" unique_id=890282831]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.132, 0.192)
+visibility_range_end = 16.0
+pixel_size = 0.00087
+double_sided = false
+modulate = Color(0.9490196, 0.9372549, 0.8666667, 1)
+text = "DF   /   01"
+font_size = 64
+outline_size = 0

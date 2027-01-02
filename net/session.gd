@@ -1,7 +1,7 @@
 extends Node
 
 const Spec=preload("res://net/spec.gd")
-const VERSION:=433 # Weapon sets and replicated per-slot mortar cycles.
+const VERSION:=434 # Supply crews, magazines and discarded containers.
 const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии","Экипаж на вылазке. Дождитесь возвращения."]
 signal joined
 signal changed
@@ -373,9 +373,11 @@ func hull_reply(serial:int,remaining:int) -> void:
 	if order.is_empty() or serial!=order_serial: return
 	var saved:=false
 	if remaining>=0:
-		var price:int=0 if order.install else Spec.Chassis.TYPES[order.key].hull_price
+		var price:=0
+		if order.key=="drone": price=Spec.Parts.drone_cost(hull_profile.drones)
+		elif not order.install: price=Spec.Chassis.TYPES[order.key].hull_price
 		if not stopping and sortie.phase==sortie.Phase.WORKSHOP and hull_profile.active==order.car and hull_profile.credits-price==remaining:
-			saved=hull_profile.transact_hull(order.key,order.install)
+			saved=hull_profile.buy(Spec.Parts.DRONE_PRODUCT) if order.key=="drone" else hull_profile.transact_hull(order.key,order.install)
 		if local_id==1: hull_orders.finish(1,serial,saved)
 		else: confirm_hull.rpc_id(1,serial,saved)
 	order={}

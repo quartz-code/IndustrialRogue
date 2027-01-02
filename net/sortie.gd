@@ -130,6 +130,7 @@ func build(key:String) -> void:
 		d.setup(arena,id,s.members[id],id==me)
 		d.run.yard=true
 		crew[id]=d
+		if host: d.run.guns.supply.discarded.connect(_discard.bind(id))
 	own=crew[me]
 	game.actor=own.body
 	game.run=own.run
@@ -139,7 +140,7 @@ func build(key:String) -> void:
 	game.camera.fov=game.prefs.values.fov
 	game.camera.set_cull_mask_value(2,false)
 	game.camera.position=own.drive.eye
-	game.art.cockpit(game.camera)
+	game.art.cockpit(game.camera,own.model.id)
 	Spec.Coat.apply(game.camera,own.model,own.paint)
 	game.fx=game.Fx.new()
 	arena.add_child(game.fx)
@@ -352,6 +353,7 @@ func visuals(dt:float) -> void:
 		if d.left: continue
 		if not host and d!=own: d.interpolate(dt)
 		d.model.generator.animate(d.body,dt,d.drive.speed,d.drive.steer)
+		if not host and d.active(): d.run.guns.supply.interpolate(d.run.guns,dt)
 		d.run.guns.pose(d.body,dt)
 		if d.run.guns.special_roof(): game.fx.projectiles(d.run.guns.rockets)
 		game.mortar_effects(d.run,d.body,d==own)
@@ -727,6 +729,16 @@ func show_results() -> void:
 	elif can_return(): h.button("В мастерскую",-351,206,337,leave_results)
 	else: h.button("Ждём экипаж" if host else "Ждём хоста",-351,206,337,func(): pass).disabled=true
 	h.button("Завершить сессию" if host else "Покинуть комнату",12,206,337,game.leave_session.emit)
+
+func _discard(serial:int,key:int,origin:Vector3,velocity:Vector3,id:int) -> void:
+	drop_cargo(uid,id,serial,key,origin,velocity)
+	send("drop_cargo",[uid,id,serial,key,origin,velocity])
+
+@rpc("authority","reliable")
+func drop_cargo(match_id:String,id:int,serial:int,key:int,origin:Vector3,velocity:Vector3) -> void:
+	if match_id!=uid or phase!=Phase.COMBAT or not crew.has(id) or crew[id].left: return
+	var d:Driver=crew[id]
+	d.run.guns.supply.receive_drop(serial,key,origin,velocity,d.run.guns.stations,game.fx)
 
 var bursts:=PackedFloat32Array()
 
