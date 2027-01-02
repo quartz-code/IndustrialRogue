@@ -31,10 +31,20 @@ func verify() -> void:
 	saved.path = game.prefs.path
 	saved.restore()
 	expect(saved.values==game.prefs.values and saved.values.fov==90 and saved.values.shake==0,"settings roundtrip and bounds")
+	var key:=InputEventKey.new()
+	key.physical_keycode=KEY_R
+	expect(Game.Preferences.binding_code(key)==saved.bindings.atgm,"R starts search")
+	key.alt_pressed=true
+	expect(Game.Preferences.binding_code(key)==saved.bindings.cancel_atgm,"Alt+R cancels only")
+	expect(not saved.rebind("primary",saved.bindings.secondary).is_empty(),"reject duplicate mouse button")
+	expect(not saved.rebind("secondary",KEY_W).is_empty(),"preserve movement keys")
+	expect(saved.rebind("atgm",KEY_G).is_empty() and saved.save(),"custom lock key")
+	game.prefs.restore()
+	expect(game.prefs.bindings==saved.bindings,"all weapon bindings persist")
 	for bus in ["Engine","Ambient","UI","SFX","Music"]:
 		expect(AudioServer.get_bus_index(bus)>0,bus)
 	var sound := game.sound
-	expect(sound.clips.size()==37 and sound.clips.has_all(["hornet","hammer","blizzard","hail","detonate","servo","mount","chip","cutoff","selector"]) and sound.room.playing,"workshop audio")
+	expect(sound.clips.size()==sound.CUES.size() and sound.clips.has_all(["hornet","hammer","blizzard","hail","detonate","servo","mount","chip","cutoff","selector","auto30","shell100","ags","atgm","seek","tracking","locked","lost"]) and sound.room.playing,"workshop audio")
 	for clip: AudioStreamWAV in sound.clips.values():
 		if clip.get_length()<=0:
 			push_error("empty clip")

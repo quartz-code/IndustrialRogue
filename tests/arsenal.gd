@@ -231,9 +231,75 @@ func battle() -> void:
 	r.free()
 	body.free()
 
+# Run with the existing arsenal scenario. No input emulation or external saves.
+func combined_modules() -> void:
+	const Sight=preload("res://targeting.gd")
+	for code:int in Parts.MODULES:
+		var p:=Profile.new()
+		p.path="user://module-%d-%d.save"%[code,Time.get_ticks_usec()]
+		p.credits=500
+		check(p.buy(Parts.spec(code).buy) and p.buy(20),"module and controller purchase")
+		check(p.commit_mount(40,18,true),"free the roof")
+		p.held=code
+		check(not p.can_fit(41,code) and not p.can_fit(42,code),"roof only")
+		check(p.commit_mount(40,code,false),"mount")
+		p.held=22
+		check(p.commit_mount(43,22,false) and p.restore() and p.at(40)==code and Spec.valid(Spec.snapshot(p)),"restore linked module")
+		var body:=CharacterBody3D.new()
+		root.add_child(body)
+		var r:=Run.new()
+		root.add_child(r)
+		r.setup(p)
+		r.spawn(body)
+		var bot:Node3D=r.bots[0]
+		bot.position=Vector3(0,0,-18)
+		r.bots[0].hp=1000
+		var guns:=r.guns
+		var roof:=guns.stations[0]
+		var spec:=Parts.spec(code)
+		guns.look.y=-.044
+		guns.trigger=2
+		for i in 8: guns.step(1./60.,r,body)
+		check(roof.ammo==spec.magazine and roof.secondary_ammo==spec.secondary.magazine-1,"independent secondary")
+		guns.trigger=1
+		guns.step(1./60.,r,body)
+		check(roof.ammo==spec.magazine-1 and roof.secondary_delay>0.,"primary during secondary cooldown")
+		guns.trigger=0
+		guns.atgm_command(false)
+		guns.atgm_command(false)
+		for i in 70: guns.step(1./60.,r,body)
+		check(roof.lock_state==Sight.State.READY and roof.missiles==Parts.ATGM.rounds,"early tap ignored")
+		guns.atgm_command(true)
+		check(roof.lock_state==Sight.State.IDLE and roof.lock_id==0,"cancel")
+		guns.atgm_command(false)
+		for i in 70: guns.step(1./60.,r,body)
+		guns.atgm_command(false)
+		guns.step(1./60.,r,body)
+		check(roof.missiles==Parts.ATGM.rounds-1 and roof.lock_state==Sight.State.RELOAD,"confirmed launch")
+		guns.atgm_command(true)
+		guns.look.x=1.
+		bot.position.x+=2.
+		var hp:int=r.bots[0].hp
+		for i in 55: guns.step(1./60.,r,body)
+		check(r.bots[0].hp<hp and guns.rockets.is_empty(),"guided hit after changing aim")
+		roof.missile_delay=0.
+		guns.look.x=0.
+		guns.step(1./60.,r,body)
+		guns.atgm_command(false)
+		for i in 70: guns.step(1./60.,r,body)
+		check(roof.lock_state==Sight.State.READY,"reacquire")
+		guns.atgm_command(false)
+		r.bots.clear()
+		bot.free()
+		guns.step(1./60.,r,body)
+		check(roof.lock_state==Sight.State.LOST and roof.missiles==Parts.ATGM.rounds-1,"vanished target cannot consume a round")
+		r.free()
+		body.free()
+
 func exercise() -> void:
 	fleet()
 	await assembly()
 	await battle()
+	combined_modules()
 	print("ARSENAL checks=",checks," failed=",failures)
 	quit(int(failures>0))
