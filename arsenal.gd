@@ -27,7 +27,16 @@ var peak_rockets:=0
 signal shot(slot:int,start:Vector3,end:Vector3)
 signal explosion(point:Vector3)
 
-func configure(config:Dictionary,modes:=0) -> void:
+const Chassis=preload("res://chassis.gd")
+var layout:Dictionary=Parts.MOUNTS
+var driver_eye:Vector3=Chassis.ZENIT.eye
+var envelope:AABB
+
+func configure(config:Dictionary,modes:=0,model:Dictionary=Chassis.ZENIT) -> void:
+	layout=model.mounts
+	driver_eye=model.eye
+	var size:Vector3=model.bounds
+	envelope=AABB(Vector3(-size.x*.5,0,-size.z*.5),size) if model.id!="zenit" else AABB()
 	stations.clear()
 	selected=0
 	rockets.clear()
@@ -89,9 +98,10 @@ static func sector(i:int,v:Vector3) -> bool:
 const CAB:=AABB(Vector3(-.999,0,-1.415),Vector3(1.998,2.25,1.82))
 const BODY:=AABB(Vector3(-1.35,0,-2.015),Vector3(2.7,1.416,4.03))
 
-static func clear_path(i:int,ray:Vector3) -> bool:
-	var start:Vector3=Parts.MOUNTS[40+i].pos+Vector3.UP*.225
+func clear_path(i:int,ray:Vector3) -> bool:
+	var start:Vector3=layout[40+i].pos+Vector3.UP*.225
 	var end:=start+ray.normalized()*5.
+	if envelope.has_volume(): return not envelope.intersects_segment(start,end)
 	return not CAB.intersects_segment(start,end) and not BODY.intersects_segment(start,end)
 
 static func wall(body:Node3D,a:Vector3,b:Vector3) -> Vector3:
@@ -231,7 +241,7 @@ func _secondary(r,body:Node3D,g:Dictionary,goal:Vector3,pivot:Vector3,spec:Dicti
 	if r.systems.phase==4 or r.hp<=0: return
 	var arc:bool=g.code==24
 	var pitch:float=g.arc_pitch if arc else g.pitch
-	var start:=body.to_global(Parts.MOUNTS[40].pos+Turret.muzzle(g.code,1,g.yaw,pitch))
+	var start:=body.to_global(layout[40].pos+Turret.muzzle(g.code,1,g.yaw,pitch))
 	if not wall(body,pivot,start).is_equal_approx(start):
 		g.status=4
 		return
@@ -257,7 +267,7 @@ func _interval(r,period:float) -> float:
 func step(dt:float,r,body:Node3D) -> void:
 	hit_time=maxf(0.,hit_time-dt)
 	missiles(dt,r,body)
-	var eye:=body.to_global(preload("res://chassis.gd").ZENIT.eye)
+	var eye:=body.to_global(driver_eye)
 	var axis:=body.basis*Basis.from_euler(Vector3(look.y,look.x,0))*Vector3.FORWARD
 	if boom>2.9:
 		var pivot_eye:=body.to_global(preload("res://driving_view.gd").PIVOT)
@@ -281,7 +291,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		if not twin: g.delay=maxf(0.,g.delay-dt)
 		var spec:=Parts.spec(g.code)
 		var offset:Vector3=Turret.pivot(g.code) if twin else Vector3.UP*.225
-		var pivot:Vector3=body.to_global(Parts.MOUNTS[40+i].pos+offset)
+		var pivot:Vector3=body.to_global(layout[40+i].pos+offset)
 		var reach:float=spec.reach+r.reach-19.
 		var goal:=aim
 		g.status=0
@@ -327,7 +337,7 @@ func step(dt:float,r,body:Node3D) -> void:
 			g.arc_pitch=clampf(g.pitch+.28,.20,1.28)
 			_secondary(r,body,g,goal,pivot,spec.secondary)
 			if not (pressed or automatic or g.request>0.) or g.ammo<=0: continue
-			muzzle=body.to_global(Parts.MOUNTS[40].pos+Turret.muzzle(g.code,0,g.yaw,g.pitch))
+			muzzle=body.to_global(layout[40].pos+Turret.muzzle(g.code,0,g.yaw,g.pitch))
 		else:
 			muzzle=pivot+dir*MUZZLE[g.code-18]
 		if g.code==21:
@@ -395,8 +405,8 @@ func pose(body:Node3D,dt:float) -> void:
 		var frame:=Basis.from_euler(Vector3(g.pitch,g.yaw,0))
 		var ring:=node.get_node("Ring") as Node3D
 		node.basis=frame
-		node.position=Parts.MOUNTS[40+i].pos+pivot-frame*pivot+frame.z*STROKE[g.code-18]*pow(g.flash/RECOVERY[g.code-18],2.)
-		ring.transform=node.transform.affine_inverse()*Transform3D(Basis(Vector3.UP,g.yaw),Parts.MOUNTS[40+i].pos)
+		node.position=layout[40+i].pos+pivot-frame*pivot+frame.z*STROKE[g.code-18]*pow(g.flash/RECOVERY[g.code-18],2.)
+		ring.transform=node.transform.affine_inverse()*Transform3D(Basis(Vector3.UP,g.yaw),layout[40+i].pos)
 		if g.chip:
 			var chip:=body.get_node_or_null("Suspension/"+Parts.CONTROLS[i]) as Node3D
 			if chip:

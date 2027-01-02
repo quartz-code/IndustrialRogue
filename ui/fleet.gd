@@ -43,38 +43,9 @@ func open(host,from_shop:=false) -> void:
 	game=host
 	p=game.profile
 	selected=p.active
-	viewport=SubViewport.new()
-	viewport.size=RENDER_SIZE
-	viewport.own_world_3d=true
-	viewport.transparent_bg=true
-	viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	add_child(viewport)
+	viewport=preview_stage(RENDER_SIZE)
 	viewport.add_child(stand_root)
-	var cam:=Camera3D.new()
-	viewport.add_child(cam)
-	cam.fov=36
-	cam.name="Camera"
-	cam.environment=Environment.new()
-	cam.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	cam.environment.ambient_light_color=Color("dfdfea")
-	cam.environment.ambient_light_energy=.75
-	var sun:=DirectionalLight3D.new()
-	viewport.add_child(sun)
-	sun.rotation_degrees=Vector3(-50,-32,0)
-	sun.light_energy=.78
-	var fill:=DirectionalLight3D.new()
-	viewport.add_child(fill)
-	fill.rotation_degrees=Vector3(-28,142,0)
-	fill.light_color=Color("c4e1ff")
-	fill.light_energy=.45
-	shadow=MeshInstance3D.new()
-	var plane:=PlaneMesh.new()
-	plane.size=Vector2(4.5,5.7)
-	shadow.mesh=plane
-	var mat:=ShaderMaterial.new()
-	mat.shader=preload("res://assets/shaders/contact.gdshader")
-	shadow.material_override=mat
-	viewport.add_child(shadow)
+	shadow=viewport.get_node("Contact")
 	browse(selected)
 
 func browse(id:int,shop:=false) -> void:
@@ -108,6 +79,7 @@ func orbit() -> void:
 	var center:=Vector3.UP*1.16
 	var dir:=Vector3(sin(yaw)*cos(pitch),sin(pitch),cos(yaw)*cos(pitch))
 	var distance:=6.08+1.04*absf(sin(yaw*2.))+.95*sin(pitch)
+	if model.id!="zenit": distance*=1.13
 	if inspected:
 		# Fit the widest view at this elevation, so turning the part never changes zoom.
 		var radius:=Vector2(half_size.x,half_size.z).length()

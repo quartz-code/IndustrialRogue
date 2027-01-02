@@ -666,6 +666,9 @@ func result(key:String,data:Dictionary) -> void:
 	if key!=uid or phase!=Phase.COMBAT or not valid_result(data): return
 	phase=Phase.RESULTS
 	summary=data
+	if host:
+		for row in data.rows:
+			if row[7] and s.hull_orders.accounts.has(row[0]): s.hull_orders.accounts[row[0]].balance+=row[6]
 	game.hud.hide_battle()
 	game.sound.garage()
 	game.sound.cue("success" if data.win else "evac",-14,"Music")

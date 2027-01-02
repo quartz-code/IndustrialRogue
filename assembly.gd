@@ -198,11 +198,17 @@ func aim(game) -> int:
 		elif Parts.spec(id).kind=="wheel":
 			size=Vector3(.67,1.17,1.17)
 		candidates[Parts.storage(id)]=AABB(p-size*.5,size)
+	var service:=preload("res://models/service.gd")
+	candidates[service.HULL_TERMINAL]=AABB(service.TERMINAL_POS-Vector3(.56,.5,.68),Vector3(1.12,1.,1.36))
 	candidates[6]=AABB(Vector3(3.77,.94,.27),Vector3(1.46,1,1.46))
-	if eye.z < -1.96 and absf(eye.x)<1.86:
+	if game.profile.mounts[40].has("service_frame") and eye.z < -1.96 and absf(eye.x)<1.86:
+		var front:float=-game.profile.chassis.bounds.z*.5
+		candidates[7]=AABB(Vector3(-.84,.53,front),Vector3(1.68,.46,.25)) if game.profile.hood_open else AABB(Vector3(-.9,.65,front),Vector3(1.8,.85,.82))
+	elif eye.z < -1.96 and absf(eye.x)<1.86:
 		candidates[7]=AABB(Vector3(-.77,1.42,-1.47),Vector3(1.54,.6,.16)) if game.profile.hood_open else AABB(Vector3(-.77,1.32,-2.03),Vector3(1.54,.2,.65))
 	for idx:int in game.profile.mounts:
 		var site:Dictionary=game.profile.mounts[idx]
+		if service.enclosed(game.profile.mounts,site,game.profile.hood_open): continue
 		var p:Vector3=site.pos
 		var size:Vector3
 		match site.side:
@@ -246,7 +252,7 @@ func aim(game) -> int:
 		var dist:=eye.distance_to(hit)
 		if dist>=best: continue
 		if game.profile.mounts.has(idx) and game.profile.mounts[idx].side=="bay":
-			if obscured(eye-game.car.position,hit-game.car.position): continue
+			if not game.profile.mounts[40].has("service_frame") and obscured(eye-game.car.position,hit-game.car.position): continue
 		var query:=PhysicsRayQueryParameters3D.create(eye,hit-ray*.025)
 		var excluded:Array[RID]=[game.actor.get_rid()]
 		if idx in [5,7] or game.profile.mounts.has(idx):

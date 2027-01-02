@@ -86,7 +86,7 @@ func update(dt:float,guns,r,body:Node3D,g:Dictionary,eye:Vector3,axis:Vector3) -
 	if g.lock_state==State.LOST:
 		lost_left-=dt
 		if lost_left<=0: clear(g)
-	var roof:Vector3=Parts.MOUNTS[40].pos
+	var roof:Vector3=guns.layout[40].pos
 	var origin:=body.to_global(roof+Turret.optic(g.code,g.yaw))
 	var yaw:float=g.yaw
 	var pitch:=0.

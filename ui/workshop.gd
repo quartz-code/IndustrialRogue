@@ -41,6 +41,8 @@ func update_car(profile,held:int) -> void:
 			"armor": placement="Задняя панель под гнёздами"
 			"gun": placement="Крыша или борт  ·  Shift для крыши" if hand in [18,20] else "Крыша   ·   Зажмите Shift у борта"
 			"control": placement="Крепление на установленном орудии"
+		if profile.mounts[40].has("service_frame") and Parts.spec(hand).kind in ["motor","cell","cooler","wheel"] and not profile.hood_open:
+			placement="Снимите обшивку спереди  ·  E"
 	clear_detail()
 
 func clear_detail() -> void:

@@ -1,7 +1,7 @@
 extends Node
 
 const Spec=preload("res://net/spec.gd")
-const VERSION:=430 # Independent turret channels and host-authoritative guided rounds.
+const VERSION:=431 # Private hull orders and model-specific mounts.
 const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии","Экипаж на вылазке. Дождитесь возвращения."]
 signal joined
 signal changed
@@ -141,6 +141,7 @@ func _left(id:int) -> void:
 	connected_at.erase(id)
 	refused.erase(id)
 	limits.erase(id)
+	hull_orders.accounts.erase(id)
 	waiting_ready.erase(id)
 	if local_id!=1 or not members.erase(id): return
 	for other in members:
@@ -255,7 +256,7 @@ func accept(id:int,seq:int,car:Dictionary,want:bool) -> void:
 	if sortie.phase!=sortie.Phase.WORKSHOP: return
 	var m:Dictionary=members[id]
 	var previous:int=waiting_ready.get(id,m.rev)
-	if not allowed(id,"event",24) or seq!=previous+1 or not Spec.valid(car) or not Spec.transition(m.car,car,m.pos):
+	if not allowed(id,"event",24) or seq!=previous+1 or not Spec.valid(car) or not hull_orders.permits(id,m.car,car,m.pos):
 		rejected+=1
 		if id!=1:
 			denied.rpc_id(id,6)
@@ -323,3 +324,63 @@ func store_pose(id:int,pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> b
 @rpc("authority","call_remote","unreliable_ordered",1)
 func pose(id:int,pos:Vector3,look:Vector2,velocity:Vector3,busy:bool) -> void:
 	store_pose(id,pos,look,velocity,busy)
+
+# Orders and acknowledgements use the same reliable channel as submit().
+# A failed disk write releases the reservation before any change is published.
+var hull_orders:=preload("res://net/hull_orders.gd").new()
+var hull_profile
+var order_serial:=0
+var order:Dictionary={}
+signal hull_result(saved:bool)
+
+func bind_hulls(profile) -> void:
+	if hull_profile: return
+	hull_profile=profile
+	var fleet:={}
+	for car:Dictionary in profile.cars.values(): fleet[car.id]=car.model
+	if local_id==1: hull_orders.register(1,members[1].car,profile.credits,profile.hulls,fleet)
+	else: register_hulls.rpc_id(1,profile.credits,profile.hulls,fleet)
+
+@rpc("any_peer","reliable")
+func register_hulls(credits:int,owned:Array,fleet:Dictionary) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if local_id==1 and members.has(id) and sortie.phase==sortie.Phase.WORKSHOP:
+		hull_orders.register(id,members[id].car,credits,owned,fleet)
+
+func request_hull(key:String,install:bool) -> void:
+	if stopping or not order.is_empty() or sortie.phase!=sortie.Phase.WORKSHOP:
+		hull_result.emit(false)
+		return
+	order_serial+=1
+	order={key=key,install=install,car=hull_profile.active}
+	if local_id==1: process_hull(1,order_serial,order.car,key,install,hull_profile.credits)
+	else: propose_hull.rpc_id(1,order_serial,order.car,key,install,hull_profile.credits)
+
+@rpc("any_peer","reliable")
+func propose_hull(serial:int,car_id:int,key:String,install:bool,balance:int) -> void:
+	if local_id==1: process_hull(multiplayer.get_remote_sender_id(),serial,car_id,key,install,balance)
+
+func process_hull(id:int,serial:int,car_id:int,key:String,install:bool,balance:int) -> void:
+	if stopping or not members.has(id): return
+	var remaining:=-1
+	if sortie.phase==sortie.Phase.WORKSHOP and not waiting_ready.has(id) and allowed(id,"hulls",8):
+		remaining=hull_orders.reserve(id,members[id],serial,car_id,key,install,balance)
+	if id==1: hull_reply(serial,remaining)
+	else: hull_reply.rpc_id(id,serial,remaining)
+
+@rpc("authority","reliable")
+func hull_reply(serial:int,remaining:int) -> void:
+	if order.is_empty() or serial!=order_serial: return
+	var saved:=false
+	if remaining>=0:
+		var price:int=0 if order.install else Spec.Chassis.TYPES[order.key].hull_price
+		if not stopping and sortie.phase==sortie.Phase.WORKSHOP and hull_profile.active==order.car and hull_profile.credits-price==remaining:
+			saved=hull_profile.transact_hull(order.key,order.install)
+		if local_id==1: hull_orders.finish(1,serial,saved)
+		else: confirm_hull.rpc_id(1,serial,saved)
+	order={}
+	hull_result.emit(saved)
+
+@rpc("any_peer","reliable")
+func confirm_hull(serial:int,saved:bool) -> void:
+	if local_id==1: hull_orders.finish(multiplayer.get_remote_sender_id(),serial,saved)

@@ -10,7 +10,7 @@ static func write(p) -> bool:
 	var temp:String=p.path+".tmp"
 	var file:=FileAccess.open(temp,FileAccess.WRITE)
 	if not file: return false
-	file.store_var({v=p.VERSION,credits=p.credits,outings=p.outings,blueprint=p.blueprint,
+	file.store_var({v=p.VERSION,hulls=p.hulls,credits=p.credits,outings=p.outings,blueprint=p.blueprint,
 		controls=p.controls,automatic=p.automatic,receipts=p.receipts.keys(),globals=p.globals,inventory=inventory,cars=p.cars.values(),active=p.active})
 	file.flush()
 	var ok:=file.get_error()==OK and file.get_position()<=MAX_BYTES
@@ -27,6 +27,8 @@ static func load_profile(p) -> bool:
 	for key in ["credits","outings"]:
 		if not data.get(key) is int or data[key]<0: return false
 	if not data.get("blueprint") is bool: return false
+	if not Chassis.valid_hulls(data.get("hulls",["zenit"])): return false
+	p.hulls=data.get("hulls",["zenit"])
 	p.credits=data.credits
 	p.outings=data.outings
 	p.blueprint=data.blueprint
@@ -118,7 +120,7 @@ static func validate(p) -> bool:
 	var minimum:={}
 	var total:=0
 	for car:Dictionary in p.cars.values():
-		if not car.get("model") is String or not Chassis.TYPES.has(car.model): return false
+		if not car.get("model") is String or car.model not in p.hulls: return false
 		if not car.get("title") is String or car.title.is_empty() or Chassis.clean_title(car.title)!=car.title: return false
 		if not car.get("hood") is bool or not car.get("mounted") is Dictionary or not car.get("removed") is Dictionary: return false
 		if not car.get("history") is Dictionary or not car.get("style") is Dictionary: return false

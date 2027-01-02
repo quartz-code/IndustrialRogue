@@ -55,6 +55,7 @@ static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 	return part
 
 static func bay(art,car:Node3D,layout:Dictionary=Parts.MOUNTS,hinge:=Parts.HINGE) -> Node3D:
+	if layout[40].has("service_frame"): return art.group(car,hinge)
 	var b := MeshBuilder.new()
 	b.plate(Vector3(0,1.076,-1.66),Vector3(1.54,.02,.504),art.INK)
 	# Recessed pan. Its rails and isolators remain on the vehicle.
@@ -129,7 +130,15 @@ static func header(art,world:Node3D,b:MeshBuilder,index:int,point:Vector3,yaw:fl
 	b.offset=Vector3.ZERO
 	b.frame=Basis.IDENTITY
 
+const HULL_TERMINAL:=80
+const TERMINAL_POS:=Vector3(4.5,1.4,3.55)
+
 static func shelves(art,world:Node3D) -> void:
+	var desk:Node3D=art.group(world,TERMINAL_POS)
+	art.solid(desk,Vector3(0,-.7,0),Vector3(.92,1.4,1.14),art.STEEL)
+	art.box(desk,Vector3(0,.04,0),Vector3(1.05,.95,1.36),art.INK)
+	art.box(desk,Vector3(-.54,-.36,0),Vector3(.04,.06,1.36),art.GOLD)
+	art.sign3(desk,Vector3(-.55,.09,0),"КОРПУСА\n[ E ]",art.MINT,.003).rotation.y=-PI/2
 	var b := MeshBuilder.new()
 	header(art,world,b,0,Vector3(-4.73,2.85,0),PI/2,3.21)
 	header(art,world,b,1,Vector3(-4.3,2.415,-6.01),0,3.26)
@@ -212,9 +221,20 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 		sign_node.font_size=mini(57,floori(sign_node.width/maxf(text.length()*.62,1.)))
 
 
+# Factory bodies expose the same internal service slots in cutaway mode.
+static func service_frame(root:Node3D,opened:bool) -> void:
+	var frame:=root.get_node_or_null("Suspension/ServiceFrame") as Node3D
+	if frame:
+		frame.visible=opened
+		root.get_node("Suspension/Shell").visible=not opened
+
+static func enclosed(layout:Dictionary,site:Dictionary,opened:bool) -> bool:
+	return not opened and layout[40].has("service_frame") and site.side in ["wheel","bay"]
+
 static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 	for index:int in profile.mounts:
 		var site:Dictionary=profile.mounts[index]
+		if enclosed(profile.mounts,site,profile.hood_open): continue
 		var part:int=profile.at(index)
 		var show_ghost:bool=profile.can_fit(index,held)
 		if part>=0 or show_ghost:
@@ -244,15 +264,17 @@ static func preview(art,root,profile,car:Dictionary) -> void:
 	var model:Dictionary=profile.Chassis.TYPES[car.model]
 	model.generator.setup(art,root)
 	var lid:=bay(art,root,model.mounts,model.hinge)
+	service_frame(root,car.hood)
 	if car.hood: lid.rotation.x=1.32
 	for site:Dictionary in model.mounts.values():
+		if enclosed(model.mounts,site,car.hood): continue
 		var id:int=car.mounted[site.key]
 		if id<0: continue
 		var part:=component(art,root,profile.catalog(id))
 		part.position=site.pos
 		if site.kind=="control":
 			var key:String=site.key.trim_suffix("_ai")
-			part.position=Parts.MOUNTS[40+Parts.GUNS.find(key)].pos+Parts.adapter(profile.catalog(car.mounted[key]))
+			part.position=model.mounts[40+Parts.GUNS.find(key)].pos+Parts.adapter(profile.catalog(car.mounted[key]))
 		part.rotation.y=site.yaw
 	local_materials(root)
 	preload("res://livery.gd").markings(art,root,model)

@@ -46,13 +46,9 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 	world.add_child(run)
 	body.collision_layer=0
 	body.collision_mask=1
-	var shape:=CylinderShape3D.new()
-	shape.radius=model.body_radius
-	shape.height=model.body_height
 	var hit:=CollisionShape3D.new()
 	body.add_child(hit)
-	hit.shape=shape
-	hit.position.y=shape.height*.5+.02
+	Spec.Chassis.driving_hitbox(hit,model)
 	destination=Vector3([-2.,2.,-6.,6.][slot],0,20.-[0.,2.,4.,5.][slot])
 	destination=Yard.on_ground(destination)
 	body.position=destination
@@ -78,7 +74,7 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 		for mesh:GeometryInstance3D in body.find_children("*","GeometryInstance3D",true,false):
 			mesh.layers=2
 	drive.eye=model.eye
-	run.guns.configure(car.mounted,car.modes)
+	run.guns.configure(car.mounted,car.modes,model)
 	run.configure(Run.Engineering.calculate(car.mounted,[true,true,false,car.perks[0],car.perks[1]],model),slots)
 
 func active() -> bool:

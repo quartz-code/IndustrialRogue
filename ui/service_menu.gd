@@ -79,3 +79,38 @@ func short_text(value:String,font:Font,px:int,width:int) -> String:
 	while not value.is_empty() and font.get_string_size(value+"…",HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>width:
 		value=value.left(-1)
 	return value+"…"
+
+func preview_stage(dimensions:Vector2i) -> SubViewport:
+	var stage:=SubViewport.new()
+	stage.size=dimensions
+	stage.own_world_3d=true
+	stage.transparent_bg=true
+	stage.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	add_child(stage)
+	var cam:=Camera3D.new()
+	stage.add_child(cam)
+	cam.fov=36
+	cam.name="Camera"
+	cam.environment=Environment.new()
+	cam.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	cam.environment.ambient_light_color=Color("dfdfea")
+	cam.environment.ambient_light_energy=.75
+	var sun:=DirectionalLight3D.new()
+	stage.add_child(sun)
+	sun.rotation_degrees=Vector3(-50,-32,0)
+	sun.light_energy=.78
+	var fill:=DirectionalLight3D.new()
+	stage.add_child(fill)
+	fill.rotation_degrees=Vector3(-28,142,0)
+	fill.light_color=Color("c4e1ff")
+	fill.light_energy=.45
+	var shadow:=MeshInstance3D.new()
+	shadow.name="Contact"
+	var plane:=PlaneMesh.new()
+	plane.size=Vector2(4.5,5.7)
+	shadow.mesh=plane
+	var mat:=ShaderMaterial.new()
+	mat.shader=preload("res://assets/shaders/contact.gdshader")
+	shadow.material_override=mat
+	stage.add_child(shadow)
+	return stage

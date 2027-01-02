@@ -2,6 +2,7 @@ extends SceneTree
 
 const Sheet=preload("res://ui/sheet.gd")
 const Game=preload("res://main.gd")
+const HullTerminal=preload("res://ui/hulls.gd")
 const Profile=Game.Profile
 const Act=preload("res://tests/action.gd")
 const Chassis=Profile.Chassis
@@ -82,7 +83,7 @@ func layout() -> void:
 	check(Chassis.sockets(layout,"wheel").size()==6 and Chassis.sockets(layout,"aux").size()==3,"layout")
 	check(s.mass==2200 and s.grip==150 and s.speed==16 and is_equal_approx(s.handling,.82),"six wheels")
 	check(not Chassis.accepts(layout.mounts[52],2) and Chassis.accepts(layout.mounts[52],1),"category allowlist")
-	check(Chassis.TYPES.size()==1 and Chassis.ZENIT.mounts.size()==16,"fixture private")
+	check(Chassis.ZENIT.mounts.size()==16 and not Chassis.ZENIT.mounts.has(50),"fixture private")
 
 func order_test() -> void:
 	var p:=game.profile
@@ -359,6 +360,41 @@ func purchase_controls() -> void:
 	check(p.credits==before-Parts.PRICE[2] and "01" in game.hud.panel.get_child(-1).receipt,"only purchase button charges and names stand")
 	key(KEY_ESCAPE)
 
+func hull_terminal() -> void:
+	var p:=game.profile
+	p.credits=700
+	check(game.switch_car(3),"fresh car on lift")
+	await physics_frame
+	game.actor.position=Vector3(2.44,0,3.55)
+	game.actor.rotation.y=-PI/2
+	game.camera.rotation=Vector3.ZERO
+	game.focus()
+	check(game.target==Game.Service.HULL_TERMINAL,"physical hull terminal")
+	Act.use(game,Game.Service.HULL_TERMINAL)
+	var menu:=game.hud.panel.get_child(-1) as HullTerminal
+	if not menu:
+		check(false,"terminal opens")
+		return
+	var pos:Vector2=menu.global_position
+	await process_frame
+	press_at(pos+Vector2(161,285))
+	press_at(pos+Vector2(1060,655))
+	check(p.credits==380 and "ba07" in p.hulls and p.current.model=="zenit","terminal separate purchase")
+	press_at(pos+Vector2(1060,655))
+	check(menu.confirming and p.current.model=="zenit","confirmation")
+	press_at(pos+Vector2(1060,655))
+	check(p.current.model=="ba07" and game.mode==Game.Mode.SHOP and game.car.has_node("Suspension/Shell"),"workshop rebuild")
+	check(not game.objects.has(12) and not game.objects.has(8),"sealed body")
+	Act.use(game,7)
+	check(p.hood_open and game.objects.has(8) and game.objects.has(12),"service access")
+	Act.use(game,12)
+	Act.complete(game)
+	check(p.held>=0 and game.lift.raised,"wheel removal")
+	Act.use(game,12)
+	Act.complete(game)
+	Act.use(game,7)
+	check(p.held<0 and p.missing().is_empty() and not game.lift.raised,"back in service")
+
 func test() -> void:
 	migration()
 	layout()
@@ -370,6 +406,7 @@ func test() -> void:
 	order_test()
 	await transfers()
 	purchase_controls()
+	await hull_terminal()
 	await create_timer(.3).timeout
 	game.queue_free()
 	await create_timer(.2).timeout

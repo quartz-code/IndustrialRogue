@@ -121,7 +121,7 @@ func configure(stats:Dictionary, slots:Array) -> void:
 	reach = stats.reach
 
 func setup(profile: Profile) -> void:
-	guns.configure(profile.resolve(profile.mounted),profile.fire_modes())
+	guns.configure(profile.resolve(profile.mounted),profile.fire_modes(),profile.chassis)
 	configure(profile.stats(profile.mounted),profile.slots)
 	supplies(profile.blueprint,profile.outings)
 

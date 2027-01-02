@@ -64,7 +64,7 @@ func sync(m:Dictionary) -> void:
 	var paint_changed:bool=rebuild or config.style!=c.style
 	config=c
 	mounts=model.mounts
-	if rebuild:
+	if rebuild or (rotated and mounts[40].has("service_frame")):
 		if is_instance_valid(body): body.free()
 		internals.clear()
 		body=StaticBody3D.new()
@@ -73,7 +73,9 @@ func sync(m:Dictionary) -> void:
 		model.generator.setup(art,body)
 		lid=Service.bay(art,body,model.mounts,model.hinge)
 		lid.rotation.x=1.32 if c.hood else 0.
+		Service.service_frame(body,c.hood)
 		for index:int in mounts:
+			if Service.enclosed(mounts,mounts[index],c.hood): continue
 			var code:=at(index)
 			if code<0: continue
 			var part:=Service.component(art,body,code)

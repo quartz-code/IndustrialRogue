@@ -24,6 +24,7 @@ func setup(host,network) -> void:
 	session=network
 	slot=session.members[session.local_id].slot
 	session.sent=session.members[session.local_id].car
+	session.bind_hulls(game.profile)
 	hangar()
 	session.changed.connect(sync)
 	banner=game.hud.label(game.hud,"",17,game.art.WHITE)

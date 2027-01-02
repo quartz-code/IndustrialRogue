@@ -14,6 +14,7 @@ var outings:=0
 var receipts:Dictionary={}
 var blueprint:=false
 var globals:=[false,false]
+var hulls:Array=["zenit"]
 var active:=1
 var cars:Dictionary={1:Chassis.create(1)}
 # Serial -> catalogue entry. Only the mount maps and hand determine location.
@@ -100,7 +101,7 @@ func counts(code:int) -> Dictionary:
 	return {total=total,installed=installed,free=total-installed-hand}
 
 func accessible(index:int) -> bool:
-	return mounts.has(index) and (mounts[index].side!="bay" or hood_open)
+	return mounts.has(index) and (hood_open or (mounts[index].side!="bay" and not (mounts[index].side=="wheel" and mounts[40].has("service_frame"))))
 
 func compatible(index:int, serial:int) -> bool:
 	if index in [43,44,45] and catalog(at(index-3)) not in Parts.GUN_CODES: return false
@@ -175,7 +176,7 @@ func restore() -> bool:
 	var candidate:=new()
 	candidate.path=path
 	if not Codec.load_profile(candidate): return false
-	for key in ["credits","outings","blueprint","globals","active","cars","stock","receipts","controls","automatic"]:
+	for key in ["hulls","credits","outings","blueprint","globals","active","cars","stock","receipts","controls","automatic"]:
 		set(key,candidate.get(key))
 	held=-1
 	blocked=false
@@ -191,6 +192,7 @@ func issue(code:int) -> int:
 func _pay(price:int,grant:Callable) -> bool:
 	if blocked or buying or price<=0 or credits<price: return false
 	buying=true
+	var old_hulls:=hulls.duplicate()
 	var old_stock:=stock.duplicate()
 	var old_cars:=cars.duplicate()
 	var old_globals:=globals.duplicate()
@@ -199,6 +201,7 @@ func _pay(price:int,grant:Callable) -> bool:
 	var ok:=save()
 	if not ok:
 		credits+=price
+		hulls=old_hulls
 		stock=old_stock
 		cars=old_cars
 		globals=old_globals
@@ -220,8 +223,36 @@ func buy(id:int) -> bool:
 			for i in Chassis.sockets(chassis,"wheel").size(): issue(variants[i%variants.size()])
 		else: issue(code))
 
+func hull_error(key:String,install:bool) -> String:
+	if blocked or buying or not Chassis.TYPES.has(key): return "Операция недоступна"
+	if hood_open or held>=0: return "Закройте капот и верните деталь"
+	var model:Dictionary=Chassis.TYPES[key]
+	if not install:
+		if key in hulls: return "Уже куплен"
+		if credits<model.hull_price: return "Не хватает %d кр."%(model.hull_price-credits)
+		return ""
+	if key not in hulls: return "Сначала купите корпус"
+	if key==current.model: return "Уже установлен"
+	for idx:int in mounts:
+		var site:Dictionary=mounts[idx]
+		var serial:int=mounted[site.key]
+		if serial<0: continue
+		if not model.mounts.has(idx) or model.mounts[idx].key!=site.key or not Chassis.accepts(model.mounts[idx],catalog(serial)):
+			return "Сначала снимите деталь • "+site.title
+	return ""
+
+func transact_hull(key:String,install:bool) -> bool:
+	if not hull_error(key,install).is_empty(): return false
+	if not install:
+		return _pay(Chassis.TYPES[key].hull_price,func(): hulls.append(key))
+	var old:String=current.model
+	current.model=key
+	if save(): return true
+	current.model=old
+	return false
+
 func buy_car(model_id:="zenit") -> bool:
-	if not Chassis.TYPES.has(model_id): return false
+	if model_id!="zenit": return false
 	var model:Dictionary=Chassis.TYPES[model_id]
 	return _pay(model.price,func():
 		var id:int=cars.keys().max()+1

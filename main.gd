@@ -176,7 +176,14 @@ func return_hand() -> void:
 
 func switch_car(id:int) -> bool:
 	if not can_switch() or not profile.select_car(id): return false
+	rebuild_vehicle()
+	return true
+
+func rebuild_vehicle() -> void:
 	return_hand()
+	var bounds:Vector3=profile.chassis.bounds
+	if absf(actor.position.x)<bounds.x*.5+.35 and absf(actor.position.z)<bounds.z*.5+.35:
+		actor.position=Vector3(2.44,0,4.35)
 	for old in [car,lift]:
 		world.remove_child(old)
 		old.queue_free()
@@ -185,8 +192,7 @@ func switch_car(id:int) -> bool:
 	refresh()
 	resume(Mode.SHOP)
 	hud.transition()
-	hud.note("На площадке   /   "+profile.current.title)
-	return true
+	hud.note("На площадке   /   "+profile.current.title+"   •   "+profile.chassis.title)
 
 func refresh() -> void:
 	if is_instance_valid(rack):
@@ -199,6 +205,7 @@ func refresh() -> void:
 		mounts_root.hide()
 		mounts_root.queue_free()
 	mounts_root=art.group(car)
+	Service.service_frame(car,profile.hood_open)
 	Service.mounts(art,mounts_root,profile,held,objects)
 	if cooperative: cooperative.commit()
 	Service.local_materials(mounts_root)
@@ -389,12 +396,16 @@ func focus() -> void:
 	if target==5:
 		ui.guide=false
 		msg="Сесть за руль" if profile.missing().is_empty() else "Проверить машину"
+	elif target==Service.HULL_TERMINAL:
+		msg="Корпуса   /   Покупка и установка"
 	elif target==6:
 		key="E"
 		msg="Магазин деталей" if held<0 else "Вернуть деталь и открыть магазин"
 	elif target==7:
 		key="E"
 		msg="Закрыть капот" if profile.hood_open else "Открыть капот"
+		if profile.mounts[40].has("service_frame"):
+			msg="Вернуть обшивку" if profile.hood_open else "Обслужить двигатель и ходовую"
 	elif profile.mounts.has(target):
 		var site:Dictionary=profile.mounts[target]
 		var old:=profile.at(target)
@@ -438,6 +449,8 @@ func interact(index:int) -> void:
 	hud.workshop.guide=false
 	if index==7:
 		toggle_hood()
+	elif index==Service.HULL_TERMINAL:
+		open_hulls()
 	elif index==6:
 		if held>=0:
 			return_hand()
@@ -494,10 +507,7 @@ func board() -> void:
 	handling.eye=profile.chassis.eye
 	camera.position = handling.eye
 	var hit: CollisionShape3D = actor.get_child(0)
-	var shape := CylinderShape3D.new()
-	shape.radius = profile.chassis.body_radius
-	shape.height = profile.chassis.body_height
-	hit.shape = shape
+	Profile.Chassis.driving_hitbox(hit,profile.chassis)
 	profile.chassis.generator.setup(art,actor,true,profile.resolve(profile.mounted),profile.mounts,profile.chassis.hinge,true)
 	for site:Dictionary in profile.mounts.values():
 		var code:=profile.catalog(profile.mounted[site.key])
@@ -507,7 +517,7 @@ func board() -> void:
 			part.position=site.pos
 			if site.kind=="control":
 				var slot:=Parts.CONTROLS.find(site.key)
-				part.position=Parts.MOUNTS[40+slot].pos+Parts.adapter(profile.catalog(profile.mounted[Parts.GUNS[slot]]))
+				part.position=profile.mounts[40+slot].pos+Parts.adapter(profile.catalog(profile.mounted[Parts.GUNS[slot]]))
 			part.rotation.y=site.yaw
 	Service.local_materials(actor)
 	Livery.markings(art,actor.get_node("Suspension"),profile.chassis)
@@ -859,3 +869,20 @@ func detonate(p:Vector3) -> void:
 func weapon_hit(pos:Vector3) -> void:
 	fx._burst(pos+Vector3.UP*.95,8,7.)
 	sound.at("latch",pos,-20)
+
+func open_hulls() -> void:
+	if mode!=Mode.SHOP or not can_switch(): return
+	if held>=0 or profile.hood_open:
+		hud.note("Закройте капот или верните обшивку и освободите руки")
+		return
+	if session:
+		if session.stopping or session.sortie.phase!=session.sortie.Phase.WORKSHOP: return
+		session.submit(session.Spec.snapshot(profile),false)
+	mode=Mode.FLEET
+	hud.workshop.hide()
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
+	sound.cue("menu")
+	hud.menu("")
+	var terminal_view:=preload("res://ui/hulls.gd").new()
+	hud.place(terminal_view,-640,-360,1280,720)
+	terminal_view.open(self)
