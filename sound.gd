@@ -1,12 +1,15 @@
 extends Node
 
+const OPTICS := ["seek","tracking","locked","lost"]
 const CUES := ["shop","wind","engine","step","pickup","lock","ignition","throttle","brake",
-	"crash","damage","burst","pulse","xp","level","choose","menu","buy","success","evac","shield","wave","seat","lift_up","lift_down","hinge","latch","hornet","hammer","blizzard","hail","detonate","selector","servo","mount","chip","cutoff"]
+	"crash","damage","burst","pulse","xp","level","choose","menu","buy","success","evac","shield","wave","seat","lift_up","lift_down","hinge","latch","hornet","hammer","blizzard","hail","detonate","selector","servo","mount","chip","cutoff",
+	"auto30","shell100","ags","atgm"] + OPTICS
 var clips := {}
 var engine := AudioStreamPlayer.new()
 var room := AudioStreamPlayer.new()
 var voices: Array[AudioStreamPlayer3D] = []
 var interface_voices: Array[AudioStreamPlayer] = []
+var optic_voice:=AudioStreamPlayer.new()
 var step_phase := 0.0
 var last_speed := 0.0
 var impact_delay := 0.0
@@ -41,6 +44,8 @@ func _ready() -> void:
 		var ui := AudioStreamPlayer.new()
 		add_child(ui)
 		interface_voices.append(ui)
+	add_child(optic_voice)
+	optic_voice.bus="UI"
 	add_child(room)
 	add_child(engine)
 	room.bus = "Ambient"
@@ -50,6 +55,12 @@ func _ready() -> void:
 	engine.volume_db = -23
 
 func cue(id: String, db := -15.0, bus := "UI") -> void:
+	# Critical optical state must remain audible during sustained fire.
+	if id in OPTICS:
+		optic_voice.stream=clips[id]
+		optic_voice.volume_db=db
+		optic_voice.play()
+		return
 	for voice in interface_voices:
 		if not voice.playing:
 			voice.bus = bus
@@ -70,6 +81,7 @@ func at(id: String, pos: Vector3, db := -13.0) -> void:
 			return
 
 func garage() -> void:
+	optic_voice.stop()
 	engine.stop()
 	for voice in voices:
 		voice.stop()
