@@ -35,10 +35,11 @@ static func valid(c:Variant) -> bool:
 	for site:Dictionary in model.mounts.values():
 		var part:Variant=c.mounted.get(site.key)
 		if not code(part) or (part>=0 and not Chassis.accepts(site,part)): return false
-	if c.mounted.roof in Parts.MORTARS and c.mounted.roof_ai>=0: return false
 	for i in 3:
 		if c.modes&(1<<i) and c.mounted[Parts.CONTROLS[i]]<0: return false
-		if c.mounted[Parts.CONTROLS[i]]>=0 and c.mounted[Parts.GUNS[i]] not in Parts.GUN_CODES: return false
+		if c.mounted[Parts.CONTROLS[i]]>=0:
+			var code_id:int=c.mounted[Parts.GUNS[i]]
+			if code_id not in Parts.GUN_CODES or code_id in Parts.MORTARS: return false
 	return not c.cabin or available(c)
 
 static func available(c:Dictionary) -> bool:

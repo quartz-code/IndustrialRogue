@@ -182,13 +182,14 @@ func pause(settings:Preferences, changed:Callable, resume_callable:Callable) -> 
 			button("−" if signum<0 else "+",-224+signum*104,y,56,adjust.bind(option,settings.values,value,changed,signum))
 	var row:=0
 	for action:String in Preferences.ACTIONS:
-		var y:=-213+row*42
+		var y:=-206+row*53
 		label(panel,Preferences.ACTIONS[action],18).position=center+Vector2(12,y+6)
 		var entry:=button(layout.binding_label(action),355,y,215,edit_binding.bind(action))
-		entry.size.y=38
+		entry.size.y=44
 		entry.clip_text=true
 		binding_buttons[action]=entry
 		row+=1
+	label(panel,"Комплекты   1  Орудия     2  Миномёты     Shift + 1–3  Пост СУО",16,Ink.PALE).position=center+Vector2(12,117)
 	binding_help=label(panel,"",17,Ink.CYAN)
 	binding_help.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	binding_help.position=center+Vector2(-588,159)

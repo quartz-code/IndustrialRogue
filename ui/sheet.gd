@@ -211,8 +211,8 @@ func _ready() -> void:
 		var camera:=Camera3D.new()
 		stage.add_child(camera)
 		camera.fov=31.
-		camera.position=Vector3(2.24,1.51,-1.47)
-		camera.look_at(Vector3(0,.565,-.115))
+		camera.position=Vector3(3.47,2.38,-2.36)
+		camera.look_at(Vector3(0,.863,-.17))
 		camera.environment=Environment.new()
 		camera.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 		camera.environment.ambient_light_color=Color("e1e9fa")
@@ -251,7 +251,7 @@ func draw_product(g:Print) -> void:
 	else: g.paint(item_id,Vector2(148,height*.5),tint,.65 if detailed else .93)
 	if detailed:
 		g.text(16,159,name_line,21,g.MILK,264,g.LEFT,g.heavy)
-		g.text(16,185,quantity if quantity else "Для всех машин",15,g.PALE,264)
+		g.text(16,185,Parts.spec(item_id).maker if sample else (quantity if quantity else "Для всех машин"),15,g.PALE,264)
 		canvas_text(body,209)
 		g.box(16,282,264,1,Color("394556"))
 		g.text(16,314,left+("    /    " if paired else "    →    ")+right,21,g.MILK,264,g.CENTER,g.heavy)
@@ -259,7 +259,8 @@ func draw_product(g:Print) -> void:
 	else:
 		g.text(18,238,name_line,22,g.MILK,260,g.LEFT,g.heavy)
 		g.text(18,269,BRIEF[product_id-2],17,g.PALE,260)
-		if free_count>0: g.text(18,311,"На полке  ×%d"%free_count,16,g.CYAN,260)
+		if sample: g.text(18,298,Parts.spec(item_id).maker,15,g.GOLD,264,g.LEFT,g.heavy)
+		if free_count>0: g.text(18,332,"На полке  ×%d"%free_count,16,g.CYAN,260)
 	if available:
 		g.box(18,366,260,48,g.PAPER if over else g.GOLD)
 		g.box(29,377,26,26,Color(g.INK,.12))

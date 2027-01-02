@@ -161,7 +161,7 @@ func animate(dt:float,eye:Vector3) -> void:
 # Channel 5 is visual only. Replace the whole set at 20 Hz, so a dropped
 # update cannot permanently lose a rocket or leave one after impact.
 const ROUND_WORDS:=7
-const MAX_ROUNDS:=32
+const MAX_ROUNDS:=40
 var had_rounds:=false
 var round_tick:=-1
 var round_age:=0.
@@ -171,6 +171,7 @@ func send_rounds(link) -> void:
 	for d:Driver in link.crew.values():
 		if d.left or not d.run.guns.special_roof(): continue
 		for m in d.run.guns.rockets:
+			if m.kind==0: continue
 			if data.size()>=MAX_ROUNDS*ROUND_WORDS: break
 			var velocity:Vector3=m.dir*m.speed
 			var point:Vector3=m.pos
@@ -197,7 +198,7 @@ func receive_rounds(stamp:int,data:PackedFloat32Array,crew:Dictionary) -> void:
 		var tag:=int(data[i])
 		var owner:Driver=owners.get(tag-16 if tag>=16 else tag>>2)
 		var kind:=4 if tag>=16 else tag&3
-		if not owner or owner.left or kind==0 or (kind==4)!=(owner.run.guns.mortar!=null): continue
+		if not owner or owner.left or kind==0 or (kind==4 and owner.run.guns.mortars.is_empty()) or (kind!=4 and not owner.run.guns.has_module()): continue
 		var point:=Vector3(data[i+1],data[i+2],data[i+3])
 		var velocity:=Vector3(data[i+4],data[i+5],data[i+6])
 		owner.run.guns.rockets.append({pos=point,dir=velocity.normalized(),speed=velocity.length(),kind=kind})

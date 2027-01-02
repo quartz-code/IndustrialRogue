@@ -8,27 +8,47 @@
 [ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_starboard.res" id="6_bg3x4"]
 [ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_lift.res" id="7_4dftf"]
 
-[node name="Mount" type="MeshInstance3D" unique_id=1811968439]
+[node name="Mount" type="MeshInstance3D" unique_id=799898323]
 mesh = ExtResource("1_if5l4")
 
-[node name="Traverse" type="MeshInstance3D" parent="." unique_id=1410948377]
+[node name="Traverse" type="MeshInstance3D" parent="." unique_id=1436352194]
 mesh = ExtResource("2_om38w")
 
-[node name="Cradle" type="MeshInstance3D" parent="Traverse" unique_id=1502663040]
-transform = Transform3D(1, 0, 0, 0, 0.51481885, -0.857299, 0, 0.857299, 0.51481885, 0, 0.43, 0)
+[node name="Cradle" type="MeshInstance3D" parent="Traverse" unique_id=389920841]
+transform = Transform3D(1, 0, 0, 0, 0.51481885, -0.857299, 0, 0.857299, 0.51481885, 0, 0.645, 0)
 mesh = ExtResource("3_mkvfm")
 
-[node name="Tube" type="MeshInstance3D" parent="Traverse/Cradle" unique_id=1927170358]
+[node name="Tube" type="MeshInstance3D" parent="Traverse/Cradle" unique_id=1561305471]
 mesh = ExtResource("4_2ghut")
 
-[node name="Port" type="MeshInstance3D" parent="Traverse" unique_id=693704794]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.425, 0.374, 0)
+[node name="Port" type="MeshInstance3D" parent="Traverse" unique_id=1490132322]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.63750005, 0.561, 0)
 mesh = ExtResource("5_rwrfk")
 
-[node name="Starboard" type="MeshInstance3D" parent="Traverse" unique_id=1401249760]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.425, 0.374, 0)
+[node name="Label3D" type="Label3D" parent="Traverse/Port" unique_id=524954076]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -0.231, 0.107999995, -0.003)
+visibility_range_end = 16.0
+pixel_size = 0.00168
+double_sided = false
+modulate = Color(0.9490196, 0.9372549, 0.8666667, 1)
+text = "MWT"
+font_size = 64
+outline_size = 0
+
+[node name="Starboard" type="MeshInstance3D" parent="Traverse" unique_id=44387077]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.63750005, 0.561, 0)
 mesh = ExtResource("6_bg3x4")
 
-[node name="Lift" type="MeshInstance3D" parent="Traverse" unique_id=1356275094]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.39, 0.39)
+[node name="Label3D" type="Label3D" parent="Traverse/Starboard" unique_id=1959969980]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.231, 0.107999995, -0.003)
+visibility_range_end = 16.0
+pixel_size = 0.00168
+double_sided = false
+modulate = Color(0.9490196, 0.9372549, 0.8666667, 1)
+text = "MWT"
+font_size = 64
+outline_size = 0
+
+[node name="Lift" type="MeshInstance3D" parent="Traverse" unique_id=1523956384]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.585, 0.6165)
 mesh = ExtResource("7_4dftf")

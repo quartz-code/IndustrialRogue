@@ -28,7 +28,19 @@ signal shot(slot:int,start:Vector3,end:Vector3)
 signal explosion(point:Vector3)
 
 const Mortar=preload("res://mortar.gd")
-var mortar:Mortar
+var mortars:Dictionary[int,Mortar]={}
+var active_set:=1
+
+func select_set(group:int) -> void:
+	if active_set==group or mortars.is_empty() or group not in [1,2]: return
+	cancel_requests()
+	clear_lock()
+	active_set=group
+	for i in stations.size():
+		if stations[i].code>=0 and mortars.has(i)==(group==2):
+			selected=i
+			return
+
 const Chassis=preload("res://chassis.gd")
 var layout:Dictionary=Parts.MOUNTS
 var driver_eye:Vector3=Chassis.ZENIT.eye
@@ -50,10 +62,18 @@ func configure(config:Dictionary,modes:=0,model:Dictionary=Chassis.ZENIT) -> voi
 		var active:=chip and bool(modes&(1<<i))
 		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,burst=0,flash=0.,request=0.,pressed=false})
 		if code>=0 and stations[selected].code<0: selected=i
-	mortar=null
-	if stations[0].code in Parts.MORTARS:
-		mortar=Mortar.new(stations[0].code)
-		stations[0].pitch=1.03 if mortar.heavy else .85
+	active_set=1
+	mortars.clear()
+	for i in stations.size():
+		if stations[i].code in Parts.MORTARS:
+			mortars[i]=Mortar.new(stations[i].code,i)
+			stations[i].pitch=1.03 if mortars[i].heavy else .85
+	if not mortars.is_empty():
+		for i in stations.size():
+			if stations[i].code>=0 and not mortars.has(i):
+				selected=i
+				break
+		if mortars.has(selected): select_set(2)
 	if has_module():
 		var g:=stations[0]
 		var spec:=Parts.spec(g.code)
@@ -65,10 +85,10 @@ func has_module() -> bool:
 	return not stations.is_empty() and stations[0].code in Parts.MODULES
 
 func special_roof() -> bool:
-	return mortar!=null or has_module()
+	return not mortars.is_empty() or has_module()
 
 func atgm_command(cancel:bool) -> void:
-	if has_module(): sight.command(stations[0],cancel)
+	if active_set==1 and has_module(): sight.command(stations[0],cancel)
 
 func clear_lock() -> void:
 	if has_module(): sight.clear(stations[0])
@@ -76,7 +96,6 @@ func clear_lock() -> void:
 func cancel_requests() -> void:
 	taps=0
 	trigger=0
-	if mortar: mortar.aiming=false
 	sight.launch_requested=false
 	for g in stations:
 		g.request=0.
@@ -187,13 +206,13 @@ static func _guided_direction(current:Vector3,desired:Vector3,dt:float) -> Vecto
 		axis=current.cross(Vector3.UP if absf(current.y)<.99 else Vector3.RIGHT)
 	return current.rotated(axis.normalized(),turn).normalized()
 
-func launch_mine(r,start:Vector3,point:Vector3,spec:Dictionary) -> void:
+func launch_mine(slot:int,r,start:Vector3,point:Vector3,spec:Dictionary) -> void:
 	var dir:Vector3=start.direction_to(Mortar.arc(start,point,spec.arc,.01))
 	rockets.append({pos=start,start=start,goal=point,age=0.,duration=spec.flight,peak=spec.arc,
 		dir=dir,speed=0.,left=0.,kind=Mortar.SHELL,radius=spec.blast,power=maxi(1,roundi(spec.damage*r.power*.1))})
 	shots+=1
 	peak_rockets=maxi(peak_rockets,rockets.size())
-	shot.emit(0,start,start+dir)
+	shot.emit(slot,start,start+dir)
 
 func missiles(dt:float,r,body:Node3D) -> void:
 	for m in rockets.duplicate():
@@ -242,7 +261,6 @@ func _advance_round(m:Dictionary,kind:int,dt:float,r,body:Node3D) -> bool:
 			m.pos=end
 			return true
 	rockets.erase(m)
-	if kind==Mortar.SHELL and rockets.is_empty(): mortar.warning=0.
 	explosion.emit(stop)
 	for bot in r.bots.duplicate():
 		var d:=center(bot).distance_to(stop)
@@ -258,7 +276,7 @@ func _magazines(dt:float,g:Dictionary,spec:Dictionary) -> void:
 	g.secondary_delay=maxf(0.,g.secondary_delay-dt)
 	if g.ammo<=0 and g.delay<=0.: g.ammo=spec.magazine
 	if g.secondary_ammo<=0 and g.secondary_delay<=0.: g.secondary_ammo=spec.secondary.magazine
-	var down:=bool(trigger&2)
+	var down:=active_set==1 and bool(trigger&2)
 	g.secondary_request=maxf(0.,g.secondary_request-dt)
 	if down and not g.secondary_pressed and g.secondary_delay<=.09: g.secondary_request=.16
 	g.secondary_pressed=down
@@ -292,13 +310,18 @@ func _secondary(r,body:Node3D,g:Dictionary,goal:Vector3,pivot:Vector3,spec:Dicti
 func _interval(r,period:float) -> float:
 	return period*r.cooldown/.64*(.5 if r.surge>0 else 1.)*(1.5 if r.systems.phase>=3 else 1.)
 
+static func reticle(body:Node3D,bots:Array,eye:Vector3,end:Vector3) -> Vector3:
+	var point:=wall(body,eye,end)
+	var picks:=contacts(bots,eye,point)
+	return point if picks.is_empty() else picks[0][2]
+
 func step(dt:float,r,body:Node3D) -> void:
 	hit_time=maxf(0.,hit_time-dt)
 	missiles(dt,r,body)
 	var eye:=body.to_global(driver_eye)
 	var axis:=body.basis*Basis.from_euler(Vector3(look.y,look.x,0))*Vector3.FORWARD
 	if boom>2.9:
-		var pivot_eye:=body.to_global(preload("res://driving_view.gd").PIVOT)
+		var pivot_eye:=body.to_global(preload("res://driving_view.gd").pivot(self))
 		eye=wall(body,pivot_eye,pivot_eye-axis*boom)
 	var aim:=eye+axis*100.
 	var module:=has_module()
@@ -310,10 +333,16 @@ func step(dt:float,r,body:Node3D) -> void:
 	for i in stations.size():
 		var g:=stations[i]
 		if g.code<0: continue
-		if i==0 and mortar:
-			mortar.step(dt,self,r,body,g)
+		if mortars.has(i):
+			if active_set==2 and not manual:
+				aim=reticle(body,r.bots,eye,aim)
+				manual=true
+			mortars[i].step(dt,self,r,body,g,aim,active_set==2 and bool(trigger & (1 if i==0 else 2)))
 			continue
 		var twin:=module and i==0
+		if active_set==2:
+			if not twin: g.delay=maxf(0.,g.delay-dt)
+			continue
 		var pressed:=bool(trigger & (1 if i==0 else (4 if special_roof() else 2)))
 		# A brief click can finish traversing, but never queues a second round.
 		g.request=maxf(0.,g.request-dt)
@@ -345,9 +374,7 @@ func step(dt:float,r,body:Node3D) -> void:
 				g.status=5
 				continue
 		elif not manual:
-			aim=wall(body,eye,aim)
-			var picks:=contacts(r.bots,eye,aim)
-			if not picks.is_empty(): aim=picks[0][2]
+			aim=reticle(body,r.bots,eye,aim)
 			goal=aim
 			manual=true
 		var v:=body.basis.inverse()*(goal-pivot)
@@ -428,8 +455,8 @@ func pose(body:Node3D,dt:float) -> void:
 		var node:=body.get_node_or_null("Suspension/"+Parts.GUNS[i]) as Node3D
 		if not node: continue
 		g.flash=maxf(0.,g.flash-dt)
-		if i==0 and mortar:
-			mortar.pose(node,g)
+		if mortars.has(i):
+			mortars[i].pose(node,g)
 			continue
 		if g.code in Parts.MODULES:
 			g.secondary_flash=maxf(0.,g.secondary_flash-dt)

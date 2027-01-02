@@ -16,7 +16,7 @@ const AGS_AXIS := Vector3(.04736,.3872,.2464)
 
 static func bounds(code:int) -> AABB:
 	# The assembly preview needs the complete silhouette, including children.
-	if code in Parts.MORTARS: return AABB(Vector3(-.57,0,-.8),Vector3(1.14,1.33,1.34))
+	if code in Parts.MORTARS: return AABB(Vector3(-.89,0,-1.2),Vector3(1.78,1.99,2.02))
 	if code==23: return AABB(Vector3(-.47,0,-1.61),Vector3(.94,.59,2.1))
 	return AABB(Vector3(-.56,0,-1.16),Vector3(1.12,.56,1.62))
 

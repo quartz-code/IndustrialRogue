@@ -56,6 +56,7 @@ func begin(game,index:int,id:int,taking:bool) -> void:
 		if taking: clearance=game.camera.global_basis.inverse()*clearance
 	if taking:
 		moving=game.objects[index]
+		if moving.has_node("Support") and game.profile.catalog(id) in Parts.MORTARS: moving.get_node("Support").hide()
 		if mount and kind=="gun" and game.profile.controls.has(id):
 			game.objects[index+3].reparent(moving)
 		if moving.get_parent()!=game.camera:
@@ -221,15 +222,20 @@ func aim(game) -> int:
 				else:
 					if game.held>=0 and game.profile.catalog(game.held)==22 and game.profile.compatible(idx+3,game.held): continue
 					if game.held<0 and game.profile.at(idx)<0: continue
-					if eye.y<p.y+.45 and site.side=="flank" and ray.y>.18: continue
+					var code:=int(game.profile.catalog(game.profile.at(idx) if game.profile.at(idx)>=0 else game.held))
+					if site.side=="flank":
+						# From the raised inspection position, keep the roof accessible
+						# even when an outboard module fills the near field of view.
+						if code in Parts.MORTARS and eye.y>game.car.position.y+2.7: continue
+						if code not in Parts.MORTARS and eye.y<p.y+.45 and ray.y>.18: continue
 					p.y+=.14
 					size=Vector3(.85 if site.side=="roof" else .49,.4,.7)
 					if site.side=="roof" and game.profile.catalog(game.profile.at(idx)) in Parts.MODULES:
 						p.y+=.05
 						size=Vector3(1.05,.51,.89)
-					elif site.side=="roof" and game.profile.catalog(game.profile.at(idx)) in Parts.MORTARS:
-						p.y+=.36
-						size=Vector3(1.09,1.12,1.03)
+					elif code in Parts.MORTARS:
+						p=Parts.mount_point(site,code)+Vector3.UP*.81
+						size=Vector3(1.66,1.71,1.55)
 			"wheel":
 				if eye.x*signf(p.x)<1.39: continue
 				size=Vector3(.63,1.1,1.1)

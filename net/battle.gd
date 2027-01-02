@@ -153,7 +153,7 @@ func disable(d:Driver) -> void:
 	d.command=0
 	d.fire_edges=0
 	d.run.guns.cancel_requests()
-	if d.run.guns.mortar: d.run.guns.mortar.interrupt()
+	for m in d.run.guns.mortars.values(): m.interrupt()
 	if d.run.guns.has_module(): d.run.guns.clear_lock()
 	d.run.pending=0
 	d.run.offers.clear()

@@ -1,7 +1,7 @@
 extends RefCounted
 
 # v2 serials now identify catalogue positions. Profile.stock maps physical IDs to them.
-const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8","Турбина","Магнит","Зенит МК-I","Штатные шины","АКБ 07","Радиатор Р-4","ПТ-7 «Шершень»","АП-30 «Кувалда»","ДР-12 «Буран»","РК-4 «Град»","СУО МК-I","Бахча-У","Бережок","Dragonfire","Василёк"]
+const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8","Турбина","Магнит","Зенит МК-I","Штатные шины","АКБ 07","Радиатор Р-4","ПТ-7 «Шершень»","АП-30 «Кувалда»","ДР-12 «Буран»","РК-4 «Град»","СУО МК-I","Бахча-У","Бережок","DragonFire","Василёк"]
 const PRICE := [0,0,24,36,48,72,60,42,45,65,30,28,24,24,15,20,65,135,85,175,75,260,245,225,205]
 # Shop indices 0 and 1 are reserved for the two original starter modules.
 const PRODUCTS := [-1,-1,2,-1,-1,4,13,6,8,17,0,1,3,9,5,7,18,19,20,21,22,23,24,25,26]
@@ -35,12 +35,12 @@ const TYPES := [
 	{kind="gun",title=NAMES[22],buy=22,mesh="berezhok",mass=255,damage=9,period=.115,reach=47.,spread=.009,slew=3.25,energy=0.,thermal=.54,auto=false,pellets=1,pierce=1,velocity=0.,blast=0.,
 		label="Автопушка",magazine=36,reload=2.1,description="Автопушка, АГС и ПТУР",
 		secondary={label="АГС",damage=18,period=.32,magazine=6,reload=2.8,energy=1.,thermal=1.45,velocity=24.,reach=36.,blast=3.1}},
-	{kind="gun",family="mortar",title=NAMES[23],buy=23,mesh="dragonfire",mass=235,damage=155,blast=6.4,
+	{kind="gun",family="mortar",title=NAMES[23],buy=23,maker="Miller Weaponary Technology",mesh="dragonfire",mass=235,damage=155,blast=6.4,
 		reach=43.,minimum=6.,flight=1.65,arc=11.,magazine=1,volley=1,gap=.3,prepare=.48,eject=0.,reload=4.8,
-		energy=5.,thermal=4.,description="Крыша • одиночный удар по площади"},
-	{kind="gun",family="mortar",title=NAMES[24],buy=24,mesh="vasilek",mass=165,damage=47,blast=4.1,
+		energy=5.,thermal=4.,description="Крыша или борт • одиночный удар по площади"},
+	{kind="gun",family="mortar",title=NAMES[24],buy=24,maker="ВЕКТОР",mesh="vasilek",mass=165,damage=47,blast=4.1,
 		reach=36.,minimum=5.,flight=1.19,arc=7.,magazine=3,volley=3,gap=.28,prepare=.32,eject=.84,reload=2.35,
-		energy=1.5,thermal=1.2,description="Крыша • серия по одной точке"}]
+		energy=1.5,thermal=1.2,description="Крыша или борт • серия по одной точке"}]
 const ATGM:={rounds=4,straight_time=.25,lock_time=.65,search_time=2.,reload=6.,refill=30.,reach=60.,damage=120,blast=3.6,velocity=31.,energy=5.,thermal=6.}
 const GUN_CODES:=[18,19,20,21,23,24,25,26]
 const MORTARS:=[25,26]
@@ -52,8 +52,8 @@ const GUNS := ["roof","port","starboard"]
 const CONTROLS := ["roof_ai","port_ai","starboard_ai"]
 const MOUNTS := {
 	40:{key="roof",kind="gun",pos=Vector3(0,2.315,-.28),yaw=0.,required=false,side="roof",title="Крыша",allowed=GUN_CODES},
-	41:{key="port",kind="gun",pos=Vector3(-1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Левый борт",allowed=[18,20]},
-	42:{key="starboard",kind="gun",pos=Vector3(1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Правый борт",allowed=[18,20]},
+	41:{key="port",kind="gun",pos=Vector3(-1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Левый борт",allowed=[18,20,25,26]},
+	42:{key="starboard",kind="gun",pos=Vector3(1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Правый борт",allowed=[18,20,25,26]},
 	43:{key="roof_ai",kind="control",pos=Vector3(0,2.71,-.19),yaw=0.,required=false,side="roof",title="СУО • крыша"},
 	44:{key="port_ai",kind="control",pos=Vector3(-1.525,1.81,.01),yaw=0.,required=false,side="flank",title="СУО • левый борт"},
 	45:{key="starboard_ai",kind="control",pos=Vector3(1.525,1.81,.01),yaw=0.,required=false,side="flank",title="СУО • правый борт"},
@@ -125,3 +125,8 @@ static func adapter(code:int) -> Vector3:
 	if code==23: return Vector3(0,.37,.49)
 	if code==24: return Vector3(0,.39,.45)
 	return Vector3(0,.61,.09) if code==21 else Vector3(0,.39,.09)
+
+static func mount_point(site:Dictionary,code:int) -> Vector3:
+	if code in MORTARS and site.side=="flank":
+		return Vector3(signf(site.pos.x)*2.49,site.pos.y+.15,site.pos.z)
+	return site.pos

@@ -140,19 +140,38 @@ func ability(g:Ink,x:float,y:float,id:int,buff:float,name_line:String) -> void:
 
 func weapons(g:Ink) -> void:
 	var a:=run.guns
+	var top:=135
+	var x:=size.x-315
+	if not a.mortars.is_empty():
+		for n in 2:
+			var selected:=a.active_set==n+1
+			var left:=x+149*n
+			g.box(left,top,145,30,g.GOLD if selected else g.INK)
+			g.text(left+7,top+21,["1   Орудия","2   Миномёты"][n],16,g.INK if selected else g.PALE,131,g.CENTER,g.heavy)
+		top+=35
+		if a.active_set==2:
+			var status:=1
+			for i:int in a.mortars:
+				var station:=a.stations[i]
+				var m:=a.mortars[i]
+				mortar_panel(g,x,top,m,station.status)
+				if station.status==0: status=0 if m.phase==Mortar.Phase.READY else (2 if status!=0 else 0)
+				top+=79
+			reticle(g,status,0.,0.,0.)
+			return
+	if not a.mortars.is_empty() and a.stations.all(func(station): return station.code<0 or station.code in a.Parts.MORTARS):
+		g.box(x,top,294,34,g.INK)
+		g.text(x+12,top+23,"Нет орудий   ·   2  Миномёты",16,g.PALE,267)
+		return
+	var y:=top
 	for i in a.stations.size():
 		var gun:=a.stations[i]
 		if gun.code<0: continue
 		var spec:=a.Parts.spec(gun.code)
-		var x:=size.x-315
-		var y:=135+i*32+(119 if i>0 and a.has_module() else 0)
-		if a.mortar:
-			if i==0:
-				mortar_panel(g,x,y,a.mortar)
-				continue
-			y+=115
+		if a.mortars.has(i): continue
 		var tint:=g.GOLD if a.selected==i else g.PALE
 		var state:String=a.STATUS[clampi(gun.status,0,6)]
+		if i>0 and not a.mortars.is_empty() and gun.status==0: state=prefs.binding_label("flanks")
 		if gun.delay>.01 and gun.code not in a.Parts.MODULES: state="%.1f с"%gun.delay
 		g.box(x,y,294,30,g.INK)
 		draw_set_transform(Vector2(x+19,y+15),0,Vector2.ONE*.17)
@@ -167,19 +186,23 @@ func weapons(g:Ink) -> void:
 			module_panel(g,x-34,y+30,gun,spec)
 		else:
 			g.box(x+5,y+27,254*clampf(1.-gun.delay/spec.period,0,1),2,tint)
-		if a.mortar and a.mortar.aiming: continue
+		x-=34
+		y+=32+(119 if i==0 and a.has_module() else 0)
 		if a.selected!=i and (not a.has_module() or i!=0 or a.stations[a.selected].code>=0): continue
-		var c:=size*.5
-		var col:=g.RED if gun.status in [1,3,4,6] else (g.GOLD if gun.status==2 or gun.delay>0 else g.CYAN)
-		draw_circle(c,2.4,g.MILK)
-		var r:float=9.+spec.spread*108.+gun.flash*40.
-		for j in 4:
-			draw_arc(c,r,j*PI*.5-.28,j*PI*.5+.28,7,col,2,true)
-			if a.hit_time>0:
-				var axis:=Vector2.ONE.rotated(j*PI*.5)
-				var gap:float=4.+a.hit_time*23.
-				draw_line(c+axis*gap,c+axis*(gap+6.),g.INK,4)
-				draw_line(c+axis*gap,c+axis*(gap+6.),g.MILK,2)
+		reticle(g,gun.status,gun.delay,spec.spread,gun.flash)
+
+func reticle(g:Ink,status:int,delay:float,spread:float,flash:float) -> void:
+	var c:=size*.5
+	var col:=g.RED if status in [1,3,4,6] else (g.GOLD if status==2 or delay>0 else g.CYAN)
+	draw_circle(c,2.4,g.MILK)
+	var r:=9.+spread*108.+flash*40.
+	for j in 4:
+		draw_arc(c,r,j*PI*.5-.28,j*PI*.5+.28,7,col,2,true)
+		if run.guns.hit_time>0:
+			var axis:=Vector2.ONE.rotated(j*PI*.5)
+			var gap:=4.+run.guns.hit_time*23.
+			draw_line(c+axis*gap,c+axis*(gap+6.),g.INK,4)
+			draw_line(c+axis*gap,c+axis*(gap+6.),g.MILK,2)
 
 func ammo_row(g:Ink,x:float,y:float,key:String,spec:Dictionary,count:int,delay:float) -> void:
 	var color:=g.GOLD if count==0 else g.MILK
@@ -261,47 +284,23 @@ func lock_marker(g:Ink,roof:Dictionary,tint:Color) -> void:
 	g.text(at.x-46.,at.y-edge-10.,caption,13,tint,92,g.CENTER,g.heavy)
 
 const Mortar=preload("res://mortar.gd")
-func mortar_panel(g:Ink,x:float,y:float,m:Mortar) -> void:
-	if not prefs: return
-	var spec:=m.spec
+func mortar_panel(g:Ink,x:float,y:float,m:Mortar,status:int) -> void:
 	var ready:=m.phase==Mortar.Phase.READY
 	var tint:=g.CYAN if ready else g.GOLD
-	var status:String=Mortar.LABELS[m.phase]
-	if not ready: status+="  %.1f с"%m.timer
-	elif run.systems.phase==4 or run.systems.energy<spec.energy*mini(m.ammo,spec.volley) or run.systems.depleted:
-		status="НЕТ ПИТАНИЯ"
+	var label:String=Mortar.LABELS[m.phase]
+	if not ready: label+="  %.1f с"%m.timer
+	elif status==1:
+		label="ВНЕ СЕКТОРА"
 		tint=g.RED
-	g.box(x,y,294,143,Color("141927ed"))
-	g.box(x,y,4,143,tint)
-	g.text(x+13,y+23,spec.title,19,g.MILK,125,g.LEFT,g.heavy)
-	g.text(x+139,y+22,status,14,tint,145,g.RIGHT,g.heavy)
-	g.text(x+13,y+48,("Заряд" if m.heavy else "Кассета")+"   %d / %d"%[m.ammo,spec.magazine],16,g.PALE,140)
-	var label:="Радиус %.1f м"%spec.blast if m.heavy else "В серии   %d"%(m.remaining if m.remaining>0 else mini(m.ammo,spec.volley))
-	g.text(x+151,y+48,label,16,g.PAPER,131,g.RIGHT)
-	g.box(x+13,y+58,268,4,g.STEEL)
-	g.box(x+13,y+58,268*m.progress(),4,tint)
-	var aim:=prefs.binding_label("mortar_aim")
-	var fire:=prefs.binding_label("mortar_fire")
-	var cancel:=prefs.binding_label("mortar_cancel")
-	g.text(x+13,y+84,"%s   Навести    •    %s   Отменить"%[aim,cancel],15,g.MILK,269)
-	g.text(x+13,y+106,"%s   Огонь    •    %d–%d м"%[fire,spec.minimum,spec.reach],15,g.MILK,269)
-	var hint:="Мышь   /   Выбор области"
-	var color:=g.PALE
-	if m.aiming:
-		hint="Точка доступна" if m.valid else "Вне дальности или препятствие"
-		color=g.CYAN if m.valid else g.RED
-	elif m.warning>0.:
-		hint="УДАР ПО ЗОНЕ   /   %.1f с"%m.warning
-		color=g.GOLD
-	elif run.guns.stations[1].code>=0 or run.guns.stations[2].code>=0:
-		hint=prefs.binding_label("flanks")+"   Огонь с бортов"
-	g.text(x+13,y+130,hint,15,color,268,g.LEFT,g.heavy)
-	if not m.aiming: return
-	var cam:=get_viewport().get_camera_3d()
-	if not cam or cam.is_position_behind(m.cursor): return
-	var c:=cam.unproject_position(m.cursor)
-	for axis in [Vector2.RIGHT,Vector2.DOWN]:
-		if not m.valid: axis=axis.rotated(PI*.25)
-		draw_line(c-axis*13,c+axis*13,g.INK,6,true)
-		draw_line(c-axis*12,c+axis*12,color,3,true)
-	draw_circle(c,3,g.MILK)
+	elif run.systems.phase==4 or run.systems.energy<m.spec.energy*mini(m.ammo,m.spec.volley) or run.systems.depleted:
+		label="НЕТ ПИТАНИЯ"
+		tint=g.RED
+	g.box(x,y,294,74,Color("141927ed"))
+	g.box(x,y,4,74,tint)
+	g.text(x+13,y+24,m.spec.title,18,g.MILK,122,g.LEFT,g.heavy)
+	g.text(x+135,y+23,label,14,tint,149,g.RIGHT,g.heavy)
+	var key:=prefs.binding_label("primary" if m.slot==0 else "secondary")
+	g.text(x+13,y+49,key+"   ·   "+["Крыша","Левый борт","Правый борт"][m.slot],15,g.PALE,158)
+	g.text(x+170,y+49,("Заряд" if m.heavy else "Кассета")+"  %d / %d"%[m.ammo,m.spec.magazine],15,g.MILK,112,g.RIGHT)
+	g.box(x+13,y+60,268,4,g.STEEL)
+	g.box(x+13,y+60,268*m.progress(),4,tint)

@@ -283,62 +283,11 @@ func projectiles(rounds:Array[Dictionary]) -> void:
 		var size:=Vector3(.115,.115,.39) if kind==1 else Vector3(.135,.135,.18)
 		if kind==Mortar.SHELL:
 			size=Vector3(.25,.25,.58)
-			_add(Kind.CLOUD,tip-dir*.24,Vector3.UP*.35,Vector3.ONE*.39,Color("eac690af"),.38)
+			_add(Kind.CLOUD,tip-dir*.24,Vector3.UP*.35,Vector3.ONE*.39,Color("eac690af"),.52)
 		if kind==3:
 			size=Vector3(.155,.155,.62)
 			_add(Kind.CLOUD,tip-dir*.39,Vector3.UP*.45,Vector3.ONE*.45,Color("928a81ba"),.30)
 			_add(Kind.CLOUD,tip-dir*.32,Vector3.ZERO,Vector3.ONE*.38,ORANGE,.10)
 		_add(Kind.STREAK,tip,dir*.4,size,HOT if kind!=2 else YELLOW,.068,Basis.looking_at(dir,Vector3.RIGHT if absf(dir.y)>.99 else Vector3.UP))
 
-# Ground ribbons follow the same terrain triangles as the vehicle.
 const Mortar=preload("res://mortar.gd")
-func mortar_markers(body:Node3D,m:Mortar,yard:bool,local:bool) -> void:
-	var ready:=SHIELD if local else YELLOW
-	_area(body,"AimArea",m.aiming,m.cursor,m.spec.blast,ready if m.valid else Color("fe5345"),yard,not m.valid)
-	var danger:=m.phase in [Mortar.Phase.PREPARE,Mortar.Phase.SALVO] or m.warning>0.
-	var pulse:=.73+.26*cos(m.warning*17.)
-	_area(body,"ImpactArea",danger,m.destination,m.spec.blast,Color(1.,.28,.085,pulse),yard,false)
-
-func _area(body:Node3D,id:String,show_area:bool,point:Vector3,radius:float,tint:Color,yard:bool,dashed:bool) -> void:
-	var marker:=body.get_node_or_null(id) as MeshInstance3D
-	if not show_area:
-		if marker: marker.hide()
-		return
-	if not marker:
-		marker=MeshInstance3D.new()
-		marker.name=id
-		marker.mesh=ImmediateMesh.new()
-		marker.top_level=true
-		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var mat:=StandardMaterial3D.new()
-		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-		mat.vertex_color_use_as_albedo=true
-		marker.material_override=mat
-		body.add_child(marker)
-	marker.show()
-	marker.material_override.albedo_color=tint
-	if marker.get_meta("point",Vector3.INF)==point and marker.get_meta("dashed",false)==dashed: return
-	marker.set_meta("point",point)
-	marker.set_meta("dashed",dashed)
-	marker.global_position=point
-	var mesh:=marker.mesh as ImmediateMesh
-	mesh.clear_surfaces()
-	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 64:
-		var a:=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/64.)
-		var b:=Vector3.RIGHT.rotated(Vector3.UP,TAU*(i+1)/64.)
-		if not dashed or i%4<2:
-			var width:=.52 if i%16 in [0,15] else .15
-			mesh.surface_set_color(Color.WHITE)
-			for offset:Vector3 in [a*radius,b*radius,b*(radius-width),a*radius,b*(radius-width),a*(radius-width)]:
-				mesh.surface_add_vertex(_ground(point,offset,yard))
-		mesh.surface_set_color(Color(1.,1.,1.,.13))
-		for offset:Vector3 in [Vector3.ZERO,a*radius,b*radius]:
-			mesh.surface_add_vertex(_ground(point,offset,yard))
-	mesh.surface_end()
-
-static func _ground(point:Vector3,offset:Vector3,yard:bool) -> Vector3:
-	if yard: offset.y=Yard.height(point.x+offset.x,point.z+offset.z)-point.y
-	return offset+Vector3.UP*.13

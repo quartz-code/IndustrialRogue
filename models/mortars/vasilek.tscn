@@ -8,33 +8,53 @@
 [ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_cassette.res" id="6_2gjwj"]
 [ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_cell0.res" id="7_d21il"]
 
-[node name="Mount" type="MeshInstance3D" unique_id=1468435794]
+[node name="Mount" type="MeshInstance3D" unique_id=2031320458]
 mesh = ExtResource("1_r4itp")
 
-[node name="Traverse" type="MeshInstance3D" parent="." unique_id=997230340]
+[node name="Traverse" type="MeshInstance3D" parent="." unique_id=2018862934]
 mesh = ExtResource("2_dwj5e")
 
-[node name="Cradle" type="MeshInstance3D" parent="Traverse" unique_id=1292139448]
-transform = Transform3D(1, 0, 0, 0, 0.65998316, -0.7512804, 0, 0.7512804, 0.65998316, 0, 0.43, 0)
+[node name="Cradle" type="MeshInstance3D" parent="Traverse" unique_id=2129010421]
+transform = Transform3D(1, 0, 0, 0, 0.65998316, -0.7512804, 0, 0.7512804, 0.65998316, 0, 0.645, 0)
 mesh = ExtResource("3_fs5le")
 
-[node name="Tube" type="MeshInstance3D" parent="Traverse/Cradle" unique_id=1663818019]
+[node name="Tube" type="MeshInstance3D" parent="Traverse/Cradle" unique_id=1191968920]
 mesh = ExtResource("4_fn4eh")
 
-[node name="Rack" type="MeshInstance3D" parent="Traverse" unique_id=649784436]
+[node name="Rack" type="MeshInstance3D" parent="Traverse" unique_id=437689328]
 mesh = ExtResource("5_f0rom")
 
-[node name="Cassette" type="MeshInstance3D" parent="Traverse" unique_id=1460627015]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.343, 0.484, 0.248)
+[node name="Label3D" type="Label3D" parent="Traverse/Rack" unique_id=495436371]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, -0.648, 0.5715, 0.4035)
+visibility_range_end = 16.0
+pixel_size = 0.001335
+double_sided = false
+modulate = Color(0.9490196, 0.9372549, 0.8666667, 1)
+text = "ВЕКТОР"
+font_size = 64
+outline_size = 0
+
+[node name="Cassette" type="MeshInstance3D" parent="Traverse" unique_id=1474819767]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5145, 0.726, 0.37199998)
 mesh = ExtResource("6_2gjwj")
 
-[node name="Cell0" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=1587435812]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0, 0)
+[node name="Label3D" type="Label3D" parent="Traverse/Cassette" unique_id=547387043]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.013499999, 0.22049999)
+visibility_range_end = 16.0
+pixel_size = 0.00144
+double_sided = false
+modulate = Color(0.9490196, 0.9372549, 0.8666667, 1)
+text = "ВЕКТОР"
+font_size = 64
+outline_size = 0
+
+[node name="Cell0" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=2099551964]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16499999, 0, 0)
 mesh = ExtResource("7_d21il")
 
-[node name="Cell1" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=180269504]
+[node name="Cell1" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=1929051258]
 mesh = ExtResource("7_d21il")
 
-[node name="Cell2" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=40317077]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0, 0)
+[node name="Cell2" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=963349176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.165, 0, 0)
 mesh = ExtResource("7_d21il")

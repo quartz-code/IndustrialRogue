@@ -38,6 +38,7 @@ static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 		var mat := ShaderMaterial.new()
 		mat.shader = preload("res://assets/shaders/fit.gdshader")
 		part.visible=false
+		for label:Label3D in part.find_children("*","Label3D",true,false): label.hide()
 		part.material_override = mat
 		for child:MeshInstance3D in part.find_children("*","MeshInstance3D",true,false):
 			child.material_override=mat
@@ -53,6 +54,28 @@ static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 	elif info.kind=="armor":
 		art.sign3(part,Vector3(.39,.01,.104),"ЗН  •  07",art.WHITE,.001)
 	return part
+
+# The existing side socket holds a short outrigger, leaving the full swivel
+# above and outside the body. The same transform is used for preview and shots.
+static func mount(part:MeshInstance3D,site:Dictionary,code:int) -> void:
+	part.position=Parts.mount_point(site,code)
+	if code not in Parts.MORTARS or site.side!="flank": return
+	var offset:Vector3=site.pos-part.position
+	var builder:=MeshBuilder.new()
+	var dark:=Color("424f5b")
+	var steel:=Color("87939c")
+	builder.plate(Vector3(0,-.061,0),Vector3(.96,.122,.84),dark,.047)
+	for z in [-.225,.225]:
+		var start:=offset+Vector3(0,0,z)
+		var end:=Vector3(0,-.151,z)
+		builder.plate((start+end)*.5,Vector3(absf(offset.x)+.24,.15,.17),steel)
+		builder.rod(start+Vector3.DOWN*.24,end,.065,dark,8)
+	builder.plate(offset+Vector3.DOWN*.107,Vector3(.21,.41,.69),dark)
+	var arm:=MeshInstance3D.new()
+	arm.name="Support"
+	arm.mesh=builder.bake()
+	arm.material_override=part.material_override
+	part.add_child(arm)
 
 static func bay(art,car:Node3D,layout:Dictionary=Parts.MOUNTS,hinge:=Parts.HINGE) -> Node3D:
 	if layout[40].has("service_frame"): return art.group(car,hinge)
@@ -195,7 +218,7 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			if available[id].size()>1: text+="  ×%d"%available[id].size()
 			part.position=pos
 			part.rotation.y=shelf_yaw(id)
-			if id>=18: part.scale=Vector3.ONE*(.53 if id in Parts.MODULES or id in Parts.MORTARS else .65)
+			if id>=18: part.scale=Vector3.ONE*(.36 if id in Parts.MORTARS else (.53 if id in Parts.MODULES else .65))
 			if id==22: part.position.y+=.034
 			if id==8:
 				part.scale=Vector3.ONE*.63
@@ -239,7 +262,7 @@ static func mounts(art,root,profile,held:int,objects:Dictionary) -> void:
 		var show_ghost:bool=profile.can_fit(index,held)
 		if part>=0 or show_ghost:
 			var model := component(art,root,profile.catalog(part if part>=0 else held),show_ghost)
-			model.position=site.pos
+			mount(model,site,profile.catalog(part if part>=0 else held))
 			if site.kind=="control":
 				model.position=profile.mounts[index-3].pos+Parts.adapter(profile.catalog(profile.at(index-3)))
 			if show_ghost and profile.controls.has(held):
@@ -271,7 +294,7 @@ static func preview(art,root,profile,car:Dictionary) -> void:
 		var id:int=car.mounted[site.key]
 		if id<0: continue
 		var part:=component(art,root,profile.catalog(id))
-		part.position=site.pos
+		mount(part,site,profile.catalog(id))
 		if site.kind=="control":
 			var key:String=site.key.trim_suffix("_ai")
 			part.position=model.mounts[40+Parts.GUNS.find(key)].pos+Parts.adapter(profile.catalog(car.mounted[key]))

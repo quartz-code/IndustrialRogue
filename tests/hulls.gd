@@ -222,7 +222,8 @@ func mortar_network(host:Session,client:Session,id:int,guest:Profile) -> void:
 	var world:=Node3D.new()
 	root.add_child(world)
 	var car:=Spec.snapshot(guest)
-	car.mounted.roof=26
+	car.mounted.roof=24
+	car.mounted.port=26
 	for peer:Session in [host,client]:
 		var link:=peer.sortie
 		link.set_physics_process(false)
@@ -236,19 +237,25 @@ func mortar_network(host:Session,client:Session,id:int,guest:Profile) -> void:
 		link.crew[id]=link.own
 	var src:=host.sortie.own.run
 	var dst:=client.sortie.own.run
-	var m:=src.guns.mortar
-	var point:=Vector3(0,0,-18)
-	check(client.sortie.mortar_command(m.Action.AIM,point),"guest aims")
-	check(client.sortie.mortar_command(m.Action.FIRE,point),"guest requests fire")
-	check(dst.guns.mortar.cycle==0,"no speculative shot")
-	check(await until(func(): return m.phase==m.Phase.PREPARE),"host accepts")
-	check(m.cycle==1 and m.destination==point and src.systems.energy<dst.systems.energy,"host charges once")
-	client.sortie.request_mortar.rpc_id(1,"mortar-test",2,m.Action.AIM,point)
-	client.sortie.request_mortar.rpc_id(1,"mortar-test",2,m.Action.FIRE,point)
+	var m:=src.guns.mortars[1]
+	var link:=client.sortie
+	check(src.guns.active_set==1 and dst.guns.active_set==1,"mixed armament")
+	link.steer.rpc_id(1,link.uid,1,512|128,Vector2.ZERO,0.)
+	check(await until(func(): return host.sortie.own.seq==1),"set and trigger received")
+	check(src.guns.active_set==2 and dst.guns.mortars[1].cycle==0,"no speculative shot")
+	src.guns.trigger=host.sortie.own.fire_edges
+	src.guns.step(1./60.,src,host.sortie.own.body)
+	check(m.phase==m.Phase.PREPARE and m.cycle==1 and src.systems.energy<dst.systems.energy,"host charges once")
+	check(src.guns.stations[0].secondary_ammo==Spec.Parts.spec(24).secondary.magazine,"no secondary on set 2")
+	link.steer.rpc_id(1,link.uid,1,0,Vector2.ZERO,0.)
+	link.steer.rpc_id(1,link.uid,2,512,Vector2.ZERO,0.)
+	check(await until(func(): return host.sortie.own.seq==2),"release")
+	src.guns.trigger=0
 	for i in 55: src.guns.step(1./60.,src,host.sortie.own.body)
 	host.sortie.broadcast()
-	check(await until(func(): return dst.guns.mortar.phase==m.Phase.EJECT),"client sees ejection")
-	check(dst.guns.mortar.ammo==0 and dst.guns.mortar.fired==3,"replicated salvo")
-	check(not m.aiming and m.sequence==2 and m.cycle==1,"ignore duplicate requests")
+	check(await until(func(): return dst.guns.mortars[1].phase==m.Phase.EJECT),"client sees ejection")
+	check(dst.guns.mortars[1].ammo==0 and dst.guns.mortars[1].fired==3,"replicated salvo")
+	check(m.cycle==1 and src.guns.active_set==2,"ignore stale command")
+	check(dst.guns.stations[0].missiles==4,"ATGM snapshot intact")
 	for peer:Session in [host,client]: peer.sortie.phase=peer.sortie.Phase.WORKSHOP
 	world.free()

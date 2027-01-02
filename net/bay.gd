@@ -82,7 +82,7 @@ func sync(m:Dictionary) -> void:
 			if mounts[index].side=="bay":
 				internals.append(part)
 				part.visible=c.hood
-			part.position=mounts[index].pos
+			Service.mount(part,mounts[index],code)
 			if mounts[index].kind=="control":
 				part.position=mounts[index-3].pos+Spec.Parts.adapter(at(index-3))
 			part.rotation.y=mounts[index].yaw

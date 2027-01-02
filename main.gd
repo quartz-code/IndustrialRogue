@@ -249,10 +249,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		var aim:Variant=gate_view if mode==Mode.DRIVE else run.guns
 		if mode==Mode.FIGHT and (not session or session.sortie.phase==session.sortie.Phase.COMBAT) and weapon_press(event): return
 		if event is InputEventMouseMotion:
-			if mode==Mode.FIGHT and run.guns.mortar and run.guns.mortar.aiming:
-				var m:=run.guns.mortar
-				m.place(m.cursor+Vector3(event.relative.x,0,event.relative.y)*.055*prefs.values.sensitivity,actor,run.yard)
-				return
 			var v:Vector2=aim.look-event.relative*.0025*prefs.values.sensitivity
 			aim.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
 		if event is InputEventMouseButton and event.pressed and view.outside and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -263,10 +259,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mode==Mode.DRIVE:
 				if key==KEY_V: view.toggle(aim)
 				if key==KEY_C: view.center(aim)
-			elif weapon_key(key): return
+			elif weapon_key(key,event.shift_pressed): return
 	if session and session.sortie.phase!=0:
 		if event is InputEventKey and event.pressed and not event.echo:
-			session.sortie.key_pressed(event.physical_keycode if event.physical_keycode else event.keycode)
+			session.sortie.key_pressed(event.physical_keycode if event.physical_keycode else event.keycode,event.shift_pressed)
 		return
 	if event is InputEventMouseMotion and mode == Mode.SHOP:
 		assembly.swing += event.relative*.00032
@@ -416,7 +412,7 @@ func focus() -> void:
 		if held>=0 and not profile.compatible(target,held):
 			ui.accent=ui.CORAL
 			key=""
-			msg="Миномёт ставится только на крышу" if profile.catalog(held) in Parts.MORTARS else "Не подходит"
+			msg="Миномёт ставится на крышу или борт" if profile.catalog(held) in Parts.MORTARS else "Не подходит"
 		elif held>=0 and old>=0:
 			ui.accent=Service.ORANGE
 			key=""
@@ -518,7 +514,7 @@ func board() -> void:
 		if site.side in ["back","roof","flank"] and code>=0:
 			var part:=Service.component(art,actor.get_node("Suspension"),code)
 			part.name=site.key
-			part.position=site.pos
+			Service.mount(part,site,code)
 			if site.kind=="control":
 				var slot:=Parts.CONTROLS.find(site.key)
 				part.position=profile.mounts[40+slot].pos+Parts.adapter(profile.catalog(profile.mounted[Parts.GUNS[slot]]))
@@ -632,7 +628,7 @@ func combat(delta: float) -> void:
 	run.tick(delta,actor)
 	run.guns.pose(actor,delta)
 	if run.guns.special_roof(): fx.projectiles(run.guns.rockets)
-	if run.guns.mortar: mortar_effects(run,actor,true)
+	mortar_effects(run,actor,true)
 	weapon_audio(delta)
 	if searching and run.found:
 		hud.note("Чертёж получен    /    Сканер доступен после вылазки")
@@ -761,14 +757,9 @@ func open_fleet() -> void:
 	hud.place(view,-640,-360,1280,720)
 	view.open(self,direct)
 
-const Mortar=preload("res://mortar.gd")
-
 func mortar_effects(field:Run,body:Node3D,local:bool) -> void:
-	var m:=field.guns.mortar
-	fx.mortar_markers(body,m,field.yard,local)
-	if m.cycle<=0 or m.last_sound>=m.cycle: return
-	if (m.heavy and m.phase==Mortar.Phase.RELOAD) or (not m.heavy and m.phase==Mortar.Phase.EJECT):
-		m.last_sound=m.cycle
+	for m in field.guns.mortars.values():
+		if not m.take_reload_sound(): continue
 		var cue:="hydraulic" if m.heavy else "cassette"
 		if local: sound.cue(cue,-14.,"SFX")
 		else: sound.at(cue,body.global_position,-17.)
@@ -777,27 +768,12 @@ func weapon_press(event:InputEvent) -> bool:
 	if not (event is InputEventKey or event is InputEventMouseButton) or not event.is_pressed() or event.is_echo(): return false
 	var guns:=run.guns
 	var action:Variant=prefs.bindings.find_key(Preferences.binding_code(event))
-	if guns.mortar and action in ["mortar_aim","mortar_cancel","mortar_fire"]:
-		var m:=guns.mortar
-		var point:=m.cursor
-		var cmd:=Mortar.Action.CANCEL
-		if action=="mortar_aim" and not m.aiming:
-			cmd=Mortar.Action.AIM
-			point=actor.global_position-actor.global_basis.z*16.
-		elif action=="mortar_fire":
-			if not m.aiming: return true
-			cmd=Mortar.Action.FIRE
-		var ok:bool=session.sortie.mortar_command(cmd,point) if session else m.command(cmd,point,run,actor)
-		if not ok:
-			hud.note("Точка недоступна" if not m.valid else ("Дождитесь готовности" if m.phase!=Mortar.Phase.READY else "Проверьте питание и нагрев"))
-		elif cmd!=Mortar.Action.FIRE: sound.cue("selector")
-		return true
 	if action=="primary": guns.taps|=1
 	elif action=="secondary": guns.taps|=2
 	elif not guns.special_roof(): return false
 	elif action=="flanks": guns.taps|=4
 	elif action=="auto": toggle_control()
-	elif guns.has_module() and action in ["atgm","cancel_atgm"]:
+	elif guns.active_set==1 and guns.has_module() and action in ["atgm","cancel_atgm"]:
 		# Never poll this key. One press starts a search, a separate one launches.
 		if session: session.sortie.atgm_command(action=="cancel_atgm")
 		else: guns.atgm_command(action=="cancel_atgm")
@@ -836,9 +812,12 @@ func weapon_audio(dt:float) -> void:
 	if not powered and guns.prior_power: sound.cue("cutoff",-19)
 	guns.prior_power=powered
 
-func weapon_key(key:int) -> bool:
+func weapon_key(key:int,shift:=false) -> bool:
 	var a:=run.guns
-	if key>=KEY_1 and key<=KEY_3: a.selected=key-KEY_1
+	if key>=KEY_1 and key<=KEY_3:
+		if shift or a.mortars.is_empty(): a.selected=key-KEY_1
+		elif key==KEY_3: return false
+		else: a.select_set(key-KEY_1+1)
 	elif key==KEY_C: view.center(a)
 	elif key==KEY_V: view.toggle(a)
 	elif key==KEY_R and not a.special_roof(): toggle_control()
@@ -847,8 +826,8 @@ func weapon_key(key:int) -> bool:
 
 func toggle_control() -> void:
 	var a:=run.guns
-	if a.mortar and a.selected==0:
-		hud.note("Миномёт работает по выбранной точке без СУО")
+	if a.active_set==2 or a.mortars.has(a.selected):
+		hud.note("Миномёт наводится вручную")
 		return
 	if not a.stations[a.selected].chip:
 		hud.note("Требуется СУО МК-I")
@@ -858,8 +837,8 @@ func toggle_control() -> void:
 	sound.cue("selector")
 
 func fire_visual(i:int,a:Vector3,b:Vector3,r:Run,local:bool) -> void:
-	if i==0 and r.guns.mortar:
-		var heavy:=r.guns.mortar.heavy
+	if r.guns.mortars.has(i):
+		var heavy:=r.guns.mortars[i].heavy
 		var cue:="dragonfire" if heavy else "vasilek"
 		if local:
 			sound.cue(cue,-7. if heavy else -10.,"SFX")

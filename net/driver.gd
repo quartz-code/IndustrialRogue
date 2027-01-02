@@ -61,7 +61,7 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 		if code>=0 and site.side in ["back","roof","flank"]:
 			var part:=Service.component(art,body.get_node("Suspension"),code)
 			part.name=site.key
-			part.position=site.pos
+			Service.mount(part,site,code)
 			if site.kind=="control":
 				var key:String=site.key.trim_suffix("_ai")
 				part.position=model.mounts[40+Spec.Parts.GUNS.find(key)].pos+Spec.Parts.adapter(car.mounted[key])
@@ -132,16 +132,16 @@ func show_damage() -> void:
 	mesh.material=mat
 	smoke.mesh=mesh
 
-# Fixed stride keeps a four-car frame at 920 bytes, including the team header.
-const STRIDE:=56
+# Keep the original turret data intact. Five words per mortar, one for the set.
+# A full four-car frame is 1176 bytes including the team header.
+const MORTAR_OFFSET:=56
+const STRIDE:=72
 func pack() -> PackedFloat32Array:
 	var sys=run.systems
 	var data:=PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,picking,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
 	for g in run.guns.stations: data.append_array(PackedFloat32Array([g.yaw,g.pitch,g.delay,g.status+8*int(g.auto)]))
 	data.append(run.guns.hit_time)
-	if run.guns.mortar:
-		data.append_array(run.guns.mortar.pack())
-	elif run.guns.has_module():
+	if run.guns.has_module():
 		var roof:=run.guns.stations[0]
 		var point:Vector3=roof.lock_point
 		var target:int=roof.lock_id
@@ -150,8 +150,9 @@ func pack() -> PackedFloat32Array:
 			roof.missiles,roof.missile_delay,roof.lock_state,roof.lock_progress,
 			point.x,point.y,point.z,roof.optic_yaw,roof.optic_pitch,roof.get("arc_pitch",0.),
 			target & 65535,target >> 16]))
-	else:
-		data.resize(STRIDE)
+	data.resize(STRIDE)
+	for slot:int in run.guns.mortars: run.guns.mortars[slot].pack(data,MORTAR_OFFSET+5*slot)
+	data[STRIDE-1]=run.guns.active_set
 	return data
 
 func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
@@ -164,9 +165,9 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 		g.status=int(a[j+3])&7
 		g.auto=a[j+3]>=8
 	run.guns.hit_time=a[i+40]
-	if run.guns.mortar:
-		run.guns.mortar.unpack(a,i+41,local)
-	elif run.guns.has_module():
+	if not local: run.guns.select_set(int(a[i+STRIDE-1]))
+	for slot:int in run.guns.mortars: run.guns.mortars[slot].unpack(a,i+MORTAR_OFFSET+5*slot)
+	if run.guns.has_module():
 		var roof:=run.guns.stations[0]
 		roof.ammo=int(a[i+41])
 		roof.secondary_ammo=int(a[i+42])
@@ -198,7 +199,6 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 		drive.speed=a[i+5]
 		drive.steer=a[i+6]
 	run.hp=int(a[i+7])
-	if run.hp<=0 and run.guns.mortar: run.guns.mortar.aiming=false
 	run.max_hp=int(a[i+8])
 	var sys=run.systems
 	sys.energy=a[i+9]
