@@ -271,8 +271,7 @@ func combined_modules() -> void:
 		check(roof.lock_state==Sight.State.READY and roof.missiles==Parts.ATGM.rounds,"early tap ignored")
 		guns.atgm_command(true)
 		check(roof.lock_state==Sight.State.IDLE and roof.lock_id==0,"cancel")
-		# The original 18 m target is inside the straight leg. Offset the
-		# launcher from a distant target so a direct-to-target launch fails.
+		# Use a distant moving target off the launch axis to exercise both phases.
 		bot.position=Vector3(0,0,-55)
 		guns.look=Vector2(.075,.025)
 		guns.atgm_command(false)
@@ -295,14 +294,17 @@ func combined_modules() -> void:
 		guns.look.x=1.
 		var hp:int=r.bots[0].hp
 		var straight:=true
-		for i in 60:
-			bot.position.x+=.025
-			guns.step(1./60.,r,body)
-			var expected:Vector3=start+launch*Parts.ATGM.velocity*((i+1)/60.)
+		var elapsed:=0.
+		while elapsed<Parts.ATGM.straight_time-1.e-8:
+			var dt:=minf(1./60.,Parts.ATGM.straight_time-elapsed)
+			elapsed+=dt
+			bot.position.x+=1.5*dt
+			guns.step(dt,r,body)
+			var expected:Vector3=start+launch*Parts.ATGM.velocity*elapsed
 			straight=straight and missile.dir.is_equal_approx(launch) and missile.pos.distance_to(expected)<.001
-		check(straight and guns.rockets.size()==1,"one second on original launch axis at full speed")
+		check(straight and guns.rockets.size()==1,"configured straight flight on launch axis at full speed")
 		var smooth:=true
-		for i in 75:
+		for i in ceili(missile.left*60./Parts.ATGM.velocity)+1:
 			if guns.rockets.is_empty(): break
 			bot.position.x+=.025
 			var previous:Vector3=missile.dir
@@ -311,9 +313,18 @@ func combined_modules() -> void:
 			if i==0: check(turn>0. and missile.dir.angle_to(missile.pos.direction_to(guns.center(bot)))>.01,"first turn is partial")
 			smooth=smooth and turn<=guns.ATGM_TURN_RATE/60.+.00001 and missile.dir.is_normalized()
 		check(smooth and r.bots[0].hp<hp and guns.rockets.is_empty(),"smooth pursuit of moving target after changing aim")
-		roof.missile_delay=0.
+		# Let the clock expire through the normal update path. Neither an early
+		# tap nor cancelling a lock should skip the delay or queue a new lock.
 		guns.look.x=0.
-		guns.step(1./60.,r,body)
+		if roof.missile_delay>0.:
+			guns.atgm_command(false)
+			guns.atgm_command(true)
+			var wait_left:float=roof.missile_delay
+			guns.step(wait_left*.5,r,body)
+			check(roof.lock_state==Sight.State.RELOAD and is_equal_approx(roof.missile_delay,wait_left*.5),"cooldown survives commands")
+			guns.atgm_command(false)
+			guns.step(wait_left*.5+.001,r,body)
+		check(roof.lock_state==Sight.State.IDLE and roof.missile_delay==0. and roof.missiles==Parts.ATGM.rounds-1,"cooldown completion without extra shot")
 		guns.atgm_command(false)
 		for i in 70: guns.step(1./60.,r,body)
 		check(roof.lock_state==Sight.State.READY,"reacquire")

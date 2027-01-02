@@ -211,14 +211,14 @@ func module_panel(g:Ink,x:float,y:float,roof:Dictionary,spec:Dictionary) -> void
 			text="ЦЕЛЬ ПОТЕРЯНА"
 			tint=g.RED
 		Targeting.State.RELOAD:
-			text="ЗАРЯДКА  %.1f с"%roof.missile_delay
+			text=("ПОПОЛН.  %.1f с" if roof.missiles==0 else "ЗАРЯДКА  %.1f с")%roof.missile_delay
 		Targeting.State.EMPTY:
 			text="РАКЕТ НЕТ"
 	g.text(x+9,y+76,prefs.binding_label("atgm"),15,tint,69,g.LEFT,g.heavy)
 	g.text(x+83,y+76,"ПТУР ×%d"%roof.missiles,15,g.MILK,65)
 	g.text(x+148,y+76,text,14,tint,138,g.RIGHT,g.heavy)
 	var fill:float=roof.lock_progress
-	if roof.lock_state==Targeting.State.RELOAD: fill=1.-roof.missile_delay/run.guns.Parts.ATGM.reload
+	if roof.lock_state==Targeting.State.RELOAD: fill=1.-roof.missile_delay/Targeting.reload_duration(roof.missiles)
 	g.box(x+9,y+82,276,3,g.STEEL)
 	g.box(x+9,y+82,276*fill,3,tint)
 	var hint:=prefs.binding_label("cancel_atgm")+"  сброс"

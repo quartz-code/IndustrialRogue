@@ -27,7 +27,23 @@ func clear(g:Dictionary) -> void:
 	g.lock_id=0
 	g.lock_progress=0.
 	g.lock_point=Vector3.ZERO
-	g.lock_state=State.EMPTY if g.missiles<=0 else (State.RELOAD if g.missile_delay>0 else State.IDLE)
+	g.lock_state=State.RELOAD if g.missile_delay>0. else (State.EMPTY if g.missiles<=0 else State.IDLE)
+
+static func reload_duration(count:int) -> float:
+	return SPEC.refill if count==0 else SPEC.reload
+
+func spent_round(g:Dictionary) -> void:
+	g.missiles-=1
+	g.missile_delay=reload_duration(g.missiles)
+	clear(g)
+
+func advance_reload(dt:float,g:Dictionary) -> void:
+	if g.lock_state!=State.RELOAD: return
+	g.missile_delay=maxf(0.,g.missile_delay-dt)
+	if g.missile_delay>1.e-8: return
+	g.missile_delay=0.
+	if g.missiles==0: g.missiles=SPEC.rounds
+	clear(g)
 
 func command(g:Dictionary,cancel:bool) -> void:
 	if cancel:
@@ -66,8 +82,7 @@ func _search(guns,r,body:Node3D,origin:Vector3,eye:Vector3,axis:Vector3) -> void
 func update(dt:float,guns,r,body:Node3D,g:Dictionary,eye:Vector3,axis:Vector3) -> void:
 	var fire:=launch_requested
 	launch_requested=false
-	g.missile_delay=maxf(0.,g.missile_delay-dt)
-	if g.lock_state==State.RELOAD and g.missile_delay<=0: clear(g)
+	advance_reload(dt,g)
 	if g.lock_state==State.LOST:
 		lost_left-=dt
 		if lost_left<=0: clear(g)
@@ -112,9 +127,7 @@ func update(dt:float,guns,r,body:Node3D,g:Dictionary,eye:Vector3,axis:Vector3) -
 			if fire and r.hp>0 and r.systems.weapon_load(SPEC.energy,SPEC.thermal):
 				var launch_axis:=body.global_basis*Turret.launch_direction(g.code,g.yaw,g.pitch)
 				guns.projectile(r,4,muzzle,launch_axis.normalized(),SPEC,3,target)
-				g.missiles-=1
-				g.missile_delay=SPEC.reload
-				clear(g)
+				spent_round(g)
 		elif not clear_path and g.lock_state==State.READY:
 			lost(g)
 			return

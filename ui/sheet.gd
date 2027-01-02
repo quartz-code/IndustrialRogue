@@ -146,7 +146,7 @@ func setup_product(profile:RefCounted, id:int) -> void:
 		var part:=Parts.spec(Parts.PRODUCTS[id])
 		body=part.description+" • %d кг"%part.mass
 		if Parts.PRODUCTS[id] in Parts.MODULES:
-			body+=". Крыша. Магазины на %d и %d выстр. На вылазку — %d ПТУР."%[part.magazine,part.secondary.magazine,Parts.ATGM.rounds]
+			body+=". Крыша. Магазины на %d и %d выстр. %d ПТУР, пополнение за %d с."%[part.magazine,part.secondary.magazine,Parts.ATGM.rounds,Parts.ATGM.refill]
 			left=str(part.damage)
 			right=str(part.secondary.damage)
 			units="урон за выстрел  •  осн. / доп."
