@@ -1,7 +1,7 @@
 extends Node
 
 const Spec=preload("res://net/spec.gd")
-const VERSION:=431 # Private hull orders and model-specific mounts.
+const VERSION:=432 # Mortar commands. Existing car, driver and projectile frame sizes are unchanged.
 const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии","Экипаж на вылазке. Дождитесь возвращения."]
 signal joined
 signal changed

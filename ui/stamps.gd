@@ -22,7 +22,7 @@ func paint(id:int,at:Vector2,tint:Color,scale := 1.0) -> void:
 		9: capacitor()
 		10: plow()
 		11: dish()
-		18,19,20,21,22,23,24: weapon(id)
+		18,19,20,21,22,23,24,25,26: weapon(id)
 	canvas.draw_set_transform(Vector2.ZERO)
 
 func stud(x:float,y:float) -> void:
@@ -201,6 +201,22 @@ func weapon(code:int) -> void:
 		for y in [-9,1,11]: box(17,y,14,5,GOLD)
 		return
 	polygon([-37,22,32,22,47,37,47,46,-48,46,-48,36],STEEL,6)
+	if code in [25,26]:
+		var heavy:=code==25
+		var tip:=Vector2(43,-60) if heavy else Vector2(76,-49)
+		line(0,6,tip.x,tip.y,INK,33 if heavy else 21)
+		line(0,6,tip.x,tip.y,STEEL,22 if heavy else 11)
+		line(tip.x-10,tip.y+6,tip.x+9,tip.y+6,GOLD,7)
+		polygon([-54,19,-48,-20,-24,-33,1,-29,36,19],GUN,5)
+		circle(-10,1,16,STEEL,4)
+		circle(-10,1,6,INK)
+		if heavy:
+			polygon([-62,18,-65,-18,-46,-22,-33,18],IRON,4)
+			for i in 3: line(-58+i*6,-11,-54+i*6,5,GOLD,3)
+		else:
+			box(-66,-24,42,26,RUST)
+			for i in 3: box(-62+i*13,-20,8,17,GOLD)
+		return
 	if code in [23,24]:
 		box(-31,-49,36,23,INK)
 		box(-14,-44,14,11,CYAN)

@@ -169,12 +169,13 @@ var round_age:=0.
 func send_rounds(link) -> void:
 	var data:=PackedFloat32Array()
 	for d:Driver in link.crew.values():
-		if d.left or not d.run.guns.has_module(): continue
+		if d.left or not d.run.guns.special_roof(): continue
 		for m in d.run.guns.rockets:
 			if data.size()>=MAX_ROUNDS*ROUND_WORDS: break
 			var velocity:Vector3=m.dir*m.speed
 			var point:Vector3=m.pos
-			data.append_array(PackedFloat32Array([d.slot*4+m.kind,point.x,point.y,point.z,
+			var tag:int=16+d.slot if m.kind==4 else d.slot*4+m.kind
+			data.append_array(PackedFloat32Array([tag,point.x,point.y,point.z,
 				velocity.x,velocity.y,velocity.z]))
 	if had_rounds or not data.is_empty():
 		link.send("projectiles",[link.uid,link.tick,data])
@@ -186,7 +187,7 @@ func receive_rounds(stamp:int,data:PackedFloat32Array,crew:Dictionary) -> void:
 		if not is_finite(value) or absf(value)>1000.: return
 	var owners:Dictionary={}
 	for d:Driver in crew.values():
-		if d.run.guns.has_module():
+		if d.run.guns.special_roof():
 			owners[d.slot]=d
 			d.run.guns.rockets.clear()
 	round_tick=stamp
@@ -194,17 +195,18 @@ func receive_rounds(stamp:int,data:PackedFloat32Array,crew:Dictionary) -> void:
 	had_rounds=not data.is_empty()
 	for i in range(0,data.size(),ROUND_WORDS):
 		var tag:=int(data[i])
-		var owner:Driver=owners.get(tag>>2)
-		if not owner or owner.left or (tag&3)==0: continue
+		var owner:Driver=owners.get(tag-16 if tag>=16 else tag>>2)
+		var kind:=4 if tag>=16 else tag&3
+		if not owner or owner.left or kind==0 or (kind==4)!=(owner.run.guns.mortar!=null): continue
 		var point:=Vector3(data[i+1],data[i+2],data[i+3])
 		var velocity:=Vector3(data[i+4],data[i+5],data[i+6])
-		owner.run.guns.rockets.append({pos=point,dir=velocity.normalized(),speed=velocity.length(),kind=tag&3})
+		owner.run.guns.rockets.append({pos=point,dir=velocity.normalized(),speed=velocity.length(),kind=kind})
 
 func advance_rounds(dt:float,crew:Dictionary) -> void:
 	if not had_rounds: return
 	round_age+=dt
 	for d:Driver in crew.values():
-		if not d.run.guns.has_module(): continue
+		if not d.run.guns.special_roof(): continue
 		if round_age>=.25:
 			d.run.guns.rockets.clear()
 		elif round_age<=.1:

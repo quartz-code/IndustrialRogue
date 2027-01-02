@@ -25,6 +25,7 @@ var detailed:=false
 var product_id:=-1
 var free_count:=0
 var purchase_button:Button
+var sample:SubViewport
 const BRIEF := [
 	"Снижает получаемый урон","Укрепляют все машины","Видит врагов дальше",
 	"Больше мощности","Лучше держат дорогу на песке","Быстрее заряжает способности",
@@ -32,7 +33,7 @@ const BRIEF := [
 	"Притягивает добычу","Базовый двигатель","Комплект из четырёх колёс",
 	"Базовый аккумулятор","Охлаждает двигатель","Скорострельный пулемёт",
 	"Пушка с пробитием","Дробовик для ближнего боя","Ракеты с уроном по площади",
-	"Включает автоогонь","30 мм  ·  100 мм  ·  ПТУР","Автопушка  ·  АГС  ·  ПТУР"]
+	"Включает автоогонь","30 мм  ·  100 мм  ·  ПТУР","Автопушка  ·  АГС  ·  ПТУР","Тяжёлый навесной удар","Серия из трёх мин"]
 
 func setup_card(run: Run, index:int) -> void:
 	key_id = index+1
@@ -55,7 +56,7 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	product_id=id
 	paired=id>=10
 	key_id = Parts.SHOP[Parts.shop_page(id)].find(id)+1
-	item_id = [5,3,4,7,1,9,3,7,1,2,7,1,9,7,18,19,20,21,22,23,24][id-2]
+	item_id = [5,3,4,7,1,9,3,7,1,2,7,1,9,7,18,19,20,21,22,23,24,25,26][id-2]
 	name_line = Parts.NAMES[id]
 	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
 	serial = "%d КР." % Parts.PRICE[id]
@@ -145,7 +146,12 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	if id>=16:
 		var part:=Parts.spec(Parts.PRODUCTS[id])
 		body=part.description+" • %d кг"%part.mass
-		if Parts.PRODUCTS[id] in Parts.MODULES:
+		if Parts.PRODUCTS[id] in Parts.MORTARS:
+			body+=". Дальность %d–%d м. Полёт %.2f с. Цикл зарядки %.2f с."%[part.minimum,part.reach,part.flight,part.eject+part.reload]
+			left="%d × %d"%[part.volley,part.damage]
+			right="%.1f м"%part.blast
+			units="выстрелы × урон   /   радиус"
+		elif Parts.PRODUCTS[id] in Parts.MODULES:
 			body+=". Крыша. Магазины на %d и %d выстр. %d ПТУР, пополнение за %d с."%[part.magazine,part.secondary.magazine,Parts.ATGM.rounds,Parts.ATGM.refill]
 			left=str(part.damage)
 			right=str(part.secondary.damage)
@@ -192,6 +198,29 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	purchase_button.pressed.connect(pressed.emit)
 
 func _ready() -> void:
+	if product and item_id in Parts.MORTARS:
+		sample=SubViewport.new()
+		sample.size=Vector2i(530,380)
+		sample.transparent_bg=true
+		sample.own_world_3d=true
+		sample.render_target_update_mode=SubViewport.UPDATE_ONCE
+		add_child(sample)
+		var stage:=Node3D.new()
+		sample.add_child(stage)
+		preload("res://models/turret.gd").create(stage,item_id)
+		var camera:=Camera3D.new()
+		stage.add_child(camera)
+		camera.fov=31.
+		camera.position=Vector3(2.24,1.51,-1.47)
+		camera.look_at(Vector3(0,.565,-.115))
+		camera.environment=Environment.new()
+		camera.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+		camera.environment.ambient_light_color=Color("e1e9fa")
+		camera.environment.ambient_light_energy=.75
+		var light:=DirectionalLight3D.new()
+		stage.add_child(light)
+		light.rotation_degrees=Vector3(-46,136,0)
+		light.light_energy=1.35
 	flat = true
 	focus_mode = Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if disabled else Control.CURSOR_POINTING_HAND
@@ -215,7 +244,11 @@ func draw_product(g:Print) -> void:
 	g.box(0,0,296,432,Color("1c2531"))
 	var height:=128 if detailed else 197
 	g.box(0,0,296,height,Color("d6dfdd"))
-	g.paint(item_id,Vector2(148,height*.5),tint,.65 if detailed else .93)
+	if sample:
+		var w:=height*530./380.
+		g.box(0,0,296,height,Color("364250"))
+		draw_texture_rect(sample.get_texture(),Rect2((296-w)*.5,0,w,height),false)
+	else: g.paint(item_id,Vector2(148,height*.5),tint,.65 if detailed else .93)
 	if detailed:
 		g.text(16,159,name_line,21,g.MILK,264,g.LEFT,g.heavy)
 		g.text(16,185,quantity if quantity else "Для всех машин",15,g.PALE,264)

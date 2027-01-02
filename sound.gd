@@ -3,7 +3,7 @@ extends Node
 const OPTICS := ["seek","tracking","locked","lost"]
 const CUES := ["shop","wind","engine","step","pickup","lock","ignition","throttle","brake",
 	"crash","damage","burst","pulse","xp","level","choose","menu","buy","success","evac","shield","wave","seat","lift_up","lift_down","hinge","latch","hornet","hammer","blizzard","hail","detonate","selector","servo","mount","chip","cutoff",
-	"auto30","shell100","ags","atgm"] + OPTICS
+	"auto30","shell100","ags","atgm","dragonfire","vasilek","hydraulic","cassette"] + OPTICS
 var clips := {}
 var engine := AudioStreamPlayer.new()
 var room := AudioStreamPlayer.new()

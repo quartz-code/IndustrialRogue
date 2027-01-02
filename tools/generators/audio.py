@@ -132,3 +132,27 @@ t = time(.24)
 save('locked', (tone(t,1190)+.16*tone(t,2380))*(1.-np.exp(-160*t))*np.exp(-13*t), gain=.64)
 t = time(.25)
 save('lost', (drop(t,242,506,17)+.25*hiss(t,22))*(.78+.22*tone(t,34))*np.exp(-9*t), gain=.86)
+
+# Roof mortars. Separate seed keeps the four new effects independent of old cues.
+rng = np.random.default_rng(907)
+for name, duration, pitch, fall in [('dragonfire', .92, 54, 6), ('vasilek', .43, 107, 12)]:
+    t = time(duration)
+    body = np.sin(2*np.pi*(pitch*t + 1.68*(1-np.exp(-66*t))))
+    shot = (1.14*body+.69*hiss(t,63)+.25*hiss(t,11))*np.exp(-fall*t)
+    shot += .75*hiss(t,4)*np.exp(-90*t)
+    save(name, shot)
+t = time(3.92)
+y = np.zeros_like(t)
+for delay in [.04, 2.45]:
+    u = np.maximum(0, t-delay)
+    y += (hiss(t,9)*.18 + .27*tone(u,126+42*u))*np.sin(np.pi*np.minimum(1,u/1.26))**2
+    for hit in [0.,1.24]:
+        v = np.maximum(0,t-delay-hit)
+        y += (v>0)*(.54*hiss(t,23)+tone(v,311))*np.exp(-34*v)
+save('hydraulic', y)
+t = time(.97)
+y = np.zeros_like(t)
+for delay, freq in [(0.,493),(.077,937),(.66,685),(.742,772)]:
+    u = np.maximum(0,t-delay)
+    y += (u>0)*(.49*hiss(t,6)+tone(u,freq)+.53*tone(u,2.38*freq))*np.exp(-29*u)
+save('cassette',y)

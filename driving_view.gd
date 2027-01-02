@@ -39,6 +39,15 @@ func update(dt:float,body:CharacterBody3D,cam:Camera3D,guns,shake:=0.) -> void:
 	var dash:=cam.get_node("InstrumentBinnacle") as Node3D
 	var frame:=Basis.from_euler(Vector3(guns.look.y,guns.look.x,0))
 	guns.boom=0.
+	if not guns is Dictionary and guns.mortar and guns.mortar.aiming:
+		dash.hide()
+		cam.set_cull_mask_value(2,true)
+		var cursor:Vector3=guns.mortar.cursor
+		var focus:=body.global_position.lerp(cursor,.58)
+		var half_span:=maxf(12.,body.global_position.distance_to(cursor)*.6+6.)
+		var altitude:=half_span/tan(deg_to_rad(cam.fov*.5))+5.
+		cam.global_transform=Transform3D(Basis(Vector3.RIGHT,-PI/2),focus+Vector3.UP*altitude)
+		return
 	if outside:
 		var reach:=minf(12.,distance+body.velocity.length()*.035)
 		var q:=PhysicsShapeQueryParameters3D.new()

@@ -46,8 +46,13 @@ static func calculate(config:Dictionary, owned:Array, chassis:Dictionary=ZENIT) 
 		radius += part.get("collection",0)
 		match part.kind:
 			"gun":
-				gun_draw+=part.energy/part.period
-				gun_heat+=part.thermal/part.period
+				var rate:float
+				if serial in Parts.MORTARS:
+					var count:=mini(part.magazine,part.volley)
+					rate=count/(part.prepare+(count-1)*part.gap+part.eject+part.reload)
+				else: rate=1./part.period
+				gun_draw+=part.energy*rate
+				gun_heat+=part.thermal*rate
 				if part.has("secondary"):
 					gun_draw+=part.secondary.energy/part.secondary.period
 					gun_heat+=part.secondary.thermal/part.secondary.period

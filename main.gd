@@ -249,6 +249,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var aim:Variant=gate_view if mode==Mode.DRIVE else run.guns
 		if mode==Mode.FIGHT and (not session or session.sortie.phase==session.sortie.Phase.COMBAT) and weapon_press(event): return
 		if event is InputEventMouseMotion:
+			if mode==Mode.FIGHT and run.guns.mortar and run.guns.mortar.aiming:
+				var m:=run.guns.mortar
+				m.place(m.cursor+Vector3(event.relative.x,0,event.relative.y)*.055*prefs.values.sensitivity,actor,run.yard)
+				return
 			var v:Vector2=aim.look-event.relative*.0025*prefs.values.sensitivity
 			aim.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
 		if event is InputEventMouseButton and event.pressed and view.outside and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
@@ -412,7 +416,7 @@ func focus() -> void:
 		if held>=0 and not profile.compatible(target,held):
 			ui.accent=ui.CORAL
 			key=""
-			msg="Не подходит"
+			msg="Миномёт ставится только на крышу" if profile.catalog(held) in Parts.MORTARS else "Не подходит"
 		elif held>=0 and old>=0:
 			ui.accent=Service.ORANGE
 			key=""
@@ -627,7 +631,8 @@ func combat(delta: float) -> void:
 	run.guns.trigger=buttons()
 	run.tick(delta,actor)
 	run.guns.pose(actor,delta)
-	if run.guns.has_module(): fx.projectiles(run.guns.rockets)
+	if run.guns.special_roof(): fx.projectiles(run.guns.rockets)
+	if run.guns.mortar: mortar_effects(run,actor,true)
 	weapon_audio(delta)
 	if searching and run.found:
 		hud.note("Чертёж получен    /    Сканер доступен после вылазки")
@@ -756,16 +761,43 @@ func open_fleet() -> void:
 	hud.place(view,-640,-360,1280,720)
 	view.open(self,direct)
 
+const Mortar=preload("res://mortar.gd")
+
+func mortar_effects(field:Run,body:Node3D,local:bool) -> void:
+	var m:=field.guns.mortar
+	fx.mortar_markers(body,m,field.yard,local)
+	if m.cycle<=0 or m.last_sound>=m.cycle: return
+	if (m.heavy and m.phase==Mortar.Phase.RELOAD) or (not m.heavy and m.phase==Mortar.Phase.EJECT):
+		m.last_sound=m.cycle
+		var cue:="hydraulic" if m.heavy else "cassette"
+		if local: sound.cue(cue,-14.,"SFX")
+		else: sound.at(cue,body.global_position,-17.)
+
 func weapon_press(event:InputEvent) -> bool:
 	if not (event is InputEventKey or event is InputEventMouseButton) or not event.is_pressed() or event.is_echo(): return false
 	var guns:=run.guns
 	var action:Variant=prefs.bindings.find_key(Preferences.binding_code(event))
+	if guns.mortar and action in ["mortar_aim","mortar_cancel","mortar_fire"]:
+		var m:=guns.mortar
+		var point:=m.cursor
+		var cmd:=Mortar.Action.CANCEL
+		if action=="mortar_aim" and not m.aiming:
+			cmd=Mortar.Action.AIM
+			point=actor.global_position-actor.global_basis.z*16.
+		elif action=="mortar_fire":
+			if not m.aiming: return true
+			cmd=Mortar.Action.FIRE
+		var ok:bool=session.sortie.mortar_command(cmd,point) if session else m.command(cmd,point,run,actor)
+		if not ok:
+			hud.note("Точка недоступна" if not m.valid else ("Дождитесь готовности" if m.phase!=Mortar.Phase.READY else "Проверьте питание и нагрев"))
+		elif cmd!=Mortar.Action.FIRE: sound.cue("selector")
+		return true
 	if action=="primary": guns.taps|=1
 	elif action=="secondary": guns.taps|=2
-	elif not guns.has_module(): return false
+	elif not guns.special_roof(): return false
 	elif action=="flanks": guns.taps|=4
 	elif action=="auto": toggle_control()
-	elif action in ["atgm","cancel_atgm"]:
+	elif guns.has_module() and action in ["atgm","cancel_atgm"]:
 		# Never poll this key. One press starts a search, a separate one launches.
 		if session: session.sortie.atgm_command(action=="cancel_atgm")
 		else: guns.atgm_command(action=="cancel_atgm")
@@ -775,7 +807,7 @@ func weapon_press(event:InputEvent) -> bool:
 func buttons() -> int:
 	var taps:=run.guns.taps
 	run.guns.taps=0
-	return taps | prefs.held_weapons(run.guns.has_module())
+	return taps | prefs.held_weapons(run.guns.special_roof())
 
 const Targeting=preload("res://targeting.gd")
 const Turret=preload("res://models/turret.gd")
@@ -809,12 +841,15 @@ func weapon_key(key:int) -> bool:
 	if key>=KEY_1 and key<=KEY_3: a.selected=key-KEY_1
 	elif key==KEY_C: view.center(a)
 	elif key==KEY_V: view.toggle(a)
-	elif key==KEY_R and not a.has_module(): toggle_control()
+	elif key==KEY_R and not a.special_roof(): toggle_control()
 	else: return false
 	return true
 
 func toggle_control() -> void:
 	var a:=run.guns
+	if a.mortar and a.selected==0:
+		hud.note("Миномёт работает по выбранной точке без СУО")
+		return
 	if not a.stations[a.selected].chip:
 		hud.note("Требуется СУО МК-I")
 		return
@@ -823,6 +858,15 @@ func toggle_control() -> void:
 	sound.cue("selector")
 
 func fire_visual(i:int,a:Vector3,b:Vector3,r:Run,local:bool) -> void:
+	if i==0 and r.guns.mortar:
+		var heavy:=r.guns.mortar.heavy
+		var cue:="dragonfire" if heavy else "vasilek"
+		if local:
+			sound.cue(cue,-7. if heavy else -10.,"SFX")
+			view.recoil=.27 if heavy else .15
+		else: sound.at(cue,a-Vector3.UP*.8,-11.)
+		fx.module_launch(a,b,"shell100" if heavy else "ags")
+		return
 	if i in [0,3,4] and r.guns.has_module():
 		var roof:=r.guns.stations[0]
 		var clip:="auto30"

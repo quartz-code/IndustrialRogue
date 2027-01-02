@@ -153,6 +153,7 @@ func disable(d:Driver) -> void:
 	d.command=0
 	d.fire_edges=0
 	d.run.guns.cancel_requests()
+	if d.run.guns.mortar: d.run.guns.mortar.interrupt()
 	if d.run.guns.has_module(): d.run.guns.clear_lock()
 	d.run.pending=0
 	d.run.offers.clear()
@@ -227,7 +228,7 @@ func step(dt:float) -> void:
 	for d:Driver in drivers:
 		if d.picking<=0: attack(d,dt)
 	for d:Driver in crew.values():
-		if not d.left and not d.active() and d.run.guns.has_module() and not d.run.guns.rockets.is_empty():
+		if not d.left and not d.active() and d.run.guns.special_roof() and not d.run.guns.rockets.is_empty():
 			attack(d,dt)
 	loot(dt,drivers)
 	for d:Driver in crew.values():

@@ -128,6 +128,7 @@ func build(key:String) -> void:
 	for id in s.members:
 		var d:=Driver.new()
 		d.setup(arena,id,s.members[id],id==me)
+		d.run.yard=true
 		crew[id]=d
 	own=crew[me]
 	game.actor=own.body
@@ -272,6 +273,14 @@ func controls(dt:float) -> void:
 		for key in [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE,KEY_E]:
 			if Input.is_physical_key_pressed(key): keys|=bit
 			bit<<=1
+		var mortar:=own.run.guns.mortar
+		if not host and mortar and mortar.aiming:
+			mortar.place(mortar.cursor,own.body,own.run.yard)
+			cursor_delay-=dt
+			if cursor_delay<=0. and not mortar.cursor.is_equal_approx(sent_cursor):
+				cursor_delay=.09
+				sent_cursor=mortar.cursor
+				mortar_command(Mortar.Action.MOVE,sent_cursor)
 		keys|=game.buttons()<<6
 		if override_keys>=0: keys=override_keys
 	else: keys=16
@@ -292,7 +301,7 @@ func steer(key:String,seq:int,keys:int,aim:Vector2,boom:float) -> void:
 	if not host or phase!=Phase.COMBAT or key!=uid or not crew.has(id) or not s.allowed(id,"drive",60): return
 	var d:Driver=crew[id]
 	if drafting or seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>511 or not valid_aim(aim,boom): return
-	if (keys&256)!=0 and not d.run.guns.has_module(): return
+	if (keys&256)!=0 and not d.run.guns.special_roof(): return
 	# The press and release of a quick click can arrive within the same host step.
 	if d.active(): d.fire_edges|=((keys & ~d.command)>>6)&7
 	d.run.guns.look=aim
@@ -346,7 +355,8 @@ func visuals(dt:float) -> void:
 		if not host and d!=own: d.interpolate(dt)
 		d.model.generator.animate(d.body,dt,d.drive.speed,d.drive.steer)
 		d.run.guns.pose(d.body,dt)
-		if d.run.guns.has_module(): game.fx.projectiles(d.run.guns.rockets)
+		if d.run.guns.special_roof(): game.fx.projectiles(d.run.guns.rockets)
+		if d.run.guns.mortar: game.mortar_effects(d.run,d.body,d==own)
 		d.show_damage()
 	var r:=own.run
 	game.weapon_audio(dt)
@@ -494,6 +504,8 @@ func key_pressed(key:int) -> void:
 	if phase!=Phase.COMBAT: return
 	if drafting and own.picking<=0: return
 	if key==KEY_ESCAPE and not drafting:
+		if not paused and own.run.guns.mortar and own.run.guns.mortar.aiming:
+			mortar_command(Mortar.Action.CANCEL,Vector3.ZERO)
 		paused=not paused
 		if paused:
 			own.run.guns.cancel_requests()
@@ -720,6 +732,9 @@ var bursts:=PackedFloat32Array()
 func fire_event(slot:int,a:Vector3,b:Vector3,id:int) -> void:
 	var d:Driver=crew[id]
 	game.fire_visual(slot,a,b,d.run,id==me)
+	if slot==0 and d.run.guns.mortar:
+		send("mine_flash",[uid,id,d.run.guns.mortar.fired,a,b])
+		return
 	if slot in [3,4] or (slot==0 and d.run.guns.stations[0].code==21):
 		send("launch_projectile",[uid,id,slot,a,b])
 		return
@@ -742,7 +757,7 @@ func salvo(key:String,data:PackedFloat32Array) -> void:
 		var slot:=int(data[i+1])
 		if slot<0 or slot>2: return
 		for d:Driver in crew.values():
-			if d.slot==int(data[i]) and not d.left:
+			if d.slot==int(data[i]) and not d.left and not (slot==0 and d.run.guns.mortar):
 				game.fire_visual(slot,Vector3(data[i+2],data[i+3],data[i+4]),Vector3(data[i+5],data[i+6],data[i+7]),d.run,d==own)
 
 @rpc("any_peer","reliable")
@@ -751,3 +766,37 @@ func switch_mode(key:String,slot:int) -> void:
 	if not host or key!=uid or phase!=Phase.COMBAT or not crew.has(id) or not s.allowed(id,"switch",5): return
 	var d:Driver=crew[id]
 	if d.active() and not drafting: d.run.guns.toggle(slot)
+
+const Mortar=preload("res://mortar.gd")
+var cursor_delay:=0.
+var sent_cursor:=Vector3.INF
+
+func mortar_command(action:int,point:Vector3) -> bool:
+	if phase!=Phase.COMBAT or paused or drafting or not own.active() or own.picking>0.: return false
+	var m:=own.run.guns.mortar
+	if not m or not m.command(action,point,own.run,own.body,host): return false
+	if not host:
+		m.sequence+=1
+		request_mortar.rpc_id(1,uid,m.sequence,action,point)
+	return true
+
+@rpc("any_peer","reliable")
+func request_mortar(key:String,serial:int,action:int,point:Vector3) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if not host or key!=uid or phase!=Phase.COMBAT or drafting or not crew.has(id): return
+	var d:Driver=crew[id]
+	var m:=d.run.guns.mortar
+	if not m or not d.active() or d.picking>0 or serial<=m.sequence or not s.allowed(id,"mortar",25): return
+	m.sequence=serial
+	if not m.command(action,point,d.run,d.body) and action==Mortar.Action.FIRE:
+		m.aiming=false
+		notice(id,"Миномёт • выстрел отклонён. Проверьте дальность и готовность.")
+
+@rpc("authority","reliable")
+func mine_flash(key:String,id:int,serial:int,a:Vector3,b:Vector3) -> void:
+	if key!=uid or phase!=Phase.COMBAT or not crew.has(id) or not a.is_finite() or not b.is_finite(): return
+	var d:Driver=crew[id]
+	var m:=d.run.guns.mortar
+	if d.left or not m or serial<=m.last_fx: return
+	m.last_fx=serial
+	game.fire_visual(0,a,b,d.run,id==me)

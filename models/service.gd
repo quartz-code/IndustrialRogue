@@ -16,7 +16,7 @@ const ASSETS := {
 	"wheel":preload("res://assets/models/wheel.res"), "trail":preload("res://assets/models/trail.res"),
 	"battery":preload("res://assets/models/battery.res"), "cell":preload("res://assets/models/cell.res"),
 	"cooler":preload("res://assets/models/cooler.res"), "armor":preload("res://assets/models/armor.res")}
-const ARMORY_WIDTH := 7.22
+const ARMORY_WIDTH := 9.32
 const CYAN := Color("4cd7d0")
 const ORANGE := Color("ff9f36")
 const GREEN := Color("82ed84")
@@ -24,7 +24,7 @@ const GREEN := Color("82ed84")
 static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 	var info := Parts.spec(serial)
 	var part:MeshInstance3D
-	var module:=serial in Parts.MODULES
+	var module:=serial in Parts.MODULES or serial in Parts.MORTARS
 	if module:
 		part=Turret.create(root,serial)
 	elif info.kind=="aux":
@@ -195,7 +195,7 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			if available[id].size()>1: text+="  ×%d"%available[id].size()
 			part.position=pos
 			part.rotation.y=shelf_yaw(id)
-			if id>=18: part.scale=Vector3.ONE*(.53 if id in Parts.MODULES else .65)
+			if id>=18: part.scale=Vector3.ONE*(.53 if id in Parts.MODULES or id in Parts.MORTARS else .65)
 			if id==22: part.position.y+=.034
 			if id==8:
 				part.scale=Vector3.ONE*.63

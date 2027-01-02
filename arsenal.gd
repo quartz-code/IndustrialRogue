@@ -27,6 +27,8 @@ var peak_rockets:=0
 signal shot(slot:int,start:Vector3,end:Vector3)
 signal explosion(point:Vector3)
 
+const Mortar=preload("res://mortar.gd")
+var mortar:Mortar
 const Chassis=preload("res://chassis.gd")
 var layout:Dictionary=Parts.MOUNTS
 var driver_eye:Vector3=Chassis.ZENIT.eye
@@ -48,6 +50,10 @@ func configure(config:Dictionary,modes:=0,model:Dictionary=Chassis.ZENIT) -> voi
 		var active:=chip and bool(modes&(1<<i))
 		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,burst=0,flash=0.,request=0.,pressed=false})
 		if code>=0 and stations[selected].code<0: selected=i
+	mortar=null
+	if stations[0].code in Parts.MORTARS:
+		mortar=Mortar.new(stations[0].code)
+		stations[0].pitch=1.03 if mortar.heavy else .85
 	if has_module():
 		var g:=stations[0]
 		var spec:=Parts.spec(g.code)
@@ -58,6 +64,9 @@ func configure(config:Dictionary,modes:=0,model:Dictionary=Chassis.ZENIT) -> voi
 func has_module() -> bool:
 	return not stations.is_empty() and stations[0].code in Parts.MODULES
 
+func special_roof() -> bool:
+	return mortar!=null or has_module()
+
 func atgm_command(cancel:bool) -> void:
 	if has_module(): sight.command(stations[0],cancel)
 
@@ -67,6 +76,7 @@ func clear_lock() -> void:
 func cancel_requests() -> void:
 	taps=0
 	trigger=0
+	if mortar: mortar.aiming=false
 	sight.launch_requested=false
 	for g in stations:
 		g.request=0.
@@ -177,11 +187,26 @@ static func _guided_direction(current:Vector3,desired:Vector3,dt:float) -> Vecto
 		axis=current.cross(Vector3.UP if absf(current.y)<.99 else Vector3.RIGHT)
 	return current.rotated(axis.normalized(),turn).normalized()
 
+func launch_mine(r,start:Vector3,point:Vector3,spec:Dictionary) -> void:
+	var dir:Vector3=start.direction_to(Mortar.arc(start,point,spec.arc,.01))
+	rockets.append({pos=start,start=start,goal=point,age=0.,duration=spec.flight,peak=spec.arc,
+		dir=dir,speed=0.,left=0.,kind=Mortar.SHELL,radius=spec.blast,power=maxi(1,roundi(spec.damage*r.power*.1))})
+	shots+=1
+	peak_rockets=maxi(peak_rockets,rockets.size())
+	shot.emit(0,start,start+dir)
+
 func missiles(dt:float,r,body:Node3D) -> void:
 	for m in rockets.duplicate():
 		var kind:int=m.get("kind",0)
 		var step_time:=dt
-		if kind==3:
+		if kind==Mortar.SHELL:
+			m.age=minf(m.duration,m.age+dt)
+			var next:=Mortar.arc(m.start,m.goal,m.peak,m.age/m.duration)
+			var length:float=m.pos.distance_to(next)
+			m.dir=m.pos.direction_to(next)
+			m.speed=length/maxf(.000001,dt)
+			m.left=length+(1. if m.age<m.duration else 0.)
+		elif kind==3:
 			# The round retains its own target even if the player changes aim.
 			if not is_instance_valid(m.target) or m.target.is_queued_for_deletion() or m.target.hp<=0 or not r.bots.has(m.target):
 				rockets.erase(m)
@@ -217,9 +242,12 @@ func _advance_round(m:Dictionary,kind:int,dt:float,r,body:Node3D) -> bool:
 			m.pos=end
 			return true
 	rockets.erase(m)
+	if kind==Mortar.SHELL and rockets.is_empty(): mortar.warning=0.
 	explosion.emit(stop)
 	for bot in r.bots.duplicate():
 		var d:=center(bot).distance_to(stop)
+		if kind==Mortar.SHELL:
+			d=Vector2(bot.position.x-stop.x,bot.position.z-stop.z).length()
 		if (bot is Director or kind!=0) and not hits.is_empty() and bot==hits[0][1]: d=0.
 		if d<m.radius and wall(body,stop-m.dir*.04,center(bot)).is_equal_approx(center(bot)):
 			hit(r,bot,maxi(1,roundi(m.power*(1.-d/m.radius))),stop)
@@ -282,8 +310,11 @@ func step(dt:float,r,body:Node3D) -> void:
 	for i in stations.size():
 		var g:=stations[i]
 		if g.code<0: continue
+		if i==0 and mortar:
+			mortar.step(dt,self,r,body,g)
+			continue
 		var twin:=module and i==0
-		var pressed:=bool(trigger & (1 if i==0 else (4 if module else 2)))
+		var pressed:=bool(trigger & (1 if i==0 else (4 if special_roof() else 2)))
 		# A brief click can finish traversing, but never queues a second round.
 		g.request=maxf(0.,g.request-dt)
 		if pressed and not g.pressed and (not g.auto or twin) and g.delay<=.09: g.request=.16 if twin else .095
@@ -397,6 +428,9 @@ func pose(body:Node3D,dt:float) -> void:
 		var node:=body.get_node_or_null("Suspension/"+Parts.GUNS[i]) as Node3D
 		if not node: continue
 		g.flash=maxf(0.,g.flash-dt)
+		if i==0 and mortar:
+			mortar.pose(node,g)
+			continue
 		if g.code in Parts.MODULES:
 			g.secondary_flash=maxf(0.,g.secondary_flash-dt)
 			Turret.pose(node,g,dt)

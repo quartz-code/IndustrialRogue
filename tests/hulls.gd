@@ -141,6 +141,10 @@ func validate_scene(model:Dictionary) -> void:
 	for code:int in Spec.Parts.GUN_CODES:
 		var c:=Spec.snapshot(p)
 		c.mounted.roof=code
+		if code in Spec.Parts.MORTARS:
+			check(not Spec.valid(c),"manual mortar only")
+			c.mounted.roof_ai=-1
+			c.modes=0
 		check(Spec.valid(c),"weapon fit")
 		var guns:=Arsenal.new()
 		guns.configure(c.mounted,c.modes,model)
@@ -149,6 +153,7 @@ func validate_scene(model:Dictionary) -> void:
 		root.add_child(rig)
 		var car:=p.current.duplicate(true)
 		car.mounted.roof=code
+		if code in Spec.Parts.MORTARS: car.mounted.roof_ai=-1
 		Service.preview(art,rig,p,car)
 		check(rig.get_node("Suspension/Shell").visible,"preview")
 		Service.service_frame(rig,true)
@@ -204,9 +209,46 @@ func network() -> void:
 		var old:Dictionary=host.members[id].car
 		check(not host.hull_orders.permits(id,old,old.merged({model="gk06"},true),Vector3.ZERO),"unapproved swap")
 		check(host.rejected==0 and host.hull_orders.accounts[id].balance==80,"host debit")
+		await mortar_network(host,client,id,guest)
 	client.close()
 	host.close()
 	for node in [client,host]:
 		var branch:Node=node.get_parent()
 		set_multiplayer(null,branch.get_path())
 		branch.free()
+
+# Reuse the two connected ENet peers without starting the playable arena.
+func mortar_network(host:Session,client:Session,id:int,guest:Profile) -> void:
+	var world:=Node3D.new()
+	root.add_child(world)
+	var car:=Spec.snapshot(guest)
+	car.mounted.roof=26
+	for peer:Session in [host,client]:
+		var link:=peer.sortie
+		link.set_physics_process(false)
+		link.s=peer
+		link.host=peer==host
+		link.uid="mortar-test"
+		link.phase=link.Phase.COMBAT
+		link.own=link.Driver.new()
+		link.own.setup(world,id,{slot=1,nick="Guest",car=car},false)
+		link.own.body.position=Vector3.ZERO
+		link.crew[id]=link.own
+	var src:=host.sortie.own.run
+	var dst:=client.sortie.own.run
+	var m:=src.guns.mortar
+	var point:=Vector3(0,0,-18)
+	check(client.sortie.mortar_command(m.Action.AIM,point),"guest aims")
+	check(client.sortie.mortar_command(m.Action.FIRE,point),"guest requests fire")
+	check(dst.guns.mortar.cycle==0,"no speculative shot")
+	check(await until(func(): return m.phase==m.Phase.PREPARE),"host accepts")
+	check(m.cycle==1 and m.destination==point and src.systems.energy<dst.systems.energy,"host charges once")
+	client.sortie.request_mortar.rpc_id(1,"mortar-test",2,m.Action.AIM,point)
+	client.sortie.request_mortar.rpc_id(1,"mortar-test",2,m.Action.FIRE,point)
+	for i in 55: src.guns.step(1./60.,src,host.sortie.own.body)
+	host.sortie.broadcast()
+	check(await until(func(): return dst.guns.mortar.phase==m.Phase.EJECT),"client sees ejection")
+	check(dst.guns.mortar.ammo==0 and dst.guns.mortar.fired==3,"replicated salvo")
+	check(not m.aiming and m.sequence==2 and m.cycle==1,"ignore duplicate requests")
+	for peer:Session in [host,client]: peer.sortie.phase=peer.sortie.Phase.WORKSHOP
+	world.free()

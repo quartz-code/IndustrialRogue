@@ -139,7 +139,9 @@ func pack() -> PackedFloat32Array:
 	var data:=PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,picking,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
 	for g in run.guns.stations: data.append_array(PackedFloat32Array([g.yaw,g.pitch,g.delay,g.status+8*int(g.auto)]))
 	data.append(run.guns.hit_time)
-	if run.guns.has_module():
+	if run.guns.mortar:
+		data.append_array(run.guns.mortar.pack())
+	elif run.guns.has_module():
 		var roof:=run.guns.stations[0]
 		var point:Vector3=roof.lock_point
 		var target:int=roof.lock_id
@@ -162,7 +164,9 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 		g.status=int(a[j+3])&7
 		g.auto=a[j+3]>=8
 	run.guns.hit_time=a[i+40]
-	if run.guns.has_module():
+	if run.guns.mortar:
+		run.guns.mortar.unpack(a,i+41,local)
+	elif run.guns.has_module():
 		var roof:=run.guns.stations[0]
 		roof.ammo=int(a[i+41])
 		roof.secondary_ammo=int(a[i+42])
@@ -194,6 +198,7 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 		drive.speed=a[i+5]
 		drive.steer=a[i+6]
 	run.hp=int(a[i+7])
+	if run.hp<=0 and run.guns.mortar: run.guns.mortar.aiming=false
 	run.max_hp=int(a[i+8])
 	var sys=run.systems
 	sys.energy=a[i+9]

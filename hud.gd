@@ -182,9 +182,10 @@ func pause(settings:Preferences, changed:Callable, resume_callable:Callable) -> 
 			button("−" if signum<0 else "+",-224+signum*104,y,56,adjust.bind(option,settings.values,value,changed,signum))
 	var row:=0
 	for action:String in Preferences.ACTIONS:
-		var y:=-206+row*61
-		label(panel,Preferences.ACTIONS[action],20).position=center+Vector2(12,y+9)
+		var y:=-213+row*42
+		label(panel,Preferences.ACTIONS[action],18).position=center+Vector2(12,y+6)
 		var entry:=button(layout.binding_label(action),355,y,215,edit_binding.bind(action))
+		entry.size.y=38
 		entry.clip_text=true
 		binding_buttons[action]=entry
 		row+=1

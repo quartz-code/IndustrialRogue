@@ -6,6 +6,8 @@ extends RefCounted
 const Parts = preload("res://parts.gd")
 const BAKHCHA = preload("res://models/turrets/bakhcha.glb")
 const BEREZHOK = preload("res://models/turrets/berezhok.glb")
+const DRAGON=preload("res://models/mortars/dragonfire.tscn")
+const VASILEK=preload("res://models/mortars/vasilek.tscn")
 const PRIMARY_FLASH := .115
 const SECONDARY_FLASH := .28
 const BAKHCHA_AXIS := Vector3(0,.2196,-.342)
@@ -14,10 +16,15 @@ const AGS_AXIS := Vector3(.04736,.3872,.2464)
 
 static func bounds(code:int) -> AABB:
 	# The assembly preview needs the complete silhouette, including children.
+	if code in Parts.MORTARS: return AABB(Vector3(-.57,0,-.8),Vector3(1.14,1.33,1.34))
 	if code==23: return AABB(Vector3(-.47,0,-1.61),Vector3(.94,.59,2.1))
 	return AABB(Vector3(-.56,0,-1.16),Vector3(1.12,.56,1.62))
 
 static func create(root:Node3D,code:int) -> MeshInstance3D:
+	if code in Parts.MORTARS:
+		var mortar:=(DRAGON if code==25 else VASILEK).instantiate() as MeshInstance3D
+		root.add_child(mortar)
+		return mortar
 	var scene:Node = (BAKHCHA if code==23 else BEREZHOK).instantiate()
 	var head:=scene.find_child("Traverse",true,false) as Node3D
 	var mount:=head.get_parent() as MeshInstance3D

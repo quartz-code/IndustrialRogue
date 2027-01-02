@@ -16,11 +16,13 @@ const MOUSE_NAMES := {
 const ACTIONS := {
 	"primary":"Основное орудие", "secondary":"Дополнительное орудие",
 	"atgm":"Захват цели / запуск ПТУР", "cancel_atgm":"Сброс захвата ПТУР",
-	"flanks":"Бортовые орудия", "auto":"СУО выбранного орудия"}
+	"flanks":"Бортовые орудия", "auto":"СУО выбранного орудия",
+	"mortar_aim":"Миномёт • навести", "mortar_fire":"Миномёт • выстрел", "mortar_cancel":"Миномёт • отмена"}
 const DEFAULT_BINDINGS := {
 	"primary":MOUSE | MOUSE_BUTTON_LEFT, "secondary":MOUSE | MOUSE_BUTTON_RIGHT,
 	"atgm":KEY_R, "cancel_atgm":KEY_MASK_ALT | KEY_R,
-	"flanks":MOUSE | MOUSE_BUTTON_MIDDLE, "auto":KEY_T}
+	"flanks":MOUSE | MOUSE_BUTTON_MIDDLE, "auto":KEY_T,
+	"mortar_aim":KEY_M,"mortar_fire":KEY_ENTER,"mortar_cancel":KEY_X}
 const RESERVED := [KEY_ESCAPE,KEY_TAB,KEY_W,KEY_A,KEY_S,KEY_D,KEY_SPACE,KEY_E,
 	KEY_Q,KEY_F,KEY_C,KEY_V,KEY_1,KEY_2,KEY_3,KEY_F1,KEY_F2,KEY_F3,KEY_F4,KEY_F5]
 const TRIGGERS := ["primary","secondary","flanks"]
@@ -103,9 +105,17 @@ func restore() -> void:
 		# Validate the complete mapping, including permutations of default buttons.
 		var loaded:Dictionary={}
 		for action:String in ACTIONS:
-			var code:Variant=cfg.get_value("controls",action,DEFAULT_BINDINGS[action])
+			if not cfg.has_section_key("controls",action): continue
+			var code:Variant=cfg.get_value("controls",action)
 			if not code is int or not conflict(action,code,loaded).is_empty(): return
 			loaded[action]=code
+		# Older settings may already use M, Enter or X. Keep all saved choices.
+		for action:String in ACTIONS:
+			if loaded.has(action): continue
+			for key in [DEFAULT_BINDINGS[action],KEY_B,KEY_N,KEY_J,KEY_K,KEY_L,KEY_U,KEY_I,KEY_O,KEY_P]:
+				if conflict(action,key,loaded).is_empty():
+					loaded[action]=key
+					break
 		bindings=loaded
 
 func save() -> bool:

@@ -1,0 +1,34 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_mount.res" id="1_if5l4"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_traverse.res" id="2_om38w"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_cradle.res" id="3_mkvfm"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_tube.res" id="4_2ghut"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_port.res" id="5_rwrfk"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_starboard.res" id="6_bg3x4"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/dragonfire_lift.res" id="7_4dftf"]
+
+[node name="Mount" type="MeshInstance3D" unique_id=1811968439]
+mesh = ExtResource("1_if5l4")
+
+[node name="Traverse" type="MeshInstance3D" parent="." unique_id=1410948377]
+mesh = ExtResource("2_om38w")
+
+[node name="Cradle" type="MeshInstance3D" parent="Traverse" unique_id=1502663040]
+transform = Transform3D(1, 0, 0, 0, 0.51481885, -0.857299, 0, 0.857299, 0.51481885, 0, 0.43, 0)
+mesh = ExtResource("3_mkvfm")
+
+[node name="Tube" type="MeshInstance3D" parent="Traverse/Cradle" unique_id=1927170358]
+mesh = ExtResource("4_2ghut")
+
+[node name="Port" type="MeshInstance3D" parent="Traverse" unique_id=693704794]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.425, 0.374, 0)
+mesh = ExtResource("5_rwrfk")
+
+[node name="Starboard" type="MeshInstance3D" parent="Traverse" unique_id=1401249760]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.425, 0.374, 0)
+mesh = ExtResource("6_bg3x4")
+
+[node name="Lift" type="MeshInstance3D" parent="Traverse" unique_id=1356275094]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.39, 0.39)
+mesh = ExtResource("7_4dftf")

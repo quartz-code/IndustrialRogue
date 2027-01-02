@@ -146,6 +146,11 @@ func weapons(g:Ink) -> void:
 		var spec:=a.Parts.spec(gun.code)
 		var x:=size.x-315
 		var y:=135+i*32+(119 if i>0 and a.has_module() else 0)
+		if a.mortar:
+			if i==0:
+				mortar_panel(g,x,y,a.mortar)
+				continue
+			y+=115
 		var tint:=g.GOLD if a.selected==i else g.PALE
 		var state:String=a.STATUS[clampi(gun.status,0,6)]
 		if gun.delay>.01 and gun.code not in a.Parts.MODULES: state="%.1f с"%gun.delay
@@ -162,6 +167,7 @@ func weapons(g:Ink) -> void:
 			module_panel(g,x-34,y+30,gun,spec)
 		else:
 			g.box(x+5,y+27,254*clampf(1.-gun.delay/spec.period,0,1),2,tint)
+		if a.mortar and a.mortar.aiming: continue
 		if a.selected!=i and (not a.has_module() or i!=0 or a.stations[a.selected].code>=0): continue
 		var c:=size*.5
 		var col:=g.RED if gun.status in [1,3,4,6] else (g.GOLD if gun.status==2 or gun.delay>0 else g.CYAN)
@@ -253,3 +259,49 @@ func lock_marker(g:Ink,roof:Dictionary,tint:Color) -> void:
 	var caption:=prefs.binding_label("atgm")+"  ПУСК" if ready else "ЗАХВАТ"
 	g.box(at.x-49.,at.y-edge-25.,98,20,g.INK)
 	g.text(at.x-46.,at.y-edge-10.,caption,13,tint,92,g.CENTER,g.heavy)
+
+const Mortar=preload("res://mortar.gd")
+func mortar_panel(g:Ink,x:float,y:float,m:Mortar) -> void:
+	if not prefs: return
+	var spec:=m.spec
+	var ready:=m.phase==Mortar.Phase.READY
+	var tint:=g.CYAN if ready else g.GOLD
+	var status:String=Mortar.LABELS[m.phase]
+	if not ready: status+="  %.1f с"%m.timer
+	elif run.systems.phase==4 or run.systems.energy<spec.energy*mini(m.ammo,spec.volley) or run.systems.depleted:
+		status="НЕТ ПИТАНИЯ"
+		tint=g.RED
+	g.box(x,y,294,143,Color("141927ed"))
+	g.box(x,y,4,143,tint)
+	g.text(x+13,y+23,spec.title,19,g.MILK,125,g.LEFT,g.heavy)
+	g.text(x+139,y+22,status,14,tint,145,g.RIGHT,g.heavy)
+	g.text(x+13,y+48,("Заряд" if m.heavy else "Кассета")+"   %d / %d"%[m.ammo,spec.magazine],16,g.PALE,140)
+	var label:="Радиус %.1f м"%spec.blast if m.heavy else "В серии   %d"%(m.remaining if m.remaining>0 else mini(m.ammo,spec.volley))
+	g.text(x+151,y+48,label,16,g.PAPER,131,g.RIGHT)
+	g.box(x+13,y+58,268,4,g.STEEL)
+	g.box(x+13,y+58,268*m.progress(),4,tint)
+	var aim:=prefs.binding_label("mortar_aim")
+	var fire:=prefs.binding_label("mortar_fire")
+	var cancel:=prefs.binding_label("mortar_cancel")
+	g.text(x+13,y+84,"%s   Навести    •    %s   Отменить"%[aim,cancel],15,g.MILK,269)
+	g.text(x+13,y+106,"%s   Огонь    •    %d–%d м"%[fire,spec.minimum,spec.reach],15,g.MILK,269)
+	var hint:="Мышь   /   Выбор области"
+	var color:=g.PALE
+	if m.aiming:
+		hint="Точка доступна" if m.valid else "Вне дальности или препятствие"
+		color=g.CYAN if m.valid else g.RED
+	elif m.warning>0.:
+		hint="УДАР ПО ЗОНЕ   /   %.1f с"%m.warning
+		color=g.GOLD
+	elif run.guns.stations[1].code>=0 or run.guns.stations[2].code>=0:
+		hint=prefs.binding_label("flanks")+"   Огонь с бортов"
+	g.text(x+13,y+130,hint,15,color,268,g.LEFT,g.heavy)
+	if not m.aiming: return
+	var cam:=get_viewport().get_camera_3d()
+	if not cam or cam.is_position_behind(m.cursor): return
+	var c:=cam.unproject_position(m.cursor)
+	for axis in [Vector2.RIGHT,Vector2.DOWN]:
+		if not m.valid: axis=axis.rotated(PI*.25)
+		draw_line(c-axis*13,c+axis*13,g.INK,6,true)
+		draw_line(c-axis*12,c+axis*12,color,3,true)
+	draw_circle(c,3,g.MILK)

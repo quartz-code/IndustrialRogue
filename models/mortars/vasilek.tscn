@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_mount.res" id="1_r4itp"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_traverse.res" id="2_dwj5e"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_cradle.res" id="3_fs5le"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_tube.res" id="4_fn4eh"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_rack.res" id="5_f0rom"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_cassette.res" id="6_2gjwj"]
+[ext_resource type="ArrayMesh" path="res://models/mortars/vasilek_cell0.res" id="7_d21il"]
+
+[node name="Mount" type="MeshInstance3D" unique_id=1468435794]
+mesh = ExtResource("1_r4itp")
+
+[node name="Traverse" type="MeshInstance3D" parent="." unique_id=997230340]
+mesh = ExtResource("2_dwj5e")
+
+[node name="Cradle" type="MeshInstance3D" parent="Traverse" unique_id=1292139448]
+transform = Transform3D(1, 0, 0, 0, 0.65998316, -0.7512804, 0, 0.7512804, 0.65998316, 0, 0.43, 0)
+mesh = ExtResource("3_fs5le")
+
+[node name="Tube" type="MeshInstance3D" parent="Traverse/Cradle" unique_id=1663818019]
+mesh = ExtResource("4_fn4eh")
+
+[node name="Rack" type="MeshInstance3D" parent="Traverse" unique_id=649784436]
+mesh = ExtResource("5_f0rom")
+
+[node name="Cassette" type="MeshInstance3D" parent="Traverse" unique_id=1460627015]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.343, 0.484, 0.248)
+mesh = ExtResource("6_2gjwj")
+
+[node name="Cell0" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=1587435812]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0, 0)
+mesh = ExtResource("7_d21il")
+
+[node name="Cell1" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=180269504]
+mesh = ExtResource("7_d21il")
+
+[node name="Cell2" type="MeshInstance3D" parent="Traverse/Cassette" unique_id=40317077]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0, 0)
+mesh = ExtResource("7_d21il")
