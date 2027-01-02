@@ -32,7 +32,7 @@ const BRIEF := [
 	"Притягивает добычу","Базовый двигатель","Комплект из четырёх колёс",
 	"Базовый аккумулятор","Охлаждает двигатель","Скорострельный пулемёт",
 	"Пушка с пробитием","Дробовик для ближнего боя","Ракеты с уроном по площади",
-	"Включает автоогонь"]
+	"Включает автоогонь","30 мм  ·  100 мм  ·  ПТУР","Автопушка  ·  АГС  ·  ПТУР"]
 
 func setup_card(run: Run, index:int) -> void:
 	key_id = index+1
@@ -55,7 +55,7 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	product_id=id
 	paired=id>=10
 	key_id = Parts.SHOP[Parts.shop_page(id)].find(id)+1
-	item_id = [5,3,4,7,1,9,3,7,1,2,7,1,9,7,18,19,20,21,22][id-2]
+	item_id = [5,3,4,7,1,9,3,7,1,2,7,1,9,7,18,19,20,21,22,23,24][id-2]
 	name_line = Parts.NAMES[id]
 	tint = [Print.GOLD,Print.PALE,Print.CYAN][(id-2)%3]
 	serial = "%d КР." % Parts.PRICE[id]
@@ -145,7 +145,12 @@ func setup_product(profile:RefCounted, id:int) -> void:
 	if id>=16:
 		var part:=Parts.spec(Parts.PRODUCTS[id])
 		body=part.description+" • %d кг"%part.mass
-		if id==20:
+		if Parts.PRODUCTS[id] in Parts.MODULES:
+			body+=". Крыша. Магазины на %d и %d выстр. На вылазку — %d ПТУР."%[part.magazine,part.secondary.magazine,Parts.ATGM.rounds]
+			left=str(part.damage)
+			right=str(part.secondary.damage)
+			units="урон за выстрел  •  осн. / доп."
+		elif id==20:
 			left="2,5 ед/с"
 			right="1 °C/с"
 			units="энергия и нагрев в авторежиме"

@@ -57,7 +57,7 @@ func describe(profile,id:int,index:int,taking:bool) -> void:
 	var kind:String=Parts.spec(serial).kind
 	if index<0:
 		for idx:int in profile.mounts:
-			if profile.mounts[idx].kind==kind:
+			if profile.mounts[idx].kind==kind and profile.Chassis.accepts(profile.mounts[idx],serial):
 				index=idx
 				if profile.at(idx)<0: break
 	var config:Dictionary=profile.mounted.duplicate()

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Parts = preload("res://parts.gd")
+const Turret = preload("res://models/turret.gd")
 const Vehicle = preload("res://models/vehicle.gd")
 const MeshBuilder = preload("res://models/machines.gd")
 const ASSETS := {
@@ -15,6 +16,7 @@ const ASSETS := {
 	"wheel":preload("res://assets/models/wheel.res"), "trail":preload("res://assets/models/trail.res"),
 	"battery":preload("res://assets/models/battery.res"), "cell":preload("res://assets/models/cell.res"),
 	"cooler":preload("res://assets/models/cooler.res"), "armor":preload("res://assets/models/armor.res")}
+const ARMORY_WIDTH := 7.22
 const CYAN := Color("4cd7d0")
 const ORANGE := Color("ff9f36")
 const GREEN := Color("82ed84")
@@ -22,11 +24,14 @@ const GREEN := Color("82ed84")
 static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 	var info := Parts.spec(serial)
 	var part:MeshInstance3D
-	if info.kind=="aux":
+	var module:=serial in Parts.MODULES
+	if module:
+		part=Turret.create(root,serial)
+	elif info.kind=="aux":
 		part = art.module(root,Vector3.ZERO,serial)
 	else:
 		part = Vehicle.mesh_node(art,root,ASSETS[info.mesh],"module")
-	if info.kind=="gun":
+	if info.kind=="gun" and not module:
 		var ring:=Vehicle.mesh_node(art,part,preload("res://assets/models/ring.res"),"module")
 		ring.name="Ring"
 	if preview:
@@ -34,9 +39,11 @@ static func component(art,root,serial:int,preview:=false) -> MeshInstance3D:
 		mat.shader = preload("res://assets/shaders/fit.gdshader")
 		part.visible=false
 		part.material_override = mat
-		for child in part.get_children(): child.material_override=mat
+		for child:MeshInstance3D in part.find_children("*","MeshInstance3D",true,false):
+			child.material_override=mat
+			child.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	elif info.kind=="gun":
+	elif info.kind=="gun" and not module:
 		var label:=art.sign3(part,Vector3(0,.224,.225),"ЗН  /  "+info.title.split(" ")[0],art.WHITE,.00028) as Label3D
 		label.double_sided=false
 		label.visibility_range_end=6.
@@ -134,10 +141,10 @@ static func shelves(art,world:Node3D) -> void:
 	b.plate(Vector3(4.32,2.59,1),Vector3(.16,.48,1.98),Color("202c3b"))
 	b.plate(Vector3(4.31,2.844,1),Vector3(.21,.05,2.01),CYAN)
 	art.sign3(world,Vector3(4.218,2.59,1),"МАГАЗИН",CYAN,.0051).rotation.y=-PI/2
-	art.solid(world,Vector3(0,.54,5.62),Vector3(5.12,1.08,1.06),art.INK)
-	b.plate(Vector3(0,1.1,5.62),Vector3(5.12,.08,1.1),b.IRON)
-	b.plate(Vector3(0,1.57,6.094),Vector3(5.12,1.21,.07),b.DARK)
-	for code in range(18,23):
+	art.solid(world,Vector3(0,.54,5.62),Vector3(ARMORY_WIDTH,1.08,1.06),art.INK)
+	b.plate(Vector3(0,1.1,5.62),Vector3(ARMORY_WIDTH,.08,1.1),b.IRON)
+	b.plate(Vector3(0,1.57,6.094),Vector3(ARMORY_WIDTH,1.21,.07),b.DARK)
+	for code in range(18,Parts.INSTANCES.size()):
 		var x:=Parts.shelf(code).x
 		b.plate(Vector3(x,1.01,5.06),Vector3(.994,.188,.055),b.DARK)
 		b.plate(Vector3(x,.66,5.08),Vector3(.93,.46,.046),Color("435367"))
@@ -179,7 +186,7 @@ static func storage(art,root,profile,held:int,objects:Dictionary) -> void:
 			if available[id].size()>1: text+="  ×%d"%available[id].size()
 			part.position=pos
 			part.rotation.y=shelf_yaw(id)
-			if id>=18: part.scale=Vector3.ONE*.65
+			if id>=18: part.scale=Vector3.ONE*(.53 if id in Parts.MODULES else .65)
 			if id==22: part.position.y+=.034
 			if id==8:
 				part.scale=Vector3.ONE*.63

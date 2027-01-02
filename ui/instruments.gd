@@ -2,6 +2,9 @@ extends Control
 
 const Ink = preload("res://ui/ink.gd")
 const Run = preload("res://run.gd")
+const Targeting=preload("res://targeting.gd")
+const Preferences=preload("res://preferences.gd")
+var prefs:Preferences
 var run:Run
 var trial := false
 var bearing := Vector2.ZERO
@@ -142,10 +145,10 @@ func weapons(g:Ink) -> void:
 		if gun.code<0: continue
 		var spec:=a.Parts.spec(gun.code)
 		var x:=size.x-315
-		var y:=135+i*32
+		var y:=135+i*32+(119 if i>0 and a.has_module() else 0)
 		var tint:=g.GOLD if a.selected==i else g.PALE
 		var state:String=a.STATUS[clampi(gun.status,0,6)]
-		if gun.delay>.01: state="%.1f с"%gun.delay
+		if gun.delay>.01 and gun.code not in a.Parts.MODULES: state="%.1f с"%gun.delay
 		g.box(x,y,294,30,g.INK)
 		draw_set_transform(Vector2(x+19,y+15),0,Vector2.ONE*.17)
 		preload("res://ui/stamps.gd").new(self).weapon(gun.code)
@@ -155,8 +158,11 @@ func weapons(g:Ink) -> void:
 		g.text(x+11,y+20,"%d  %s"%[i+1,spec.title.split(" ")[0]],16,tint,91,g.LEFT,g.heavy)
 		g.text(x+101,y+20,"АВТО" if gun.auto else "РУЧ",14,g.CYAN,48,g.LEFT,g.heavy)
 		g.text(x+147,y+20,state,14,g.MILK,105,g.RIGHT)
-		g.box(x+5,y+27,254*clampf(1.-gun.delay/spec.period,0,1),2,tint)
-		if a.selected!=i: continue
+		if i==0 and a.has_module():
+			module_panel(g,x-34,y+30,gun,spec)
+		else:
+			g.box(x+5,y+27,254*clampf(1.-gun.delay/spec.period,0,1),2,tint)
+		if a.selected!=i and (not a.has_module() or i!=0 or a.stations[a.selected].code>=0): continue
 		var c:=size*.5
 		var col:=g.RED if gun.status in [1,3,4,6] else (g.GOLD if gun.status==2 or gun.delay>0 else g.CYAN)
 		draw_circle(c,2.4,g.MILK)
@@ -168,3 +174,82 @@ func weapons(g:Ink) -> void:
 				var gap:float=4.+a.hit_time*23.
 				draw_line(c+axis*gap,c+axis*(gap+6.),g.INK,4)
 				draw_line(c+axis*gap,c+axis*(gap+6.),g.MILK,2)
+
+func ammo_row(g:Ink,x:float,y:float,key:String,spec:Dictionary,count:int,delay:float) -> void:
+	var color:=g.GOLD if count==0 else g.MILK
+	g.text(x+9,y+19,prefs.binding_label(key),15,g.PALE,69,g.LEFT,g.heavy)
+	g.text(x+83,y+19,spec.label,15,color,96)
+	g.text(x+179,y+19,"%d / %d"%[count,spec.magazine],15,color,58,g.RIGHT)
+	if delay>=.2: g.text(x+238,y+19,"%.1f с"%delay,13,g.GOLD,48,g.RIGHT)
+	var duration:float=spec.reload if count==0 else spec.period
+	g.box(x+9,y+24,276,2,g.STEEL)
+	g.box(x+9,y+24,276*clampf(1.-delay/duration,0,1),2,g.GOLD if delay>0 else g.CYAN)
+
+func module_panel(g:Ink,x:float,y:float,roof:Dictionary,spec:Dictionary) -> void:
+	if not prefs: return
+	g.box(x,y,294,118,Color("141927ed"))
+	ammo_row(g,x,y,"primary",spec,roof.ammo,roof.delay)
+	ammo_row(g,x,y+28,"secondary",spec.secondary,roof.secondary_ammo,roof.secondary_delay)
+	var tint:=g.PALE
+	var text:="ЗАХВАТ ЦЕЛИ"
+	var active:bool=roof.lock_state in [Targeting.State.TRACK,Targeting.State.READY]
+	match roof.lock_state:
+		Targeting.State.SEARCH:
+			text="ПОИСК"
+			tint=g.GOLD
+		Targeting.State.TRACK:
+			text="ЗАХВАТ  %d%%"%floori(roof.lock_progress*100.)
+			tint=g.GOLD
+			if roof.lock_progress>=1.:
+				if run.systems.phase==4: text="ПЕРЕГРЕВ"
+				elif run.systems.depleted or run.systems.energy<run.guns.Parts.ATGM.energy: text="НЕТ ЭНЕРГИИ"
+				else: text="ПРЕГРАДА"
+		Targeting.State.READY:
+			text="ГОТОВО  /  ПУСК"
+			tint=g.CYAN
+		Targeting.State.LOST:
+			text="ЦЕЛЬ ПОТЕРЯНА"
+			tint=g.RED
+		Targeting.State.RELOAD:
+			text="ЗАРЯДКА  %.1f с"%roof.missile_delay
+		Targeting.State.EMPTY:
+			text="РАКЕТ НЕТ"
+	g.text(x+9,y+76,prefs.binding_label("atgm"),15,tint,69,g.LEFT,g.heavy)
+	g.text(x+83,y+76,"ПТУР ×%d"%roof.missiles,15,g.MILK,65)
+	g.text(x+148,y+76,text,14,tint,138,g.RIGHT,g.heavy)
+	var fill:float=roof.lock_progress
+	if roof.lock_state==Targeting.State.RELOAD: fill=1.-roof.missile_delay/run.guns.Parts.ATGM.reload
+	g.box(x+9,y+82,276,3,g.STEEL)
+	g.box(x+9,y+82,276*fill,3,tint)
+	var hint:=prefs.binding_label("cancel_atgm")+"  сброс"
+	if roof.lock_state not in [Targeting.State.SEARCH,Targeting.State.TRACK,Targeting.State.READY]:
+		hint=prefs.binding_label("auto")+"  СУО"
+	if run.guns.stations[1].code>=0 or run.guns.stations[2].code>=0:
+		hint+="   /   "+prefs.binding_label("flanks")+"  борта"
+	g.text(x+9,y+106,hint,14,g.PALE,276,g.CENTER)
+	if active: lock_marker(g,roof,tint)
+
+func lock_marker(g:Ink,roof:Dictionary,tint:Color) -> void:
+	var camera:=get_viewport().get_camera_3d()
+	if not camera: return
+	var point:Vector3=roof.lock_point
+	var at:=Vector2.INF if camera.is_position_behind(point) else camera.unproject_position(point)
+	if not Rect2(Vector2(50,74),size-Vector2(100,145)).has_point(at):
+		var side:=1. if camera.to_local(point).x>=0. else -1.
+		at=size*.5+Vector2(side*(size.x*.5-54.),0)
+		draw_set_transform(at,0.,Vector2(side,1.))
+		g.polygon([-8,-10,12,0,-8,10,-3,0],tint,2.)
+		draw_set_transform(Vector2.ZERO)
+		return
+	var edge:=lerpf(42.,23.,roof.lock_progress)
+	for j in 4:
+		draw_set_transform(at,j*PI*.5)
+		for width in [5.,2.]:
+			var color:Color=g.INK if width>2. else tint
+			g.line(edge-11.,edge,edge,edge,color,width)
+			g.line(edge,edge-11.,edge,edge,color,width)
+	draw_set_transform(Vector2.ZERO)
+	var ready:bool=roof.lock_state==Targeting.State.READY
+	var caption:=prefs.binding_label("atgm")+"  ПУСК" if ready else "ЗАХВАТ"
+	g.box(at.x-49.,at.y-edge-25.,98,20,g.INK)
+	g.text(at.x-46.,at.y-edge-10.,caption,13,tint,92,g.CENTER,g.heavy)

@@ -3,6 +3,10 @@ extends RefCounted
 const Director=preload("res://director/burmalda.gd")
 const Thistle=preload("res://models/thistle.gd")
 const Parts=preload("res://parts.gd")
+const Turret=preload("res://models/turret.gd")
+const Sight=preload("res://targeting.gd")
+var sight:=Sight.new()
+var last_lock_sound:=Sight.State.IDLE
 const MUZZLE:=[.68,1.11,.474,.413]
 const STATUS:=["ГОТОВ","СЕКТОР","НАВОДКА","ПИТАНИЕ","ПРЕГРАДА","ПОИСК","НАГРЕВ"]
 var stations:Array[Dictionary]=[]
@@ -25,12 +29,42 @@ signal explosion(point:Vector3)
 
 func configure(config:Dictionary,modes:=0) -> void:
 	stations.clear()
+	selected=0
+	rockets.clear()
+	sight=Sight.new()
+	last_lock_sound=Sight.State.IDLE
 	for i in 3:
 		var code:int=config.get(Parts.GUNS[i],-1)
 		var chip:bool=config.get(Parts.CONTROLS[i],-1)==22
 		var active:=chip and bool(modes&(1<<i))
 		stations.append({code=code,chip=chip,auto=active,delay=0.,yaw=0.,pitch=0.,status=0,scan=0.,target=null,cycle=0,burst=0,flash=0.,request=0.,pressed=false})
 		if code>=0 and stations[selected].code<0: selected=i
+	if has_module():
+		var g:=stations[0]
+		var spec:=Parts.spec(g.code)
+		g.merge({ammo=spec.magazine,secondary_ammo=spec.secondary.magazine,secondary_delay=0.,
+			secondary_request=0.,secondary_pressed=false,secondary_flash=0.,arc_pitch=.24})
+		sight.setup(g)
+
+func has_module() -> bool:
+	return not stations.is_empty() and stations[0].code in Parts.MODULES
+
+func atgm_command(cancel:bool) -> void:
+	if has_module(): sight.command(stations[0],cancel)
+
+func clear_lock() -> void:
+	if has_module(): sight.clear(stations[0])
+
+func cancel_requests() -> void:
+	taps=0
+	trigger=0
+	sight.launch_requested=false
+	for g in stations:
+		g.request=0.
+		g.pressed=false
+	if has_module():
+		stations[0].secondary_request=0.
+		stations[0].secondary_pressed=false
 
 func toggle(slot:int) -> bool:
 	if slot<0 or slot>=3 or not stations[slot].chip: return false
@@ -108,25 +142,91 @@ func hit(r,bot,amount:int,p:Vector3) -> void:
 	hit_time=.14
 	r.strike(bot,p,amount)
 
+# Secondary shots and guided rounds share the existing rocket list, cover
+# checks, damage accounting and explosions. Only a simulator calls this.
+func projectile(r,slot:int,start:Vector3,dir:Vector3,spec:Dictionary,kind:int,target:Node3D=null) -> void:
+	var power:=maxi(1,roundi(spec.damage*r.power*.1))
+	rockets.append({pos=start,dir=dir,speed=spec.velocity,left=spec.reach*(1.25 if kind==3 else 1.),power=power,
+		radius=spec.blast,kind=kind,target=target})
+	peak_rockets=maxi(peak_rockets,rockets.size())
+	shots+=1
+	shot.emit(slot,start,start+dir*spec.reach)
+
 func missiles(dt:float,r,body:Node3D) -> void:
 	for m in rockets.duplicate():
-		var length:=minf(dt*m.speed,m.left)
+		var kind:int=m.get("kind",0)
+		var remaining:=INF
+		if kind==3:
+			# The round retains its own target even if the player changes aim.
+			if not is_instance_valid(m.target) or m.target.is_queued_for_deletion() or m.target.hp<=0 or not r.bots.has(m.target):
+				rockets.erase(m)
+				continue
+			var goal:=center(m.target)
+			remaining=m.pos.distance_to(goal)
+			m.dir=m.pos.direction_to(goal)
+		elif kind==2:
+			var velocity:Vector3=m.dir*m.speed
+			velocity.y-=dt*m.gravity
+			m.speed=velocity.length()
+			m.dir=velocity.normalized()
+		var length:=minf(dt*m.speed,minf(m.left,remaining))
 		var end:Vector3=m.pos+m.dir*length
 		var stop:=wall(body,m.pos,end)
 		var hits:=contacts(r.bots,m.pos,stop)
 		m.left-=length
 		if not hits.is_empty():
 			stop=Geometry3D.get_closest_point_to_segment(hits[0][2],m.pos,stop)
-		elif m.left>.001 and stop.is_equal_approx(end) and end.y>.02:
-			m.pos=end
-			continue
+		elif m.left>.001 and stop.is_equal_approx(end):
+			var ground:float=r.Yard.height(end.x,end.z) if kind!=0 and r.yard else 0.
+			if end.y>ground+.02 and length<remaining:
+				m.pos=end
+				continue
 		rockets.erase(m)
 		explosion.emit(stop)
 		for bot in r.bots.duplicate():
 			var d:=center(bot).distance_to(stop)
-			if bot is Director and not hits.is_empty() and bot==hits[0][1]: d=0.
+			if (bot is Director or kind!=0) and not hits.is_empty() and bot==hits[0][1]: d=0.
 			if d<m.radius and wall(body,stop-m.dir*.04,center(bot)).is_equal_approx(center(bot)):
 				hit(r,bot,maxi(1,roundi(m.power*(1.-d/m.radius))),stop)
+
+func _magazines(dt:float,g:Dictionary,spec:Dictionary) -> void:
+	g.delay=maxf(0.,g.delay-dt)
+	g.secondary_delay=maxf(0.,g.secondary_delay-dt)
+	if g.ammo<=0 and g.delay<=0.: g.ammo=spec.magazine
+	if g.secondary_ammo<=0 and g.secondary_delay<=0.: g.secondary_ammo=spec.secondary.magazine
+	var down:=bool(trigger&2)
+	g.secondary_request=maxf(0.,g.secondary_request-dt)
+	if down and not g.secondary_pressed and g.secondary_delay<=.09: g.secondary_request=.16
+	g.secondary_pressed=down
+
+func _secondary(r,body:Node3D,g:Dictionary,goal:Vector3,pivot:Vector3,spec:Dictionary) -> void:
+	if g.secondary_delay>0. or g.secondary_ammo<=0 or r.attack_delay>0.: return
+	if not g.secondary_pressed and g.secondary_request<=0.: return
+	if r.systems.phase==4 or r.hp<=0: return
+	var arc:bool=g.code==24
+	var pitch:float=g.arc_pitch if arc else g.pitch
+	var start:=body.to_global(Parts.MOUNTS[40].pos+Turret.muzzle(g.code,1,g.yaw,pitch))
+	if not wall(body,pivot,start).is_equal_approx(start):
+		g.status=4
+		return
+	if not r.systems.weapon_load(spec.energy,spec.thermal):
+		g.status=3
+		return
+	var dir:=body.basis*Basis.from_euler(Vector3(pitch,g.yaw,0))*Vector3.FORWARD
+	g.secondary_ammo-=1
+	g.secondary_delay=spec.reload if g.secondary_ammo==0 else _interval(r,spec.period)
+	g.secondary_request=0.
+	projectile(r,3,start,dir,spec,2 if arc else 1)
+	if arc:
+		# A short, visible game arc terminating near the cursor, capped at AGS range.
+		var delta:Vector3=(goal-start).limit_length(spec.reach)
+		var time:=maxf(.14,Vector2(delta.x,delta.z).length()/maxf(1.,spec.velocity*cos(pitch)))
+		var shell:=rockets.back() as Dictionary
+		shell.gravity=maxf(1.,2.*(dir.y*spec.velocity*time-delta.y)/(time*time))
+		shell.left=spec.reach*1.35
+
+func _interval(r,period:float) -> float:
+	return period*r.cooldown/.64*(.5 if r.surge>0 else 1.)*(1.5 if r.systems.phase>=3 else 1.)
 
 func step(dt:float,r,body:Node3D) -> void:
 	hit_time=maxf(0.,hit_time-dt)
@@ -137,22 +237,32 @@ func step(dt:float,r,body:Node3D) -> void:
 		var pivot_eye:=body.to_global(preload("res://driving_view.gd").PIVOT)
 		eye=wall(body,pivot_eye,pivot_eye-axis*boom)
 	var aim:=eye+axis*100.
+	var module:=has_module()
+	if module:
+		_magazines(dt,stations[0],Parts.spec(stations[0].code))
+		if r.hp>0: sight.update(dt,self,r,body,stations[0],eye,axis)
+		else: clear_lock()
 	var manual:=false
 	for i in stations.size():
 		var g:=stations[i]
 		if g.code<0: continue
-		var pressed:=bool(trigger & (1 if i==0 else 2))
+		var twin:=module and i==0
+		var pressed:=bool(trigger & (1 if i==0 else (4 if module else 2)))
 		# A brief click can finish traversing, but never queues a second round.
 		g.request=maxf(0.,g.request-dt)
-		if pressed and not g.pressed and not g.auto and g.delay<=.09: g.request=.095
+		if pressed and not g.pressed and (not g.auto or twin) and g.delay<=.09: g.request=.16 if twin else .095
 		g.pressed=pressed
-		g.delay=maxf(0.,g.delay-dt)
+		if not twin: g.delay=maxf(0.,g.delay-dt)
 		var spec:=Parts.spec(g.code)
-		var pivot:Vector3=body.to_global(Parts.MOUNTS[40+i].pos+Vector3.UP*.225)
+		var offset:Vector3=Turret.pivot(g.code) if twin else Vector3.UP*.225
+		var pivot:Vector3=body.to_global(Parts.MOUNTS[40+i].pos+offset)
 		var reach:float=spec.reach+r.reach-19.
 		var goal:=aim
 		g.status=0
-		if g.auto:
+		# Manual input takes priority. The fire controller never spends a
+		# secondary round or an ATGM, including during automatic bursts.
+		var automatic:bool=g.auto and not (twin and (pressed or g.secondary_pressed or g.secondary_request>0. or g.request>0.))
+		if automatic:
 			if g.chip and not r.systems.weapon_load(dt*Parts.spec(22).energy,dt*Parts.spec(22).thermal):
 				g.status=3
 				continue
@@ -179,17 +289,24 @@ func step(dt:float,r,body:Node3D) -> void:
 			continue
 		var yaw:=atan2(-v.x,-v.z)
 		var pitch:=asin(v.normalized().y)
-		var travel:float=dt*spec.slew*(1. if g.auto else 2.1)
+		var travel:float=dt*spec.slew*(1. if automatic else 2.1)
 		g.yaw=rotate_toward(g.yaw,yaw,travel)
 		g.pitch=move_toward(g.pitch,pitch,travel)
 		if absf(angle_difference(g.yaw,yaw))>.018 or absf(g.pitch-pitch)>.018:
 			g.status=2
 			continue
 		var dir:=body.basis*Basis.from_euler(Vector3(g.pitch,g.yaw,0))*Vector3.FORWARD
-		var muzzle:Vector3=pivot+dir*MUZZLE[g.code-18]
+		var muzzle:Vector3
+		if twin:
+			g.arc_pitch=clampf(g.pitch+.28,.20,1.28)
+			_secondary(r,body,g,goal,pivot,spec.secondary)
+			if not (pressed or automatic or g.request>0.) or g.ammo<=0: continue
+			muzzle=body.to_global(Parts.MOUNTS[40].pos+Turret.muzzle(g.code,0,g.yaw,g.pitch))
+		else:
+			muzzle=pivot+dir*MUZZLE[g.code-18]
 		if g.code==21:
 			muzzle+=body.basis*Basis.from_euler(Vector3(g.pitch,g.yaw,0))*Vector3(.133 if g.cycle%2 else -.133,.22 if g.cycle%4>=2 else 0.,0)
-		if not clear_path(i,body.basis.inverse()*dir) or not wall(body,pivot,muzzle).is_equal_approx(muzzle) or (g.auto and not wall(body,muzzle,goal).is_equal_approx(goal)):
+		if not clear_path(i,body.basis.inverse()*dir) or not wall(body,pivot,muzzle).is_equal_approx(muzzle) or (automatic and not wall(body,muzzle,goal).is_equal_approx(goal)):
 			g.status=4
 			continue
 		if r.systems.phase==4:
@@ -198,7 +315,7 @@ func step(dt:float,r,body:Node3D) -> void:
 		if spec.energy>0 and (r.systems.depleted or r.systems.energy<spec.energy):
 			g.status=3
 			continue
-		if not g.auto and not pressed and g.request<=0:
+		if not automatic and not pressed and g.request<=0:
 			if g.delay<=0: g.burst=0
 			continue
 		if g.delay>.000001 or r.attack_delay>0: continue
@@ -207,7 +324,10 @@ func step(dt:float,r,body:Node3D) -> void:
 		if spec.has("burst"):
 			g.burst=(g.burst+1)%spec.burst
 			interval=spec.gap if g.burst else spec.period*spec.burst-spec.gap*(spec.burst-1)
-		g.delay=interval*r.cooldown/.64*(.5 if r.surge>0 else 1.)*(1.5 if r.systems.phase>=3 else 1.)
+		g.delay=_interval(r,interval)
+		if twin:
+			g.ammo-=1
+			if g.ammo==0: g.delay=spec.reload
 		g.request=0.
 		g.cycle+=1
 		shots+=1
@@ -241,6 +361,10 @@ func pose(body:Node3D,dt:float) -> void:
 		var node:=body.get_node_or_null("Suspension/"+Parts.GUNS[i]) as Node3D
 		if not node: continue
 		g.flash=maxf(0.,g.flash-dt)
+		if g.code in Parts.MODULES:
+			g.secondary_flash=maxf(0.,g.secondary_flash-dt)
+			Turret.pose(node,g,dt)
+			continue
 		var pivot:=Vector3.UP*.225
 		var frame:=Basis.from_euler(Vector3(g.pitch,g.yaw,0))
 		var ring:=node.get_node("Ring") as Node3D

@@ -48,6 +48,9 @@ static func calculate(config:Dictionary, owned:Array, chassis:Dictionary=ZENIT) 
 			"gun":
 				gun_draw+=part.energy/part.period
 				gun_heat+=part.thermal/part.period
+				if part.has("secondary"):
+					gun_draw+=part.secondary.energy/part.secondary.period
+					gun_heat+=part.secondary.thermal/part.secondary.period
 			"control":
 				gun_draw+=part.energy
 				gun_heat+=part.thermal

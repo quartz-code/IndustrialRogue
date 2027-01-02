@@ -31,9 +31,10 @@ func open(host,message:String) -> void:
 		row_y+=65
 	var pages:Array=groups[current]
 	if pages.size()>1:
+		var tab_width:=mini(244,936/pages.size())
 		for i in pages.size():
 			var section:int=pages[i]
-			tab(Parts.SECTIONS[section],300+i*244,107,244,game.change_page.bind(section),section==page,46,17)
+			tab(Parts.SECTIONS[section],300+i*tab_width,107,tab_width,game.change_page.bind(section),section==page,46,17)
 	var products:Array=Parts.SHOP[page]
 	var x:=int(768-products.size()*158+10)
 	for i in products.size():

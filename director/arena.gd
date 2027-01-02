@@ -43,7 +43,7 @@ func _ready() -> void:
 		_start_camera()
 		_frame_intro()
 	else:
-		hud.note("Полигон 09  •  Уничтожьте Чертополох   /   ЛКМ — огонь")
+		hud.note("Полигон 09  •  Уничтожьте Чертополох   /   %s — огонь"%prefs.binding_label("primary"))
 
 func watch_boss(field: Run) -> void:
 	field.boss_arrived.connect(func(rank: int):

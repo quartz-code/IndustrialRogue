@@ -16,6 +16,7 @@ var drive:=Handling.new()
 var model:Dictionary
 var paint:Dictionary
 var command:=0
+var fire_edges:=0
 var seq:=0
 var stale:=0.
 var destination:Vector3
@@ -65,6 +66,9 @@ func setup(world:Node3D, peer:int, member:Dictionary, local:bool) -> void:
 			var part:=Service.component(art,body.get_node("Suspension"),code)
 			part.name=site.key
 			part.position=site.pos
+			if site.kind=="control":
+				var key:String=site.key.trim_suffix("_ai")
+				part.position=model.mounts[40+Spec.Parts.GUNS.find(key)].pos+Spec.Parts.adapter(car.mounted[key])
 			part.rotation.y=site.yaw
 	Service.local_materials(body)
 	Spec.Coat.markings(art,body.get_node("Suspension"),model)
@@ -132,12 +136,24 @@ func show_damage() -> void:
 	mesh.material=mat
 	smoke.mesh=mesh
 
-const STRIDE:=41
+# Fixed stride keeps a four-car frame at 920 bytes, including the team header.
+const STRIDE:=56
 func pack() -> PackedFloat32Array:
 	var sys=run.systems
 	var data:=PackedFloat32Array([slot,seq,body.position.x,body.position.z,body.rotation.y,drive.speed,drive.steer,run.hp,run.max_hp,sys.energy,sys.temperature,sys.phase,int(sys.field),int(sys.turbo),run.safe_drive,run.reloads[0],run.reloads[1],run.surge,run.suction,run.safe,picking,down,progress,run.kills,run.threat.x,run.threat.z,minf(100.,run.threat_range),int(left)])
 	for g in run.guns.stations: data.append_array(PackedFloat32Array([g.yaw,g.pitch,g.delay,g.status+8*int(g.auto)]))
 	data.append(run.guns.hit_time)
+	if run.guns.has_module():
+		var roof:=run.guns.stations[0]
+		var point:Vector3=roof.lock_point
+		var target:int=roof.lock_id
+		# Two exact words preserve integer identities past float32's 24-bit precision.
+		data.append_array(PackedFloat32Array([roof.ammo,roof.secondary_ammo,roof.secondary_delay,
+			roof.missiles,roof.missile_delay,roof.lock_state,roof.lock_progress,
+			point.x,point.y,point.z,roof.optic_yaw,roof.optic_pitch,roof.get("arc_pitch",0.),
+			target & 65535,target >> 16]))
+	else:
+		data.resize(STRIDE)
 	return data
 
 func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
@@ -150,6 +166,20 @@ func unpack(a:PackedFloat32Array,i:int,local:bool,lag:float) -> void:
 		g.status=int(a[j+3])&7
 		g.auto=a[j+3]>=8
 	run.guns.hit_time=a[i+40]
+	if run.guns.has_module():
+		var roof:=run.guns.stations[0]
+		roof.ammo=int(a[i+41])
+		roof.secondary_ammo=int(a[i+42])
+		roof.secondary_delay=a[i+43]
+		roof.missiles=int(a[i+44])
+		roof.missile_delay=a[i+45]
+		roof.lock_state=int(a[i+46])
+		roof.lock_progress=a[i+47]
+		roof.lock_point=Vector3(a[i+48],a[i+49],a[i+50])
+		roof.optic_yaw=a[i+51]
+		roof.optic_pitch=a[i+52]
+		roof.arc_pitch=a[i+53]
+		roof.lock_id=int(a[i+54]) | (int(a[i+55]) << 16)
 	seq=int(a[i+1])
 	destination=Yard.on_ground(Vector3(a[i+2],0,a[i+3]))
 	yaw=a[i+4]

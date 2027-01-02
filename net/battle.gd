@@ -29,6 +29,7 @@ func setup(parent) -> void:
 		d.run.guns.shot.connect(parent.fire_event.bind(d.id))
 		d.run.spark.connect(parent.game.weapon_hit)
 		d.run.guns.explosion.connect(func(p): parent.effect(6,d.id,p,p))
+		d.run.yard=field.yard
 		d.run.bots=field.bots
 		d.run.drops=field.drops
 		d.run.cases=field.cases
@@ -68,8 +69,13 @@ func attack(d:Driver,dt:float) -> void:
 			r.threat=bot.position
 	var prev:=field.drops.size()
 	var before:=r.kills
-	r.guns.trigger=(d.command>>6)&3 if d.stale<.45 else 0
-	r.guns.step(dt,r,d.body)
+	if d.active():
+		r.guns.trigger=((d.command>>6)|d.fire_edges)&7 if d.stale<.45 else 0
+		d.fire_edges=0
+		r.guns.step(dt,r,d.body)
+	else:
+		# Rounds fired before a breakdown still resolve hits and award their owner.
+		r.guns.missiles(dt,r,d.body)
 	d.inflicted=r.guns.damage
 	if r.kills>before:
 		kills+=r.kills-before
@@ -145,6 +151,9 @@ func disable(d:Driver) -> void:
 	d.down=Driver.DOWN_TIME
 	d.drive.reset(d.body)
 	d.command=0
+	d.fire_edges=0
+	d.run.guns.cancel_requests()
+	if d.run.guns.has_module(): d.run.guns.clear_lock()
 	d.run.pending=0
 	d.run.offers.clear()
 	d.picking=0.
@@ -217,6 +226,9 @@ func step(dt:float) -> void:
 				drivers.erase(d)
 	for d:Driver in drivers:
 		if d.picking<=0: attack(d,dt)
+	for d:Driver in crew.values():
+		if not d.left and not d.active() and d.run.guns.has_module() and not d.run.guns.rockets.is_empty():
+			attack(d,dt)
 	loot(dt,drivers)
 	for d:Driver in crew.values():
 		d.run.team_credits=roundi(pool)

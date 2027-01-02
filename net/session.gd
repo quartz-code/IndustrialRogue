@@ -1,7 +1,7 @@
 extends Node
 
 const Spec=preload("res://net/spec.gd")
-const VERSION:=429 # Scrapyard 07 v0.4.2.8 + ranked Thistle replicas.
+const VERSION:=430 # Independent turret channels and host-authoritative guided rounds.
 const ERRORS:=["Хост недоступен","Комната заполнена","Несовместимая версия игры","Порт занят","Соединение потеряно","Хост завершил сессию","Неверные данные сессии","Экипаж на вылазке. Дождитесь возвращения."]
 signal joined
 signal changed

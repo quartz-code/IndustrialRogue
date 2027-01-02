@@ -68,6 +68,8 @@ func _process(delta: float) -> void:
 	toast.modulate.a = minf(1,fade*3)
 
 func menu(title: String) -> void:
+	pending_action=""
+	binding_buttons.clear()
 	for child in panel.get_children():
 		panel.remove_child(child)
 		child.queue_free()
@@ -94,6 +96,7 @@ func battle(run: Run, actor: Node3D) -> void:
 	status.hide()
 	hint.hide()
 	gauges.show()
+	gauges.prefs=layout
 	gauges.update(run,actor)
 
 func hide_battle() -> void:
@@ -154,21 +157,79 @@ const OPTIONS := [
 	["volume","Громкость",0,1,.05],["sensitivity","Мышь",.3,2,.1],
 	["fullscreen","Полный экран",0,1,1],["quality","Графика",0,2,1],
 	["shake","Движение камеры",0,1,.05],["fov","Обзор в кабине",68,90,1]]
-func pause(settings: Dictionary, changed: Callable, resume_callable: Callable) -> void:
+const Preferences=preload("res://preferences.gd")
+var layout:Preferences
+var binding_buttons:Dictionary={}
+var binding_help:Label
+var pending_action:=""
+
+func pause(settings:Preferences, changed:Callable, resume_callable:Callable) -> void:
 	menu("ПАУЗА    /    НАСТРОЙКИ")
+	layout=settings
+	var center:=panel.size*.5
+	label(panel,"ИГРА",18,Ink.CYAN).position=center+Vector2(-570,-249)
+	label(panel,"УПРАВЛЕНИЕ ВООРУЖЕНИЕМ",18,Ink.CYAN).position=center+Vector2(12,-249)
 	for i in OPTIONS.size():
-		var option: Array = OPTIONS[i]
-		var y := -208+i*67
-		var text := label(panel,option[1],22)
-		text.position = panel.size*.5+Vector2(-320,y+6)
-		var value := label(panel,"",20,Ink.CYAN)
-		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		value.position = panel.size*.5+Vector2(32,y+6)
-		value.size = Vector2(220,32)
-		update_option(option,settings,value)
+		var option:Array=OPTIONS[i]
+		var y:=-206+i*61
+		label(panel,option[1],20).position=center+Vector2(-570,y+9)
+		var value:=label(panel,"",20,Ink.CYAN)
+		value.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		value.position=center+Vector2(-264,y+9)
+		value.size=Vector2(136,32)
+		update_option(option,settings.values,value)
 		for signum in [-1,1]:
-			button("−" if signum<0 else "+",113+signum*152,y,58,adjust.bind(option,settings,value,changed,signum))
+			button("−" if signum<0 else "+",-224+signum*104,y,56,adjust.bind(option,settings.values,value,changed,signum))
+	var row:=0
+	for action:String in Preferences.ACTIONS:
+		var y:=-206+row*61
+		label(panel,Preferences.ACTIONS[action],20).position=center+Vector2(12,y+9)
+		var entry:=button(layout.binding_label(action),355,y,215,edit_binding.bind(action))
+		entry.clip_text=true
+		binding_buttons[action]=entry
+		row+=1
+	binding_help=label(panel,"",17,Ink.CYAN)
+	binding_help.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	binding_help.position=center+Vector2(-588,159)
+	binding_help.size=Vector2(1176,68)
+	show_bindings()
+	button("Сбросить клавиши",-118,300,236,reset_bindings)
 	button("Esc    Продолжить",-160,238,320,resume_callable)
+
+func show_bindings(message:="") -> void:
+	pending_action=""
+	for action:String in binding_buttons:
+		var entry:Button=binding_buttons[action]
+		entry.text=layout.binding_label(action)
+		entry.tooltip_text=entry.text
+	if message.is_empty(): message="Нажмите на кнопку, затем выберите клавишу или кнопку мыши. Можно добавить Alt, Ctrl или Shift."
+	binding_help.text=message+"\nНа машинах без новых модулей   %s — огонь с бортов   •   R — переключение СУО"%layout.binding_label("secondary")
+
+func edit_binding(action:String) -> void:
+	pending_action=action
+	binding_buttons[action].text="Нажмите…"
+	binding_help.text="Назначьте «%s». Esc отменяет выбор."%Preferences.ACTIONS[action]
+
+func reset_bindings() -> void:
+	layout.bindings=Preferences.DEFAULT_BINDINGS.duplicate()
+	show_bindings("Клавиши сброшены." if layout.save() else "Ошибка записи. Изменения действуют до выхода.")
+
+func _input(event:InputEvent) -> void:
+	# Intercept before GUI buttons and the pause shortcut, including the first click.
+	if pending_action.is_empty() or not panel.is_visible_in_tree(): return
+	if not (event is InputEventKey or event is InputEventMouseButton): return
+	get_viewport().set_input_as_handled()
+	if not event.is_pressed() or event.is_echo(): return
+	if event is InputEventKey and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
+		show_bindings()
+		return
+	var code:=Preferences.binding_code(event)
+	if not code: return
+	var problem:=layout.rebind(pending_action,code)
+	if not problem.is_empty():
+		binding_help.text=problem+"\nEsc отменяет выбор."
+		return
+	show_bindings("Клавиши сохранены." if layout.save() else "Ошибка записи. Изменения действуют до выхода.")
 
 func adjust(item: Array, settings: Dictionary, value: Label, changed: Callable, direction: int) -> void:
 	var next := clampf(float(settings[item[0]])+direction*float(item[4]),item[2],item[3])

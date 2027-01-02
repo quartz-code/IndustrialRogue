@@ -1,12 +1,12 @@
 extends RefCounted
 
 # v2 serials now identify catalogue positions. Profile.stock maps physical IDs to them.
-const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8","Турбина","Магнит","Зенит МК-I","Штатные шины","АКБ 07","Радиатор Р-4","ПТ-7 «Шершень»","АП-30 «Кувалда»","ДР-12 «Буран»","РК-4 «Град»","СУО МК-I"]
-const PRICE := [0,0,24,36,48,72,60,42,45,65,30,28,24,24,15,20,65,135,85,175,75]
+const NAMES := ["Турбина","Магнит","Щит","Бронеплиты","Сканер","Зенит МК-II","Шины «Бархан»","АКБ «Резерв»","Бронепанель","Радиатор Р-8","Турбина","Магнит","Зенит МК-I","Штатные шины","АКБ 07","Радиатор Р-4","ПТ-7 «Шершень»","АП-30 «Кувалда»","ДР-12 «Буран»","РК-4 «Град»","СУО МК-I","Бахча-У","Бережок"]
+const PRICE := [0,0,24,36,48,72,60,42,45,65,30,28,24,24,15,20,65,135,85,175,75,260,245]
 # Shop indices 0 and 1 are reserved for the two original starter modules.
-const PRODUCTS := [-1,-1,2,-1,-1,4,13,6,8,17,0,1,3,9,5,7,18,19,20,21,22]
-const SECTIONS := ["Модули","Моторы и броня","Радиаторы","Аккумуляторы","Колёса","Пулемёт и пушка","Дробовик и ракеты","Автоогонь","Улучшения парка"]
-const SHOP := [[2,10,11],[12,5,8],[15,9],[14,7],[13,6],[16,17],[18,19],[20],[3,4]]
+const PRODUCTS := [-1,-1,2,-1,-1,4,13,6,8,17,0,1,3,9,5,7,18,19,20,21,22,23,24]
+const SECTIONS := ["Модули","Моторы и броня","Радиаторы","Аккумуляторы","Колёса","Пулемёт и пушка","Дробовик и ракеты","Автоогонь","Улучшения парка","Боевые модули"]
+const SHOP := [[2,10,11],[12,5,8],[15,9],[14,7],[13,6],[16,17],[18,19],[20],[3,4],[21,22]]
 const STATIONS := ["Модули","Запчасти","Колёса","Оружие"]
 const LOCATION := ["слева от машины","слева от выезда","справа от выезда","за машиной"]
 
@@ -28,14 +28,23 @@ const TYPES := [
 	{kind="gun",title=NAMES[17],buy=17,mesh="hammer",mass=145,damage=21,period=.24,burst=3,gap=.11,reach=55.,spread=.004,slew=2.2,energy=0.,thermal=1.6,auto=false,pellets=1,pierce=3,velocity=0.,blast=0.,description="Очередь по три • пробитие до трёх целей"},
 	{kind="gun",title=NAMES[18],buy=18,mesh="blizzard",mass=70,damage=8,period=.72,reach=14.,spread=.21,slew=3.7,energy=0.,thermal=2.6,auto=false,pellets=8,pierce=1,velocity=0.,blast=0.,description="Дробовик • урон падает с расстоянием"},
 	{kind="gun",title=NAMES[19],buy=19,mesh="hail",mass=180,damage=62,period=1.05,reach=60.,spread=.002,slew=1.6,energy=5.,thermal=6.,auto=false,pellets=1,pierce=1,velocity=34.,blast=5.,description="Четыре контейнера • взрыв в радиусе 5 м"},
-	{kind="control",title=NAMES[20],buy=20,mesh="mk1",mass=15,energy=2.5,thermal=1.,description="Автоогонь для любого орудия • клавиша R"}]
-const INSTANCES := [0,1,2,3,4,5,6,7,8,9,9,9,9,10,10,10,10,11,12,13,14,15,16]
+	{kind="control",title=NAMES[20],buy=20,mesh="mk1",mass=15,energy=2.5,thermal=1.,description="Автоогонь основного орудия"},
+	{kind="gun",title=NAMES[21],buy=21,mesh="bakhcha",mass=285,damage=12,period=.15,reach=54.,spread=.006,slew=2.65,energy=0.,thermal=.71,auto=false,pellets=1,pierce=1,velocity=0.,blast=0.,
+		label="30 мм",magazine=30,reload=2.4,description="30 мм, 100 мм и ПТУР",
+		secondary={label="100 мм",damage=54,period=1.65,magazine=4,reload=4.5,energy=3.,thermal=4.5,velocity=46.,reach=58.,blast=4.2}},
+	{kind="gun",title=NAMES[22],buy=22,mesh="berezhok",mass=255,damage=9,period=.115,reach=47.,spread=.009,slew=3.25,energy=0.,thermal=.54,auto=false,pellets=1,pierce=1,velocity=0.,blast=0.,
+		label="Автопушка",magazine=36,reload=2.1,description="Автопушка, АГС и ПТУР",
+		secondary={label="АГС",damage=18,period=.32,magazine=6,reload=2.8,energy=1.,thermal=1.45,velocity=24.,reach=36.,blast=3.1}}]
+const ATGM:={rounds=4,lock_time=.65,search_time=2.,reload=6.,reach=60.,damage=120,blast=3.6,velocity=31.,energy=5.,thermal=6.}
+const GUN_CODES:=[18,19,20,21,23,24]
+const MODULES:=[23,24]
+const INSTANCES := [0,1,2,3,4,5,6,7,8,9,9,9,9,10,10,10,10,11,12,13,14,15,16,17,18]
 const BENCH := [3,4,5,6,7,17,8]
 const HINGE := Vector3(0,1.43,-1.412)
 const GUNS := ["roof","port","starboard"]
 const CONTROLS := ["roof_ai","port_ai","starboard_ai"]
 const MOUNTS := {
-	40:{key="roof",kind="gun",pos=Vector3(0,2.315,-.28),yaw=0.,required=false,side="roof",title="Крыша",allowed=[18,19,20,21]},
+	40:{key="roof",kind="gun",pos=Vector3(0,2.315,-.28),yaw=0.,required=false,side="roof",title="Крыша",allowed=GUN_CODES},
 	41:{key="port",kind="gun",pos=Vector3(-1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Левый борт",allowed=[18,20]},
 	42:{key="starboard",kind="gun",pos=Vector3(1.525,1.365,-.08),yaw=0.,required=false,side="flank",title="Правый борт",allowed=[18,20]},
 	43:{key="roof_ai",kind="control",pos=Vector3(0,2.71,-.19),yaw=0.,required=false,side="roof",title="СУО • крыша"},
@@ -87,15 +96,24 @@ static func title(serial:int) -> String:
 	return spec(serial).title + (" №%d"%((serial-9)%4+1) if spec(serial).kind=="wheel" else "")
 
 static func storage(serial:int) -> int:
+	# 40..45 are already occupied by the weapon and controller sockets.
+	if serial in MODULES: return 48+serial
 	return serial if serial<3 else 16+serial
+
+static func shelf_code(index:int) -> int:
+	if index>=48: return index-48
+	return index if index<3 else index-16
 
 static func shelf(serial:int) -> Vector3:
 	if serial<3:
 		return Vector3(-4.3,1.185,2-2*serial)
+	if serial in MODULES: return Vector3(3.12 if serial==23 else -3.12,1.14,5.58)
 	if serial>=18: return Vector3(2.08-(serial-18)*1.04,1.14,5.58)
 	if serial in BENCH:
 		return Vector3(-4.3+(BENCH.find(serial)-3)*.77,1.185,-5.58)
 	return Vector3(5.52,.72+1.35*int(serial>=13),-5.62+1.31*((serial-9)%4))
 
 static func adapter(code:int) -> Vector3:
+	if code==23: return Vector3(0,.37,.49)
+	if code==24: return Vector3(0,.39,.45)
 	return Vector3(0,.61,.09) if code==21 else Vector3(0,.39,.09)

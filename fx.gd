@@ -260,3 +260,29 @@ func trail(dt:float) -> void:
 		_add(Kind.CLOUD,m.pos,Vector3.ZERO,Vector3.ONE*.32,ORANGE,.11)
 		_add(Kind.STREAK,m.pos,Vector3.ZERO,Vector3.ONE*.22,HOT,.055)
 		if m.pos==m.end: flames.erase(m)
+
+func module_launch(a:Vector3,b:Vector3,clip:String) -> void:
+	if a.is_equal_approx(b): return
+	var dir:=a.direction_to(b)
+	var radius:=.82 if clip=="shell100" else (.46 if clip=="atgm" else .28)
+	_add(Kind.CLOUD,a+dir*.2,dir*2.,Vector3(radius,radius,radius*1.7),HOT,.095,Basis.looking_at(dir))
+	_burst(a,roundi(radius*15.),4.)
+	_add(Kind.CLOUD,a,Vector3.UP*.9-dir*.4,Vector3.ONE*radius*1.6,Color("89776992"),.38)
+	if clip=="atgm":
+		_add(Kind.CLOUD,a-dir*.18,-dir*3.,Vector3.ONE*.83,ORANGE,.18)
+
+# Draw at simulated / replicated positions instead of predicting a straight
+# line. The plume is cosmetic and never supplies a hit to the simulation.
+func projectiles(rounds:Array[Dictionary]) -> void:
+	for m in rounds:
+		var kind:int=m.get("kind",0)
+		if kind==0: continue
+		var dir:Vector3=m.dir
+		if dir.is_zero_approx(): continue
+		var tip:Vector3=m.pos
+		var size:=Vector3(.115,.115,.39) if kind==1 else Vector3(.135,.135,.18)
+		if kind==3:
+			size=Vector3(.155,.155,.62)
+			_add(Kind.CLOUD,tip-dir*.39,Vector3.UP*.45,Vector3.ONE*.45,Color("928a81ba"),.30)
+			_add(Kind.CLOUD,tip-dir*.32,Vector3.ZERO,Vector3.ONE*.38,ORANGE,.10)
+		_add(Kind.STREAK,tip,dir*.4,size,HOT if kind!=2 else YELLOW,.068,Basis.looking_at(dir,Vector3.RIGHT if absf(dir.y)>.99 else Vector3.UP))

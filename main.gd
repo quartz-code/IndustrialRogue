@@ -57,6 +57,7 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	add_child(sound)
 	add_child(hud)
+	hud.layout=prefs
 	var env := Environment.new()
 	art.sky(env)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -239,9 +240,7 @@ func resume(next: Mode) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if mode==Mode.DRIVE or (mode==Mode.FIGHT and run and run.hp>0 and (not session or not session.sortie.drafting)):
 		var aim:Variant=gate_view if mode==Mode.DRIVE else run.guns
-		if mode==Mode.FIGHT and event is InputEventMouseButton and event.pressed:
-			if event.button_index==MOUSE_BUTTON_LEFT: aim.taps|=1
-			if event.button_index==MOUSE_BUTTON_RIGHT: aim.taps|=2
+		if mode==Mode.FIGHT and (not session or session.sortie.phase==session.sortie.Phase.COMBAT) and weapon_press(event): return
 		if event is InputEventMouseMotion:
 			var v:Vector2=aim.look-event.relative*.0025*prefs.values.sensitivity
 			aim.look=Vector2(wrapf(v.x,-PI,PI),clampf(v.y,-.92,.52))
@@ -313,10 +312,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				resume(previous)
 			elif mode in [Mode.SHOP,Mode.DRIVE,Mode.FIGHT]:
 				previous = mode
+				if mode==Mode.FIGHT: run.guns.cancel_requests()
 				mode = Mode.PAUSE
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				sound.cue("menu")
-				hud.pause(prefs.values,change_setting,unpause)
+				hud.pause(prefs,change_setting,unpause)
 				if previous==Mode.FIGHT: hud.button("Эвакуация",-431,238,238,evacuate)
 				if leave_session.has_connections():
 					hud.button("Главное меню",193,238,238,leave_session.emit)
@@ -415,7 +415,7 @@ func focus() -> void:
 			key=""
 			msg=site.title+"  ·  пусто"
 	elif target>=0:
-		var id:=target if target<3 else target-16
+		var id:=Parts.shelf_code(target)
 		if held>=0:
 			key=""
 			msg=ui.placement
@@ -459,7 +459,7 @@ func interact(index:int) -> void:
 			var id:int=objects[index].get_meta("serial")
 			if profile.owns(id) and profile.owner_of(id)<0: assembly.begin(self,index,id,true)
 		else:
-			var code:=index if index<3 else index-16
+			var code:=Parts.shelf_code(index)
 			if code<0 or code>=Parts.INSTANCES.size(): return
 			var product:=Parts.shelf_product(code)
 			page=Parts.shop_page(product)
@@ -505,6 +505,9 @@ func board() -> void:
 			var part:=Service.component(art,actor.get_node("Suspension"),code)
 			part.name=site.key
 			part.position=site.pos
+			if site.kind=="control":
+				var slot:=Parts.CONTROLS.find(site.key)
+				part.position=Parts.MOUNTS[40+slot].pos+Parts.adapter(profile.catalog(profile.mounted[Parts.GUNS[slot]]))
 			part.rotation.y=site.yaw
 	Service.local_materials(actor)
 	Livery.markings(art,actor.get_node("Suspension"),profile.chassis)
@@ -614,6 +617,7 @@ func combat(delta: float) -> void:
 	run.guns.trigger=buttons()
 	run.tick(delta,actor)
 	run.guns.pose(actor,delta)
+	if run.guns.has_module(): fx.projectiles(run.guns.rockets)
 	weapon_audio(delta)
 	if searching and run.found:
 		hud.note("Чертёж получен    /    Сканер доступен после вылазки")
@@ -648,8 +652,7 @@ func finish(win: bool) -> void:
 var unlock_at := 0
 
 func offer() -> void:
-	run.guns.taps=0
-	for gun in run.guns.stations: gun.request=0.
+	run.guns.cancel_requests()
 	mode = Mode.CARDS
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	sound.cue("level")
@@ -743,13 +746,44 @@ func open_fleet() -> void:
 	hud.place(view,-640,-360,1280,720)
 	view.open(self,direct)
 
+func weapon_press(event:InputEvent) -> bool:
+	if not (event is InputEventKey or event is InputEventMouseButton) or not event.is_pressed() or event.is_echo(): return false
+	var guns:=run.guns
+	var action:Variant=prefs.bindings.find_key(Preferences.binding_code(event))
+	if action=="primary": guns.taps|=1
+	elif action=="secondary": guns.taps|=2
+	elif not guns.has_module(): return false
+	elif action=="flanks": guns.taps|=4
+	elif action=="auto": toggle_control()
+	elif action in ["atgm","cancel_atgm"]:
+		# Never poll this key. One press starts a search, a separate one launches.
+		if session: session.sortie.atgm_command(action=="cancel_atgm")
+		else: guns.atgm_command(action=="cancel_atgm")
+	else: return false
+	return true
+
 func buttons() -> int:
 	var taps:=run.guns.taps
 	run.guns.taps=0
-	return taps | int(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) | (int(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT))<<1)
+	return taps | prefs.held_weapons(run.guns.has_module())
+
+const Targeting=preload("res://targeting.gd")
+const Turret=preload("res://models/turret.gd")
 
 func weapon_audio(dt:float) -> void:
 	var guns:=run.guns
+	if guns.has_module():
+		var state:int=guns.stations[0].lock_state
+		if state!=guns.last_lock_sound:
+			match state:
+				Targeting.State.SEARCH: sound.cue("seek")
+				Targeting.State.TRACK:
+					if guns.last_lock_sound!=Targeting.State.READY: sound.cue("tracking")
+				Targeting.State.READY: sound.cue("locked")
+				Targeting.State.LOST: sound.cue("lost")
+				Targeting.State.IDLE:
+					if guns.last_lock_sound in [Targeting.State.TRACK,Targeting.State.READY,Targeting.State.SEARCH]: sound.cue("selector")
+			guns.last_lock_sound=state
 	guns.servo_delay-=dt
 	var powered:=true
 	for g in guns.stations:
@@ -765,18 +799,44 @@ func weapon_key(key:int) -> bool:
 	if key>=KEY_1 and key<=KEY_3: a.selected=key-KEY_1
 	elif key==KEY_C: view.center(a)
 	elif key==KEY_V: view.toggle(a)
-	elif key==KEY_R:
-		var g:=a.stations[a.selected]
-		if not g.chip:
-			hud.note("Требуется СУО МК-I")
-			return true
-		if session and not session.sortie.host: session.sortie.switch_mode.rpc_id(1,session.sortie.uid,a.selected)
-		else: a.toggle(a.selected)
-		sound.cue("selector")
+	elif key==KEY_R and not a.has_module(): toggle_control()
 	else: return false
 	return true
 
+func toggle_control() -> void:
+	var a:=run.guns
+	if not a.stations[a.selected].chip:
+		hud.note("Требуется СУО МК-I")
+		return
+	if session and not session.sortie.host: session.sortie.switch_mode.rpc_id(1,session.sortie.uid,a.selected)
+	else: a.toggle(a.selected)
+	sound.cue("selector")
+
 func fire_visual(i:int,a:Vector3,b:Vector3,r:Run,local:bool) -> void:
+	if i in [0,3,4] and r.guns.has_module():
+		var roof:=r.guns.stations[0]
+		var clip:="auto30"
+		var kick:=.08
+		var volume:=-12.
+		if i==4:
+			clip="atgm"
+			if roof.code==23: roof.secondary_flash=Turret.SECONDARY_FLASH*.6
+			kick=.12
+			volume=-8.
+		elif i==3:
+			roof.secondary_flash=Turret.SECONDARY_FLASH
+			clip="shell100" if roof.code==23 else "ags"
+			kick=.23 if roof.code==23 else .10
+			volume=-7. if roof.code==23 else -11.
+		else:
+			roof.flash=Turret.PRIMARY_FLASH
+		if local:
+			sound.cue(clip,volume,"SFX")
+			view.recoil=maxf(view.recoil,kick)
+		else: sound.at(clip,a-Vector3.UP*.8,volume-3.)
+		if i==0: fx.gunfire(a,b,1)
+		else: fx.module_launch(a,b,clip)
+		return
 	var g:=r.guns.stations[i]
 	if g.code<0: return
 	var kind:int=g.code-18

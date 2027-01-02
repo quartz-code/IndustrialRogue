@@ -2,6 +2,7 @@ extends RefCounted
 # Reliable membership changes, separate replaceable position batches.
 const Yard=preload("res://models/scrapyard.gd")
 const Run=preload("res://run.gd")
+const Driver=preload("res://net/driver.gd")
 const LOOT_BIT:=1<<30
 var bots:Dictionary={}
 var loot:Dictionary={}
@@ -24,6 +25,7 @@ static func pack_bot(b:Run.Bot) -> int:
 	return yaw|(b.phase<<13)|(hull<<15)|(int(b.stun>0)<<23)|(timer<<24)
 
 func sync(link) -> void:
+	send_rounds(link)
 	var state:=int(field.plan!=null)<<3
 	for i in 3:
 		if field.cases[i]: state|=1<<i
@@ -155,3 +157,57 @@ func animate(dt:float,eye:Vector3) -> void:
 	for g:Node3D in loot.values():
 		g.rotate_y(dt*3)
 		g.position=g.position.lerp(g.get_meta("dest",g.position),w)
+
+# Channel 5 is visual only. Replace the whole set at 20 Hz, so a dropped
+# update cannot permanently lose a rocket or leave one after impact.
+const ROUND_WORDS:=7
+const MAX_ROUNDS:=32
+var had_rounds:=false
+var round_tick:=-1
+var round_age:=0.
+
+func send_rounds(link) -> void:
+	var data:=PackedFloat32Array()
+	for d:Driver in link.crew.values():
+		if d.left or not d.run.guns.has_module(): continue
+		for m in d.run.guns.rockets:
+			if data.size()>=MAX_ROUNDS*ROUND_WORDS: break
+			var velocity:Vector3=m.dir*m.speed
+			var point:Vector3=m.pos
+			data.append_array(PackedFloat32Array([d.slot*4+m.kind,point.x,point.y,point.z,
+				velocity.x,velocity.y,velocity.z]))
+	if had_rounds or not data.is_empty():
+		link.send("projectiles",[link.uid,link.tick,data])
+	had_rounds=not data.is_empty()
+
+func receive_rounds(stamp:int,data:PackedFloat32Array,crew:Dictionary) -> void:
+	if stamp<=round_tick or data.size()>MAX_ROUNDS*ROUND_WORDS or data.size()%ROUND_WORDS: return
+	for value in data:
+		if not is_finite(value) or absf(value)>1000.: return
+	var owners:Dictionary={}
+	for d:Driver in crew.values():
+		if d.run.guns.has_module():
+			owners[d.slot]=d
+			d.run.guns.rockets.clear()
+	round_tick=stamp
+	round_age=0.
+	had_rounds=not data.is_empty()
+	for i in range(0,data.size(),ROUND_WORDS):
+		var tag:=int(data[i])
+		var owner:Driver=owners.get(tag>>2)
+		if not owner or owner.left or (tag&3)==0: continue
+		var point:=Vector3(data[i+1],data[i+2],data[i+3])
+		var velocity:=Vector3(data[i+4],data[i+5],data[i+6])
+		owner.run.guns.rockets.append({pos=point,dir=velocity.normalized(),speed=velocity.length(),kind=tag&3})
+
+func advance_rounds(dt:float,crew:Dictionary) -> void:
+	if not had_rounds: return
+	round_age+=dt
+	for d:Driver in crew.values():
+		if not d.run.guns.has_module(): continue
+		if round_age>=.25:
+			d.run.guns.rockets.clear()
+		elif round_age<=.1:
+			for m in d.run.guns.rockets:
+				m.pos+=m.dir*m.speed*dt
+	if round_age>=.25: had_rounds=false

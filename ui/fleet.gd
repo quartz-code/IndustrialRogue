@@ -240,6 +240,7 @@ func inspect_part(key:String) -> void:
 	var code:int=p.catalog(car.mounted[key])
 	inspected=Service.component(game.art,stand_root,code)
 	var bounds:=inspected.get_aabb()
+	if code in Parts.MODULES: bounds=preload("res://models/turret.gd").bounds(code)
 	if key in Parts.GUNS and car.mounted[key+"_ai"]>=0:
 		var chip:=Service.component(game.art,inspected,p.catalog(car.mounted[key+"_ai"]))
 		chip.position=Parts.adapter(code)

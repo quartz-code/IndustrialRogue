@@ -3,6 +3,7 @@ extends Node
 const Spec=preload("res://net/spec.gd")
 const Driver=preload("res://net/driver.gd")
 const Run=Driver.Run
+const Targeting=preload("res://targeting.gd")
 enum Phase { WORKSHOP, PREPARING, LOADING, COUNTDOWN, COMBAT, RESULTS, RETURNING }
 var phase:=Phase.WORKSHOP
 var uid:=""
@@ -49,6 +50,9 @@ func roster_changed() -> void:
 			d.left=true
 			d.body.hide()
 			d.command=0
+			d.run.guns.cancel_requests()
+			if d.run.guns.has_module(): d.run.guns.clear_lock()
+			d.run.guns.rockets.clear()
 			d.picking=0.
 			d.run.offers.clear()
 			d.run.pending=0
@@ -228,8 +232,8 @@ func card_pause(key:String,value:bool) -> void:
 	last_keys=-1
 	for d:Driver in crew.values():
 		d.command=0
-		d.run.guns.trigger=0
-		for gun in d.run.guns.stations: gun.request=0.
+		d.fire_edges=0
+		d.run.guns.cancel_requests()
 	if paused and value:
 		paused=false
 		game.resume(game.Mode.FIGHT)
@@ -287,16 +291,53 @@ func steer(key:String,seq:int,keys:int,aim:Vector2,boom:float) -> void:
 	var id:=multiplayer.get_remote_sender_id()
 	if not host or phase!=Phase.COMBAT or key!=uid or not crew.has(id) or not s.allowed(id,"drive",60): return
 	var d:Driver=crew[id]
-	if drafting or seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>255 or not aim.is_finite() or absf(aim.x)>PI+.001 or absf(aim.y)>.93 or not is_finite(boom) or boom<0 or boom>12.01: return
+	if drafting or seq<=d.seq or seq>d.seq+1024 or keys<0 or keys>511 or not valid_aim(aim,boom): return
+	if (keys&256)!=0 and not d.run.guns.has_module(): return
+	# The press and release of a quick click can arrive within the same host step.
+	if d.active(): d.fire_edges|=((keys & ~d.command)>>6)&7
 	d.run.guns.look=aim
 	d.run.guns.boom=boom
 	d.seq=seq
 	d.command=keys
 	d.stale=0.
 
+static func valid_aim(aim:Vector2,boom:float) -> bool:
+	return aim.is_finite() and absf(aim.x)<=PI+.001 and absf(aim.y)<=.93 and is_finite(boom) and boom>=0 and boom<=12.01
+
+# A press acknowledges only a ready lock actually seen by this driver.
+# An early second tap must not become a launch while its packet is in flight.
+func atgm_command(cancel:bool) -> void:
+	if phase!=Phase.COMBAT or drafting or paused or not own.active() or own.picking>0: return
+	var guns:=own.run.guns
+	if not guns.has_module(): return
+	if host:
+		guns.atgm_command(cancel)
+		return
+	var roof:=guns.stations[0]
+	var seen:int=roof.lock_id if roof.lock_state==Targeting.State.READY else 0
+	request_atgm.rpc_id(1,uid,-1 if cancel else seen,input_seq,guns.look,guns.boom)
+
+@rpc("any_peer","reliable")
+func request_atgm(key:String,seen:int,seq:int,aim:Vector2,boom:float) -> void:
+	var id:=multiplayer.get_remote_sender_id()
+	if not host or key!=uid or phase!=Phase.COMBAT or drafting or not crew.has(id) or not s.allowed(id,"atgm",10): return
+	var d:Driver=crew[id]
+	if not d.active() or d.picking>0 or not d.run.guns.has_module(): return
+	if seen < -1 or seq<0 or seq>d.seq+1024 or not valid_aim(aim,boom): return
+	var roof:=d.run.guns.stations[0]
+	if seen>=0:
+		if seen>0 and (roof.lock_state!=Targeting.State.READY or roof.lock_id!=seen): return
+		if seen==0 and roof.lock_state==Targeting.State.READY: return
+		# Don't rewind a more recent camera update received on channel 2.
+		if seq>=d.seq:
+			d.run.guns.look=aim
+			d.run.guns.boom=boom
+	d.run.guns.atgm_command(seen<0)
+
 func visuals(dt:float) -> void:
 	if not host:
 		replicas.animate(dt,own.body.position)
+		replicas.advance_rounds(dt,crew)
 		for bot in replicas.bots.values():
 			for vehicle:Driver in crew.values():
 				if not vehicle.left: bot.separate(vehicle.body)
@@ -305,6 +346,7 @@ func visuals(dt:float) -> void:
 		if not host and d!=own: d.interpolate(dt)
 		d.model.generator.animate(d.body,dt,d.drive.speed,d.drive.steer)
 		d.run.guns.pose(d.body,dt)
+		if d.run.guns.has_module(): game.fx.projectiles(d.run.guns.rockets)
 		d.show_damage()
 	var r:=own.run
 	game.weapon_audio(dt)
@@ -340,6 +382,7 @@ func frame(key:String,f:PackedFloat32Array) -> void:
 	if f[1]<0 or f[3]<1 or f[4]<1: return
 	for i in range(6,f.size(),Driver.STRIDE):
 		if f[i+11]<0 or f[i+11]>4 or f[i+8]<1 or absf(f[i+2])>Yard.LIMIT or absf(f[i+3])>Yard.LIMIT: return
+		if f[i+46]<0 or f[i+46]>Targeting.State.EMPTY or f[i+47]<0 or f[i+47]>1: return
 	last_frame=int(f[0])
 	snapshot_count+=1
 	var lag:=clampf(s.peer.get_peer(1).get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)*.0005,0,.12)
@@ -413,6 +456,10 @@ func inventory(key:String,state:int,changes:PackedInt32Array) -> void:
 func positions(key:String,bots:PackedInt32Array,gears:PackedInt32Array) -> void:
 	if key==uid and phase==Phase.COMBAT and not drafting: replicas.update(bots,gears)
 
+@rpc("authority","call_remote","unreliable_ordered",5)
+func projectiles(key:String,stamp:int,data:PackedFloat32Array) -> void:
+	if key==uid and phase==Phase.COMBAT and not drafting: replicas.receive_rounds(stamp,data,crew)
+
 func effect(kind:int,id:int,a:Vector3,b:Vector3) -> void:
 	send("show_effect",[uid,kind,id,a,b])
 	show_effect(uid,kind,id,a,b)
@@ -449,6 +496,8 @@ func key_pressed(key:int) -> void:
 	if key==KEY_ESCAPE and not drafting:
 		paused=not paused
 		if paused:
+			own.run.guns.cancel_requests()
+			own.fire_edges=0
 			game.mode=game.Mode.PAUSE
 			Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 			game.hud.menu("ПАУЗА   /   СЕТЕВОЙ БОЙ ПРОДОЛЖАЕТСЯ")
@@ -668,15 +717,18 @@ var bursts:=PackedFloat32Array()
 func fire_event(slot:int,a:Vector3,b:Vector3,id:int) -> void:
 	var d:Driver=crew[id]
 	game.fire_visual(slot,a,b,d.run,id==me)
-	if d.run.guns.stations[slot].code==21:
-		send("launch_missile",[uid,id,a,b])
+	if slot in [3,4] or (slot==0 and d.run.guns.stations[0].code==21):
+		send("launch_projectile",[uid,id,slot,a,b])
 		return
 	bursts.append_array(PackedFloat32Array([d.slot,slot,a.x,a.y,a.z,b.x,b.y,b.z]))
 
 @rpc("authority","reliable")
-func launch_missile(key:String,id:int,a:Vector3,b:Vector3) -> void:
+func launch_projectile(key:String,id:int,slot:int,a:Vector3,b:Vector3) -> void:
 	if key!=uid or phase!=Phase.COMBAT or not crew.has(id) or not a.is_finite() or not b.is_finite(): return
-	if crew[id].run.guns.stations[0].code==21: game.fire_visual(0,a,b,crew[id].run,id==me)
+	var d:Driver=crew[id]
+	if d.left: return
+	if (slot==0 and d.run.guns.stations[0].code==21) or (slot in [3,4] and d.run.guns.has_module()):
+		game.fire_visual(slot,a,b,d.run,id==me)
 
 @rpc("authority","call_remote","unreliable_ordered",6)
 func salvo(key:String,data:PackedFloat32Array) -> void:
